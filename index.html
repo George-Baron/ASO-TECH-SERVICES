@@ -283,7 +283,7 @@ function dash(){const T=tot();let val=0;const low=[];
  if(can('v:pos'))kp.push(['sales','#16a34a','#dcfce7','Total sales (today)',money(ts),chg(ts,ys)],['orders','#2563eb','#dbeafe','Total orders',oT,chg(oT,oY)]);
  if(can('v:po')||can('v:acct'))kp.push(['po','#7c3aed','#ede9fe','Total purchases (today)',money(pur(d0)),chg(pur(d0),pur(d1))]);
  if(can('v:acct'))kp.push(['trend','#ea580c','#ffedd5','Profit (today)',money(prof(d0)),chg(prof(d0),prof(d1))]);
- const mini=[['v:stock','Stock value',money(val)],['v:po','Open purchase orders',S.po.filter(x=>inS(x)&&poOpen(x)&&x.status!=='draft').length],['v:dos','Open deliveries',S.dos.filter(x=>inS(x)&&x.status!=='delivered').length],['v:acct','Payables',money(ap)],['v:acct','Receivables',money(ar)]].filter(x=>can(x[0]));
+ const mini=[['v:stock','Stock value',money(val)],['v:po','Open purchase orders',S.po.filter(x=>inS(x)&&poOpen(x)&&x.status!=='draft').length],['v:dos','Open deliveries',S.dos.filter(x=>inS(x)&&!['delivered','cancelled'].includes(x.status)).length],['v:acct','Payables',money(ap)],['v:acct','Receivables',money(ar)]].filter(x=>can(x[0]));
  const days=Array.from({length:7},(_,i)=>addDays(d0,i-6)),vals=days.map(d=>sumT(salesOn(d))),labs=days.map(d=>new Date(d+'T12:00:00').toLocaleDateString(undefined,{weekday:'short'}));
  const from30=addDays(d0,-29),cat={};S.sales.filter(s=>inS(s)&&s.date>=from30).forEach(s=>s.lines.forEach(l=>{const c=prod(l.p).category||'Uncategorised';cat[c]=(cat[c]||0)+(l.net||0)}));
  let cr=Object.entries(cat).sort((a,b)=>b[1]-a[1]);if(cr.length>5)cr=cr.slice(0,5).concat([['Others',cr.slice(5).reduce((s,x)=>s+x[1],0)]]);
@@ -337,19 +337,31 @@ function payForm(kind,id){if(!need('pay'))return;const d=(kind==='bill'?S.bills:
 /* ============ deliveries (pick → load → deliver) ============ */
 const doVal=d=>d.lines.reduce((a,l)=>a+l.q*l.price*(1-(l.d||0)/100),0);
 function dosPage(){const rows=S.dos.filter(inS).sort((a,b)=>b.t-a.t).map(d=>{const mine=d.branchId===cur(),s=d.status;
- const act=!mine?'':s==='draft'?`${B('do.pick',`<button class="b2 sm" onclick="pickList('${d.id}')">Pick list</button> <button class="sm" onclick="confirmPick('${d.id}')">Confirm picked</button>`)}`:s==='picked'?B('do.load',`<button class="sm" onclick="loadCheck('${d.id}')">Load check</button>`):s==='loaded'?B('do.deliver',`<button class="sm" onclick="deliver('${d.id}')">Deliver &amp; invoice</button>`):'';
- return `<tr><td>${d.no}</td><td>${d.date}</td><td>${esc(pn(d.custId))}</td><td>${money(doVal(d))}</td><td><span class="tag ${s}">${s}</span></td>${xc('do',d)}<td class="ra">${act} ${s!=='draft'?`<button class="b2 sm" onclick="printDN('${d.id}')">Delivery note</button>`:''}</td></tr>`}).join('');
+ const canc=mine&&['draft','picked','loaded'].includes(s)?B(s==='draft'?'do.create':'do.load',`<button class="b2 sm" onclick="cancelDO('${d.id}')">Cancel</button>`):'';
+  const act=!mine?'':s==='draft'?`${B('do.pick',`<button class="b2 sm" onclick="pickList('${d.id}')">Pick list</button> <button class="sm" onclick="confirmPick('${d.id}')">Confirm picked</button>`)}`:s==='picked'?B('do.load',`<button class="sm" onclick="loadCheck('${d.id}')">Load check</button>`):s==='loaded'?B('do.deliver',`<button class="sm" onclick="deliver('${d.id}')">Deliver &amp; invoice</button>`):'';
+ return `<tr><td>${d.no}</td><td>${d.date}</td><td>${esc(pn(d.custId))}</td><td>${money(doVal(d))}</td><td><span class="tag ${s}">${s}</span></td>${xc('do',d)}<td class="ra">${act} ${canc} ${['picked','loaded','delivered'].includes(s)?`<button class="b2 sm" onclick="printDN('${d.id}')">Delivery note</button>`:''} ${d.invoiceId?`<button class="b2 sm" onclick="printInv('${d.invoiceId}')">Invoice</button>`:''}</td></tr>`}).join('');
  return `<h2>Deliveries</h2>${ro()}<div class="tb">${B('do.create',`<button onclick="docForm('do')">+ Delivery order</button>`)}${B('do.pick',`<button class="b2" onclick="waveForm()">+ Pick wave</button>`)}</div>${wavePanel()}<div class="tw pn"><table><tr><th>No.</th><th>Date</th><th>Customer</th><th>Value</th><th>Status</th>${xh('do')}<th></th></tr>${rows||'<tr><td colspan="6" class="mu">No delivery orders.</td></tr>'}</table></div>
  <p class="mu">Flow: Pick list → Confirm picked (storage → ISSUING BAY) → Load check (→ DISPATCH, every item ticked) → Deliver &amp; invoice. Returned goods: Returns → Customer returns.</p>`}
+function cancelDO(id){const d=S.dos.find(x=>x.id===id);if(!d||!['draft','picked','loaded'].includes(d.status))return;
+ if(!need(d.status==='draft'?'do.create':'do.load')||d.branchId!==cur())return;
+ if(!confirm('Cancel delivery order '+d.no+'?'+(d.status==='draft'?'':' Picked stock will go back to its original location.')))return;
+ if(d.status!=='draft'){const from=locOf(d.status==='picked'?'issuing':'dispatch'),have=lotStock(cur()),want={};
+  d.picks.forEach(x=>{const k=from.id+'|'+x.p+'|'+(x.lot||'');want[k]=r3((want[k]||0)+x.q)});
+  for(const k in want)if(r3(have[k]||0)<want[k])return alert('Cannot cancel: the picked stock is no longer in '+from.name+'.');
+  d.picks.forEach(x=>{mv(x.p,from.id,-x.q,'cancel',d.no,0,x.lot);mv(x.p,x.loc,x.q,'cancel',d.no,0,x.lot)})}
+ d.picks=[];d.status='cancelled';touch(d);log('delivery cancelled',d.no);save();render()}
+function printInv(id){const i=S.invoices.find(x=>x.id===id),d=S.dos.find(x=>x.id===i.doId),L=i.lines||(d&&d.lines)||[],c=S.partners.find(x=>x.id===i.custId)||{};
+ printDoc(docHTML('Invoice '+i.no,`${esc(br(i.branchId).name)}<br>Customer: ${esc(pn(i.custId))}${c.phone?' · '+esc(c.phone):''}<br>Date: ${i.date}${d?' · Delivery '+d.no:''}`,['Item','Qty','Unit price','Disc %','Tax %','Amount (excl. tax)'],
+  L.map(l=>[esc(prod(l.p).name),l.q,money(l.price),l.d||0,l.tr??'',money(l.q*l.price*(1-(l.d||0)/100))]),`<p>Net: ${money(i.net)}<br>Tax: ${money(i.tax)}</p><h3>Total ${money(i.total)}</h3>`))}
 function pickList(id){if(!need('do.pick'))return;const d=S.dos.find(x=>x.id===id);try{const pk=allocate(d);printDoc(docHTML('Pick List '+d.no,`Customer: ${esc(pn(d.custId))} · ${d.date}`,['Location','Item','Lot / expiry','Qty','Picked'],pk.sort((a,b)=>locName(a.loc).localeCompare(locName(b.loc),undefined,{numeric:true})).map(x=>[esc(locName(x.loc)),esc(prod(x.p).name),lotLabel(x.p,x.lot),x.q,'☐'])))}catch(e){alert(e.message)}}
 function loadCheck(id){if(!need('do.load'))return;const d=S.dos.find(x=>x.id===id);
  window._okLoad=()=>{if($$('#lc input:not(:checked)').length)return alert('Tick every item to confirm it is on the vehicle.');const iss=locOf('issuing'),dis=locOf('dispatch');if(!dis)return alert('No DISPATCH location.');
   d.picks.forEach(x=>{mv(x.p,iss.id,-x.q,'load',d.no,0,x.lot);mv(x.p,dis.id,x.q,'load',d.no,0,x.lot)});d.status='loaded';touch(d);closeM();save();render()};
  modal(`<h3>Load check ${d.no}</h3><table id="lc">${d.picks.map(x=>`<tr><td><input type="checkbox" style="width:auto"></td><td>${esc(prod(x.p).name)}</td><td>${x.q}</td><td class="mu">from ${esc(locName(x.loc))}${x.lot?' · lot '+esc(x.lot):''}</td></tr>`).join('')}</table><div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="_okLoad()">Confirm loaded</button></div>`)}
 function deliver(id){if(!need('do.deliver'))return;const d=S.dos.find(x=>x.id===id),dis=locOf('dispatch');let net=0,tax=0,cogs=0;
- d.lines.forEach(l=>{const p=prod(l.p);l.cost=p.cost;const n=l.q*l.price*(1-(l.d||0)/100);net+=n;tax+=n*tx(p)/100;cogs+=l.q*p.cost});net=r2(net);tax=r2(tax);const total=r2(net+tax);
+ d.lines.forEach(l=>{const p=prod(l.p);l.cost=p.cost;l.tr=tx(p);const n=l.q*l.price*(1-(l.d||0)/100);net+=n;tax+=n*tx(p)/100;cogs+=l.q*p.cost});net=r2(net);tax=r2(tax);const total=r2(net+tax);
  d.picks.forEach(x=>mv(x.p,dis.id,-x.q,'delivery',d.no,prod(x.p).cost,x.lot));
- const inv={id:nid('IN'),no:nextNo('INV'),branchId:cur(),doId:d.id,custId:d.custId,date:today(),t:now(),net,tax,total,u:now()};S.invoices.push(inv);
+ const inv={id:nid('IN'),no:nextNo('INV'),branchId:cur(),doId:d.id,custId:d.custId,date:today(),t:now(),net,tax,total,lines:d.lines.map(l=>({p:l.p,q:l.q,price:l.price,d:l.d||0,tr:l.tr})),u:now()};S.invoices.push(inv);
  je(inv.no,'Delivery '+d.no,[{acc:'1100',dr:total},{acc:'4000',cr:net},{acc:'2200',cr:tax},{acc:'5000',dr:cogs},{acc:'1200',cr:cogs}]);
  d.status='delivered';d.invoiceId=inv.id;touch(d);fire('do.delivered',d);save();render();alert('Delivered. Invoice '+inv.no+' for '+money(total)+' created (see Accounting → Receivables).')}
 function printDN(id){const d=S.dos.find(x=>x.id===id);printDoc(docHTML('Delivery Note '+d.no,`Customer: ${esc(pn(d.custId))} · ${d.date}`,['Item','Qty'],d.lines.map(l=>[esc(prod(l.p).name),l.q]),'<br><br><p>Received by: ______________________ &nbsp; Date: __________ &nbsp; Signature: __________</p>'))}
@@ -362,10 +374,11 @@ function calc(){
  if(isC&&redeem>0){let pts=Math.min(Math.floor(redeem),Math.max(0,ptBal(cust)));const cap=r2(sub*S.settings.loyMax/100);let v=r2(pts*S.settings.loyVal);if(v>cap){pts=Math.floor(cap/S.settings.loyVal);v=r2(pts*S.settings.loyVal)}rv=pts>=S.settings.loyMin?v:0}
  let left=rv;L.forEach((l,i)=>{const share=i===L.length-1?left:r2(rv*(sub?l.a/sub:0));l.rv=Math.min(share,l.a);left=r2(left-l.rv);l.net=r2(l.a-l.rv);l.tax=r2(l.net*l.tr/100)});
  const gross=r2(L.reduce((s,l)=>s+l.g,0)),net=r2(L.reduce((s,l)=>s+l.net,0)),tax=r2(L.reduce((s,l)=>s+l.tax,0)),rvT=r2(L.reduce((s,l)=>s+l.rv,0));
- return{lines:L,gross,disc:r2(gross-net),net,tax,total:r2(net+tax),rv:rvT,pts:S.settings.loyVal?Math.round(rvT/S.settings.loyVal):0,earn:isC?Math.floor(net/S.settings.loyAmt*S.settings.loyPer):0,maxD:Math.max(disc,0,...cart.map(l=>l.d||0))}}
+ return{lines:L,gross,disc:r2(gross-net),net,tax,total:r2(net+tax),rv:rvT,pts:S.settings.loyVal?Math.round(rvT/S.settings.loyVal):0,earn:isC?Math.floor(net/S.settings.loyAmt*S.settings.loyPer):0,maxD:Math.max(0,...(cart.length?cart.map(l=>r2(100-(100-(l.d||0))*(100-disc)/100)):[disc]))}}
 function clearCart(){cart=[];disc=0;redeem=0;cust='';apprU=null;render()}
 function setCust(v){cust=v;redeem=0;const p=S.partners.find(x=>x.id===v);if(p&&p.disc>0&&can('pos.disc'))disc=p.disc;render()}
 function addCart(id){const l=cart.find(x=>x.p===id);if(l)l.q++;else cart.push({p:id,q:1,d:0});render()}
+function setQty(i,v){const n=r3(+v||0);if(n<=0)cart.splice(i,1);else if(prod(cart[i].p).track==='serial'&&n%1)alert('Serial-tracked items must be whole numbers.');else cart[i].q=n;render()}
 function qty(i,d){cart[i].q+=d;if(cart[i].q<=0)cart.splice(i,1);render()}
 function scanQ(v){v=v.trim().toLowerCase();const p=S.products.find(x=>(x.barcode||'').toLowerCase()===v||x.sku.toLowerCase()===v);if(p){q='';addCart(p.id);setTimeout(()=>$('#q')?.focus(),0)}}
 function receipt(id){const s=S.sales.find(x=>x.id===id);const cn=s.custId&&s.custId!=='P_walkin'?pn(s.custId):'';
@@ -394,7 +407,7 @@ function retDone(r){modal(`<h3>Recorded: ${r.no}</h3><p>${r.kind==='cust'?'Refun
 function retForm(srcType,id){if(!need('return.make'))return;let src,lines,cid;
  if(srcType==='sale'){src=S.sales.find(x=>x.id===id);lines=src.lines;cid=src.custId}
  else{src=S.invoices.find(x=>x.id===id);const d=S.dos.find(x=>x.id===src.doId);cid=src.custId;
-  lines=d.lines.map(l=>{const p=prod(l.p),g=r2(l.q*l.price),net=r2(g*(1-(l.d||0)/100));return{p:l.p,q:l.q,price:l.price,g,net,tax:r2(net*tx(p)/100),cost:l.cost??p.cost,rv:0}})}
+  lines=d.lines.map(l=>{const p=prod(l.p),g=r2(l.q*l.price),net=r2(g*(1-(l.d||0)/100));return{p:l.p,q:l.q,price:l.price,g,net,tax:r2(net*(l.tr??tx(p))/100),cost:l.cost??p.cost,rv:0}})}
  if(src.branchId!==cur())return alert('Process this return at the branch where it was sold.');
  const rows=lines.map((l,i)=>({l,i,left:l.q-retQty(src.id,i)})).filter(x=>x.left>0);if(!rows.length)return alert('Everything on this document has already been returned.');
  window._retTot=()=>{let t=0;$$('#rl input').forEach(inp=>{const l=lines[+inp.dataset.i],k=Math.min(+inp.value||0,l.q-retQty(src.id,+inp.dataset.i));if(k>0)t+=(l.net+l.tax)*k/l.q});$('#rtot').textContent=money(r2(t))};
@@ -434,14 +447,22 @@ function vendRetForm(poId){if(!need('return.vendor'))return;const o=S.po.find(x=
 function postVendRet(o,items,loc,method,reason){
  const idx=stockIdx(cur()),agg={};items.forEach(x=>{const l=o.lines[x.i];if(x.k>l.rec)throw new Error('Cannot return more than was received');agg[l.p]=(agg[l.p]||0)+x.k});
  for(const p in agg)if((idx[loc+'|'+p]||0)<agg[p])throw new Error('Not enough '+prod(p).name+' at '+locName(loc)+'. Move it there first or pick another location.');
- const bill=S.bills.filter(b=>b.poId===o.id).sort((a,b)=>b.t-a.t)[0],rate=bill&&bill.net?bill.tax/bill.net:S.settings.taxRate/100;
- let unb=0,bv=0;const lines=items.map(x=>{const l=o.lines[x.i],c=lc(l),bq=Math.max(0,x.k-(l.rec-l.billed));unb+=(x.k-bq)*c;bv+=bq*c;return{i:x.i,p:l.p,q:x.k,c,bq}});
- unb=r2(unb);bv=r2(bv);const tax=r2(bv*rate),V=r2(unb+bv),total=r2(V+tax);
+ const bill=S.bills.filter(b=>b.poId===o.id).sort((a,b)=>b.t-a.t)[0];
+ /* reverse VAT at the rate each line was billed; older bills have no line rate, so use what that bill actually charged */
+ const rateFor=i=>{for(const b of S.bills.filter(b=>b.poId===o.id).sort((a,b)=>b.t-a.t)){const row=(b.rows||[]).find(r=>r.i===i);if(row)return row.tr/100}return bill&&bill.net?bill.tax/bill.net:tx(prod(o.lines[i].p))/100};
+ let unb=0,bv=0,vat=0;const lines=items.map(x=>{const l=o.lines[x.i],c=lc(l),bq=Math.max(0,x.k-(l.rec-l.billed));unb+=(x.k-bq)*c;bv+=bq*c;vat+=bq*c*rateFor(x.i);return{i:x.i,p:l.p,q:x.k,c,bq}});
+ unb=r2(unb);bv=r2(bv);const tax=r2(vat),V=r2(unb+bv),total=r2(V+tax);
  const r={id:nid('R'),no:nextNo('RTV'),kind:'vend',branchId:cur(),date:today(),t:now(),srcType:'po',srcId:o.id,srcNo:o.no,partnerId:o.vendorId,lines,net:V,tax,total,reason,method,by:U.id,byName:U.name,apprBy:'',docKind:bv>0&&bill?'bill':'',docId:bv>0&&bill?bill.id:'',credit:bv>0&&bill?r2(bv+tax):0,u:now()};
  S.returns.push(r);
+ /* restate average cost so stock value stays equal to the Inventory account. Needs all-branch stock, so skipped for branch-limited users. */
+ let resid=0;
+ if(U.branchId==='ALL'){const by={};lines.forEach(x=>{const g=by[x.p]=by[x.p]||{q:0,v:0};g.q+=x.q;g.v+=x.q*x.c});
+  for(const id in by){const pr=prod(id),T=totalQty(id),rem=r3(T-by[id].q),target=r2(T*pr.cost-by[id].v);
+   /* write off only a real leftover (no stock left to carry it); kobo rounding of the 2-decimal average is left as on receipts */
+   if(rem>0&&target>=0)pr.cost=r2(target/rem);else resid=r2(resid+target-Math.max(rem,0)*pr.cost);pr.u=now()}}
  lines.forEach(x=>{const l=o.lines[x.i];vrParts(o,l,x.q,loc).forEach(y=>mv(x.p,loc,-y.q,'vreturn',r.no,x.c,y.lot));vrTake(l,x.q);l.rec-=x.q;l.billed-=x.bq;l.ret=(l.ret||0)+x.q});
  o.status=o.lines.every(l=>l.rec>=l.q)?'received':o.lines.some(l=>l.rec>0)?'partial':'confirmed';touch(o);
- je(r.no,'Return to vendor '+o.no,[{acc:'1200',cr:V},{acc:'2110',dr:unb},{acc:'2100',dr:r2(bv+tax)},{acc:'1300',cr:tax}]);
+ je(r.no,'Return to vendor '+o.no,[{acc:'1200',cr:V},{acc:'2110',dr:unb},{acc:'2100',dr:r2(bv+tax)},{acc:'1300',cr:tax},sg('1200',-resid),sg('5200',resid)]);
  if(method!=='credit'&&bill){const due=billDue(bill);if(due<0){const amt=-due;S.payments.push({id:nid('PY'),kind:'bill',doc:bill.id,amt:-amt,acc:method,date:today(),t:now(),branchId:cur(),by:U.id});je('Vendor refund '+bill.no,'Refund received',[{acc:method,dr:amt},{acc:'2100',cr:amt}])}}
  log('vendor return',r.no+' '+o.no+' '+total);save();return r}
 
@@ -458,7 +479,7 @@ function acctPage(){const tabs=[['journal','Journal'],['chart','Chart of account
  const profit=sum('income')-sum('expense');
  if(acct==='pl')body=`<div class="tw pn"><table><tr><th colspan="2">Income (discounts and returns shown as negatives)</th></tr>${sec('income')}<tr class="tot"><td>Net income</td><td class="ra">${money(sum('income'))}</td></tr><tr><th colspan="2">Expenses</th></tr>${sec('expense')}<tr class="tot"><td>Total expenses</td><td class="ra">${money(sum('expense'))}</td></tr><tr class="tot"><td>Net profit</td><td class="ra">${money(profit)}</td></tr></table></div>`;
  if(acct==='bs')body=`<div class="tw pn"><table><tr><th colspan="2">Assets</th></tr>${sec('asset')}<tr class="tot"><td>Total assets</td><td class="ra">${money(sum('asset'))}</td></tr><tr><th colspan="2">Liabilities</th></tr>${sec('liability')}<tr class="tot"><td>Total liabilities</td><td class="ra">${money(sum('liability'))}</td></tr><tr><th colspan="2">Equity</th></tr>${sec('equity')}<tr><td>Current period profit</td><td class="ra">${money(profit)}</td></tr><tr class="tot"><td>Total equity</td><td class="ra">${money(sum('equity')+profit)}</td></tr></table></div>`;
- const dueRow=(kind,b,due,who)=>`<tr><td>${b.no}</td><td>${esc(who)}</td><td>${b.date}</td><td>${money(b.total)}</td><td>${due<0?'<span class="low">'+money(due)+' (refund due)</span>':money(due)}</td><td class="ra">${due!==0&&b.branchId===cur()?B('pay',`<button class="sm" onclick="payForm('${kind}','${b.id}')">${due<0?'Refund':kind==='bill'?'Pay':'Receive'}</button>`):due===0?'<span class="tag received">settled</span>':''}</td></tr>`;
+ const dueRow=(kind,b,due,who)=>`<tr><td>${b.no}</td><td>${esc(who)}</td><td>${b.date}</td><td>${money(b.total)}</td><td>${due<0?'<span class="low">'+money(due)+' (refund due)</span>':money(due)}</td><td class="ra">${kind==='inv'?`<button class="b2 sm" onclick="printInv('${b.id}')">Print</button> `:''}${due!==0&&b.branchId===cur()?B('pay',`<button class="sm" onclick="payForm('${kind}','${b.id}')">${due<0?'Refund':kind==='bill'?'Pay':'Receive'}</button>`):due===0?'<span class="tag received">settled</span>':''}</td></tr>`;
  if(acct==='ap')body=`<div class="tw pn"><table><tr><th>Bill</th><th>Vendor</th><th>Date</th><th>Total</th><th>Outstanding</th><th></th></tr>${S.bills.filter(inS).map(b=>dueRow('bill',b,billDue(b),pn(b.vendorId))).join('')}</table></div>`;
  if(acct==='ar')body=`<div class="tw pn"><table><tr><th>Invoice</th><th>Customer</th><th>Date</th><th>Total</th><th>Outstanding</th><th></th></tr>${S.invoices.filter(inS).map(b=>dueRow('inv',b,invDue(b),pn(b.custId))).join('')}</table></div>`;
  if(AX[acct])body=AX[acct]();
@@ -1080,19 +1101,19 @@ function mkBill(id){if(!need('bill.create'))return;const o=S.po.find(x=>x.id===i
  const ls=o.lines.map((l,i)=>({l,i,open:r3(l.rec-l.billed)})).filter(x=>x.open>0);if(!ls.length)return alert('Everything received has already been billed.');
  window._okBill=()=>{const vref=$('#bvr').value.trim();if(!vref)return alert('Enter the vendor\'s invoice number.');
   if(S.bills.some(b=>b.vendorId===o.vendorId&&b.vref&&b.vref.toLowerCase()===vref.toLowerCase()))return alert('This vendor invoice number was already entered.');
-  const rows=[],flag=[];let net=0,grni=0;
+  const rows=[],flag=[];let net=0,grni=0,vat=0;
   for(const x of ls){const q=+$('#bq'+x.i).value||0,pr=+$('#bp'+x.i).value;if(q<0)return alert('Quantity cannot be negative');if(q===0)continue;
    if(q>x.open+1e-9)return alert(prod(x.l.p).name+': you can only bill what was received ('+x.open+' left to bill).');
    if(!(pr>=0))return alert('Enter a price for '+prod(x.l.p).name);
    const po=lc(x.l),pct=po>0?Math.abs(pr-po)/po*100:(pr>0?100:0);if(pct>tol+1e-9)flag.push(prod(x.l.p).name+': billed '+money(pr)+', ordered '+money(po));
-   rows.push({i:x.i,p:x.l.p,q,price:r2(pr),poPrice:r2(po)});net+=q*pr;grni+=q*po}
+   const tr=tx(prod(x.l.p));rows.push({i:x.i,p:x.l.p,q,price:r2(pr),poPrice:r2(po),tr});net+=q*pr;grni+=q*po;vat+=q*pr*tr/100}
   if(!rows.length)return alert('Enter a quantity to bill.');
-  net=r2(net);grni=r2(grni);const variance=r2(net-grni),tax=r2(net*S.settings.taxRate/100),total=r2(net+tax);
-  const finish=ap=>{const bill={id:nid('BL'),no:nextNo('BILL'),branchId:cur(),poId:o.id,vendorId:o.vendorId,date:today(),t:now(),net,tax,total,vref,lines:rows,variance,match:flag.length?'override':'matched',apprBy:flag.length&&ap&&ap.id!==U.id?ap.name:'',u:now()};S.bills.push(bill);
+  net=r2(net);grni=r2(grni);const variance=r2(net-grni),tax=r2(vat),total=r2(net+tax);
+  const finish=ap=>{const bill={id:nid('BL'),no:nextNo('BILL'),branchId:cur(),poId:o.id,vendorId:o.vendorId,date:today(),t:now(),net,tax,total,vref,lines:rows,variance,match:flag.length?'override':'matched',rows,apprBy:flag.length&&ap&&ap.id!==U.id?ap.name:'',u:now()};S.bills.push(bill);
    je('Bill for '+o.no,'Vendor bill '+vref,[{acc:'2110',dr:grni},{acc:'5200',dr:Math.max(variance,0),cr:Math.max(-variance,0)},{acc:'1300',dr:tax},{acc:'2100',cr:total}]);
    rows.forEach(r=>{o.lines[r.i].billed=r3(o.lines[r.i].billed+r.q)});touch(o);log('vendor bill',bill.no+' '+vref+' '+total+(flag.length?' price variance approved':''));save();closeM();render()};
   if(flag.length&&!can('bill.override')){alert('Price differs from the purchase order by more than '+tol+'%:\n'+flag.join('\n')+'\n\nA manager or accountant must approve this bill.');approve('bill.override',u=>finish(u))}else finish(U)};
- modal(`<h3>Bill for ${o.no}</h3><div class="fg"><label>Vendor invoice number<input id="bvr"></label></div><p class="mu">Enter what the vendor invoiced. Quantities are limited to what you received and have not yet billed.</p><div class="tw"><table><tr><th>Product</th><th>Ordered</th><th>Received</th><th>Billed</th><th>Bill qty</th><th>Unit price (order: price)</th></tr>${ls.map(x=>`<tr><td>${esc(prod(x.l.p).name)}</td><td>${x.l.q}</td><td>${x.l.rec}</td><td>${x.l.billed}</td><td><input id="bq${x.i}" type="number" step="any" min="0" max="${x.open}" value="${x.open}"></td><td><input id="bp${x.i}" type="number" step="any" value="${r2(lc(x.l))}"></td></tr>`).join('')}</table></div><p class="mu">Tolerance for price differences: ${tol}%. VAT is added at ${S.settings.taxRate}%.</p><div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="_okBill()">Create bill</button></div>`,true)}
+ modal(`<h3>Bill for ${o.no}</h3><div class="fg"><label>Vendor invoice number<input id="bvr"></label></div><p class="mu">Enter what the vendor invoiced. Quantities are limited to what you received and have not yet billed.</p><div class="tw"><table><tr><th>Product</th><th>Ordered</th><th>Received</th><th>Billed</th><th>Bill qty</th><th>Unit price (order: price)</th></tr>${ls.map(x=>`<tr><td>${esc(prod(x.l.p).name)}</td><td>${x.l.q}</td><td>${x.l.rec}</td><td>${x.l.billed}</td><td><input id="bq${x.i}" type="number" step="any" min="0" max="${x.open}" value="${x.open}"></td><td><input id="bp${x.i}" type="number" step="any" value="${r2(lc(x.l))}"></td></tr>`).join('')}</table></div><p class="mu">Tolerance for price differences: ${tol}%. VAT is added at each product's own tax rate.</p><div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="_okBill()">Create bill</button></div>`,true)}
 
 /* ============ POS: sessions, cash control, split payments, held orders ============ */
 const MLAB={cash:'Cash',card:'Card',transfer:'Bank transfer'};
@@ -1156,9 +1177,9 @@ function posPage(){const ss=curSess();
  const recent=S.sales.filter(s=>s.branchId===cur()).sort((a,b)=>b.t-a.t).slice(0,8).map(s=>`<tr><td>${s.no}</td><td>${new Date(s.t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</td><td>${money(s.total)}</td><td class="ra"><button class="b2 sm" onclick="receipt('${s.id}')">Reprint</button> ${B('return.make',`<button class="b2 sm" onclick="retForm('sale','${s.id}')">Return</button>`)}</td></tr>`).join('');
  return `<h2>Point of Sale</h2>${bar}<div class="pos"><div><div class="tb"><input id="q" placeholder="Search or scan barcode, press Enter" value="${esc(q)}" oninput="setQ(this.value)" onkeydown="if(event.key==='Enter')scanQ(this.value)"></div><div class="grid">${items||'<span class="mu">No products found.</span>'}</div>
  ${heldPanel()}<div class="pn" style="margin-top:14px"><h3>Recent sales</h3><div class="tw"><table>${recent||'<tr><td class="mu">None yet</td></tr>'}</table></div></div></div>
- <div class="pn"><h3>Cart (${cart.reduce((s,l)=>s+l.q,0)} items)</h3><label>Customer<select onchange="setCust(this.value)"><option value="">Walk-in</option>${custs.filter(p=>p.id!=='P_walkin').map(p=>`<option value="${p.id}" ${cust===p.id?'selected':''}>${esc(p.name)}${p.phone?' · '+esc(p.phone):''}</option>`).join('')}</select></label>
+ <div class="pn"><h3>Cart (${r3(cart.reduce((s,l)=>s+l.q,0))} items)</h3><label>Customer<select onchange="setCust(this.value)"><option value="">Walk-in</option>${custs.filter(p=>p.id!=='P_walkin').map(p=>`<option value="${p.id}" ${cust===p.id?'selected':''}>${esc(p.name)}${p.phone?' · '+esc(p.phone):''}</option>`).join('')}</select></label>
  ${isC?`<div class="pts">Points: <b>${bal}</b> · this sale earns <b>${c.earn}</b>${bal>=S.settings.loyMin?`<br><label>Redeem points (min ${S.settings.loyMin}, 1 pt = ${money(S.settings.loyVal)})<input type="number" min="0" max="${bal}" value="${redeem||''}" onchange="redeem=Math.max(0,Math.floor(+this.value||0));render()"></label>`:`<br><span class="mu">Needs ${S.settings.loyMin} points to redeem</span>`}</div>`:''}
- <table>${cart.map((l,i)=>`<tr><td>${esc(prod(l.p).name)}</td><td class="ra"><button class="b2 sm" onclick="qty(${i},-1)">−</button> ${l.q} <button class="b2 sm" onclick="qty(${i},1)">+</button></td><td class="ra"><input class="dn" type="number" min="0" max="100" placeholder="%" value="${l.d||''}" ${canD?'':'disabled'} onchange="cart[${i}].d=Math.min(100,Math.max(0,+this.value||0));render()"></td><td class="ra">${money(calc().lines[i].a)}</td></tr>`).join('')||'<tr><td class="mu">Empty</td></tr>'}</table>
+ <table>${cart.map((l,i)=>`<tr><td>${esc(prod(l.p).name)}</td><td class="ra"><button class="b2 sm" onclick="qty(${i},-1)">−</button> <input class="dn" type="number" step="any" min="0" aria-label="Quantity" value="${l.q}" onchange="setQty(${i},this.value)"> <button class="b2 sm" onclick="qty(${i},1)">+</button></td><td class="ra"><input class="dn" type="number" min="0" max="100" placeholder="%" value="${l.d||''}" ${canD?'':'disabled'} onchange="cart[${i}].d=Math.min(100,Math.max(0,+this.value||0));render()"></td><td class="ra">${money(calc().lines[i].a)}</td></tr>`).join('')||'<tr><td class="mu">Empty</td></tr>'}</table>
  <label style="margin-top:8px">Order discount %<input type="number" min="0" max="100" value="${disc||''}" ${canD?'':'disabled'} onchange="disc=Math.min(100,Math.max(0,+this.value||0));render()"></label>
  <table class="tot"><tr><td>Gross</td><td class="ra">${money(c.gross)}</td></tr>${c.disc?`<tr><td>Discounts${c.rv?' (incl. points)':''}</td><td class="ra">−${money(c.disc)}</td></tr>`:''}<tr><td>Tax</td><td class="ra">${money(c.tax)}</td></tr><tr><td>Total</td><td class="ra">${money(c.total)}</td></tr></table>
  <div class="ac" style="justify-content:space-between"><span><button class="b2" onclick="clearCart()">Clear</button> <button class="b2" onclick="holdCart()" ${cart.length?'':'disabled'}>Hold</button></span><button onclick="payPOS()">Pay ${money(c.total)}</button></div></div></div>${sessPanel()}`}
