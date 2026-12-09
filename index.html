@@ -156,9 +156,9 @@ function mkUser(name,username,role,branchId,pw){const salt=Math.random().toStrin
 /* ============ roles & permissions ============ */
 const ROLES={
  admin:{label:'Administrator',p:['*']},
- manager:{label:'Manager',p:['v:dash','v:pos','v:po','v:stock','v:dos','v:ret','v:prods','v:partners','v:acct','v:set','scope.all','sync','audit','pos.sell','pos.disc','pos.disc.high','po.create','po.receive','bill.create','pay','stock.move','stock.adjust','do.create','do.pick','do.load','do.deliver','prod.edit','partner.edit','return.make','return.approve','return.vendor','je.manual','loyalty.adjust','putaway.edit','landed.cost','po.approve','vendor.price','bill.override','pos.session','period.close']},
+ manager:{label:'Manager',p:['v:dash','v:pos','v:po','v:stock','v:dos','v:ret','v:prods','v:partners','v:acct','v:set','scope.all','sync','audit','pos.sell','pos.disc','pos.disc.high','po.create','po.receive','bill.create','pay','stock.move','xfer','stock.adjust','do.create','do.pick','do.load','do.deliver','prod.edit','partner.edit','return.make','return.approve','return.vendor','je.manual','loyalty.adjust','putaway.edit','landed.cost','po.approve','vendor.price','bill.override','pos.session','period.close']},
  purchasing:{label:'Purchasing',p:['v:dash','v:po','v:stock','v:prods','v:partners','v:ret','po.create','bill.create','landed.cost','vendor.price','prod.edit','partner.edit','return.vendor']},
- warehouse:{label:'Warehouse / Logistics',p:['v:dash','v:stock','v:po','v:dos','v:ret','v:prods','po.receive','stock.move','stock.adjust','putaway.edit','do.pick','do.load','do.deliver','return.vendor']},
+ warehouse:{label:'Warehouse / Logistics',p:['v:dash','v:stock','v:po','v:dos','v:ret','v:prods','po.receive','stock.move','xfer','stock.adjust','putaway.edit','do.pick','do.load','do.deliver','return.vendor']},
  sales:{label:'Sales / POS',p:['v:dash','v:pos','v:dos','v:ret','v:prods','v:partners','pos.sell','pos.disc','pos.session','do.create','partner.edit','return.make']},
  accounts:{label:'Accounts',p:['v:dash','v:acct','v:po','v:dos','v:ret','v:stock','v:prods','v:partners','scope.all','bill.create','landed.cost','bill.override','pay','je.manual','audit','period.close']}};
 const can=(p,u)=>{u=u||U;if(!u)return false;const r=ROLES[u.role];return !!r&&(r.p.includes('*')||r.p.includes(p))};
@@ -178,7 +178,7 @@ async function load(){try{const d=await idb();return await new Promise(res=>{con
 let svT;function save(){clearTimeout(svT);svT=setTimeout(async()=>{try{const d=await idb();d.transaction(ST,'readwrite').objectStore(ST).put(S,'s')}catch(e){try{localStorage.setItem('sr',JSON.stringify(S))}catch(e2){}}if(CLOUD&&U)pushSoon()},150)}
 
 /* ============ seed & migration ============ */
-const ACCTS=[['1000','Cash','asset'],['1010','Bank','asset'],['1100','Accounts Receivable','asset'],['1200','Inventory','asset'],['1300','VAT Input (recoverable)','asset'],['2100','Accounts Payable','liability'],['2110','Goods Received Not Invoiced','liability'],['2200','VAT Output (payable)','liability'],['3000','Owner Equity','equity'],['4000','Sales Revenue','income'],['4010','Sales Discounts','income'],['4020','Sales Returns & Refunds','income'],['5000','Cost of Goods Sold','expense'],['5100','Inventory Adjustments','expense'],['5200','Purchase Price Variance','expense'],['5300','Cash Over / Short','expense'],['6000','General Expenses','expense'],['1500','Fixed Assets (cost)','asset'],['1510','Accumulated Depreciation','asset'],['3100','Retained Earnings','equity'],['5400','FX Gain / Loss','expense'],['6100','Depreciation Expense','expense'],['6200','Gain / Loss on Asset Disposal','expense'],['6300','Bank Charges','expense']];
+const ACCTS=[['1000','Cash','asset'],['1010','Bank','asset'],['1100','Accounts Receivable','asset'],['1200','Inventory','asset'],['1250','Inventory in Transit','asset'],['1300','VAT Input (recoverable)','asset'],['2100','Accounts Payable','liability'],['2110','Goods Received Not Invoiced','liability'],['2200','VAT Output (payable)','liability'],['3000','Owner Equity','equity'],['4000','Sales Revenue','income'],['4010','Sales Discounts','income'],['4020','Sales Returns & Refunds','income'],['5000','Cost of Goods Sold','expense'],['5100','Inventory Adjustments','expense'],['5200','Purchase Price Variance','expense'],['5300','Cash Over / Short','expense'],['6000','General Expenses','expense'],['1500','Fixed Assets (cost)','asset'],['1510','Accumulated Depreciation','asset'],['3100','Retained Earnings','equity'],['5400','FX Gain / Loss','expense'],['6100','Depreciation Expense','expense'],['6200','Gain / Loss on Asset Disposal','expense'],['6300','Bank Charges','expense']];
 const DEFS={loyOn:true,loyPer:1,loyAmt:100,loyVal:1,loyMin:50,loyMax:50,maxDisc:10,refundAbove:20000,lockMin:15,poApprove:0,matchTol:2,posSess:true,termsDays:30,fyStart:1,baseCode:'NGN'};
 function addLoc(L,b,name,type){const id='L_'+b+'_'+name.replace(/\W/g,'');if(!L.find(x=>x.id===id))L.push({id,branchId:b,name,type,u:now()})}
 function seed(){const b='B1',L=[];
@@ -187,7 +187,7 @@ function seed(){const b='B1',L=[];
  return{v:2,settings:{company:'ASO-TECH SERVICES',currency:'₦',taxRate:7.5,branchId:b,scope:b,...DEFS},seq:{},
  branches:[{id:b,code:'MAIN',name:'Main Branch',u:now()}],products:[],partners:[{id:'P_walkin',name:'Walk-in Customer',type:'customer',phone:'',email:'',disc:0,u:now()}],
  locations:L,accounts:ACCTS.map(a=>({id:a[0],name:a[1],type:a[2],u:now()})),moves:[],po:[],sales:[],journals:[],bills:[],invoices:[],payments:[],dos:[],users:[],points:[],returns:[],audit:[]}}
-const COLL=['branches','products','partners','locations','accounts','moves','po','sales','journals','bills','invoices','payments','dos','users','points','returns','audit','sfields','srules','lots','counts','waves','putrules','vprices','sessions','cashmoves','holds','periods','budgets','fxrates','bstmt','recs','fassets'];
+const COLL=['branches','products','partners','locations','accounts','moves','po','sales','journals','bills','invoices','payments','dos','users','points','returns','audit','sfields','srules','lots','counts','waves','putrules','vprices','sessions','cashmoves','holds','periods','budgets','fxrates','bstmt','recs','fassets','xfers'];
 function migrate(){COLL.forEach(c=>S[c]=S[c]||[]);S.seq=S.seq||{};S.settings=Object.assign({},DEFS,S.settings);if(S.settings.company==='My Company')S.settings.company='ASO-TECH SERVICES';
  ACCTS.forEach(a=>{if(!S.accounts.find(x=>x.id===a[0]))S.accounts.push({id:a[0],name:a[1],type:a[2],u:now()})});
  S.accounts.forEach(a=>{if(a.bank===undefined&&(a.id==='1000'||a.id==='1010'))a.bank=true})}
@@ -250,7 +250,9 @@ function doLogin(){if(CLOUD)return cloudLogin();if(now()<lockUntil)return alert(
  if(!u||u.active===false||u.hash!==hashPw(u,$('#lpw').value)){if(++fails>=5){fails=0;lockUntil=now()+30000}return alert('Wrong username or password')}
  if(u.branchId&&u.branchId!=='ALL'&&u.branchId!==cur())return alert('This user belongs to another branch.');
  fails=0;U=u;try{sessionStorage.setItem('sr_uid',u.id)}catch(e){}log('login');save();bump();page='dash';render()}
-function logout(){if(CLOUD){DB.signOut().catch(()=>{});clearInterval(pollT);S.users=[];CS.state='off'}U=null;try{sessionStorage.removeItem('sr_uid')}catch(e){}render()}
+function logout(){if(CLOUD){clearInterval(pollT);S.users=[];CS.state='off';try{sessionStorage.setItem('aso_lock','1')}catch(e){}}U=null;try{sessionStorage.removeItem('sr_uid')}catch(e){}render()}
+function fullSignOut(){if(!CLOUD)return logout();const un=U&&U.username;if(!confirm('Sign out completely and forget this device\'s offline access for '+un+'?'))return;
+ try{const o=offGet();delete o[un];offSet(o);sessionStorage.removeItem('aso_lock')}catch(e){}DB.signOut().catch(()=>{});clearInterval(pollT);S.users=[];CS.state='off';U=null;render()}
 
 /* ============ generic form ============ */
 function fld(f){const v=f.val??'',id='f_'+f.k;
@@ -304,10 +306,74 @@ function prodForm(id){if(!need('prod.edit'))return;const p=S.products.find(x=>x.
  if(S.products.some(x=>x.sku===o.sku&&x.id!==id))throw new Error('SKU already exists');
  const x=xsave('product',p,o);let rec=p;if(id)Object.assign(p,o,{x,u:now()});else{rec={id:nid('PR'),...o,x,u:now()};S.products.push(rec)}fire('product.saved',rec)})}
 function prodsPage(){const T=tot();const rows=S.products.filter(p=>match(p.sku+p.name+(p.barcode||'')+p.category)).map(p=>`<tr><td>${esc(p.sku)}</td><td>${esc(p.name)}</td><td>${esc(p.category)}</td><td>${money(p.cost)}</td><td>${money(p.price)}</td><td class="${p.reorder>0&&(T[p.id]||0)<=p.reorder?'low':''}">${T[p.id]||0} ${esc(p.uom)}</td>${xc('product',p)}<td class="ra">${B('prod.edit',`<button class="b2 sm" onclick="prodForm('${p.id}')">Edit</button>`)}</td></tr>`).join('');
- return `<h2>Products</h2><div class="tb">${search('Search SKU, name, barcode')}${B('prod.edit','<button onclick="prodForm()">+ Product</button>')}<button class="b2" onclick="csvProducts()">Export CSV</button>${B('prod.edit','<button class="b2" onclick="csvImport()">Import CSV</button>')}</div>
+ return `<h2>Products</h2><div class="tb">${search('Search SKU, name, barcode')}${B('prod.edit','<button onclick="prodForm()">+ Product</button>')}<button class="b2" onclick="csvProducts()">Export CSV</button>${can('prod.edit')?'<button class="b2" onclick="impOpen(\'products\')">Import wizard</button>':''}${B('prod.edit','<button class="b2" onclick="csvImport()">Import CSV</button>')}</div>
  <div class="tw pn"><table><tr><th>SKU</th><th>Name</th><th>Category</th><th>Cost</th><th>Price</th><th>On hand</th>${xh('product')}<th></th></tr>${rows||'<tr><td colspan="9" class="mu">No products yet.</td></tr>'}</table></div>`}
 function csvProducts(){const T=tot();const rows=[['sku','name','barcode','category','uom','cost','price','tax','reorder','on_hand'].concat(xfs('product').map(f=>f.label))].concat(S.products.map(p=>[p.sku,p.name,p.barcode,p.category,p.uom,p.cost,p.price,tx(p),p.reorder,T[p.id]||0].concat(xfs('product').map(f=>xcsv(p,f)))));
  dl('products.csv',rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv')}
+
+/* ============ import wizard & opening balances ============ */
+const IMP={
+ products:{label:'Products',perm:'prod.edit',cols:['sku','name','barcode','category','uom','cost','price','tax','reorder'],sample:[['SKU001','Sample item','123456','General','pcs','100','150','7.5','5']],
+  check(r,seen){const e=[];if(!r.sku)e.push('sku missing');if(!r.name)e.push('name missing');if(seen.has(r.sku))e.push('sku repeated in file');seen.add(r.sku);
+   ['cost','price','tax','reorder'].forEach(k=>{if(r[k]!==''&&!(+r[k]>=0))e.push(k+' must be a number ≥ 0')});return e},
+  apply(rows){let a=0,u=0;rows.forEach(r=>{const o={sku:r.sku,name:r.name,barcode:r.barcode||'',category:r.category||'',uom:r.uom||'pcs',cost:+r.cost||0,price:+r.price||0,tax:r.tax===''?S.settings.taxRate:+r.tax,reorder:+r.reorder||0},e=S.products.find(p=>p.sku===o.sku);
+   if(e){Object.assign(e,o,{u:now()});u++}else{S.products.push({id:nid('PR'),...o,u:now()});a++}});return a+' added, '+u+' updated'}},
+ contacts:{label:'Customers & suppliers',perm:'partner.edit',cols:['name','type','phone','email','discount','terms_days'],sample:[['Sample Customer','customer','0800000000','a@b.com','0','30']],
+  check(r,seen){const e=[];if(!r.name)e.push('name missing');if(!['customer','vendor','both'].includes((r.type||'').toLowerCase()))e.push('type must be customer, vendor or both');const k=(r.name||'').toLowerCase()+'|'+(r.type||'').toLowerCase();if(seen.has(k))e.push('repeated in file');seen.add(k);
+   if(r.discount!==''&&!(+r.discount>=0&&+r.discount<=100))e.push('discount must be 0-100');return e},
+  apply(rows){let a=0,sk=0;rows.forEach(r=>{const t=r.type.toLowerCase();if(S.partners.some(p=>p.name.toLowerCase()===r.name.toLowerCase()&&p.type===t)){sk++;return}
+   S.partners.push({id:nid('C'),name:r.name,type:t,phone:r.phone||'',email:r.email||'',disc:+r.discount||0,terms:+r.terms_days||0,u:now()});a++});return a+' added, '+sk+' already existed (skipped)'}},
+ stock:{label:'Opening stock',perm:'stock.adjust',cols:['sku','quantity','unit_cost','location','lot','date'],sample:[['SKU001','50','100','SHOP FLOOR','','']],
+  check(r){const e=[],p=S.products.find(x=>x.sku===r.sku);if(!p)e.push('sku not found (import products first)');if(!(+r.quantity>0))e.push('quantity must be more than 0');if(r.unit_cost!==''&&!(+r.unit_cost>=0))e.push('unit_cost invalid');
+   if(r.location&&!S.locations.some(l=>l.branchId===cur()&&l.name.toLowerCase()===r.location.toLowerCase()))e.push('location not found in this branch');
+   const d=r.date||today();if(!/^\d{4}-\d{2}-\d{2}$/.test(d))e.push('date must be YYYY-MM-DD');else try{chkPeriod(d)}catch(x){e.push('period closed')}return e},
+  apply(rows){const ref=nextNo('OPN');let val=0;const T=tot();
+   rows.forEach(r=>{const p=S.products.find(x=>x.sku===r.sku),q=+r.quantity,c=r.unit_cost===''?p.cost:+r.unit_cost,
+    loc=(S.locations.find(l=>l.branchId===cur()&&l.name.toLowerCase()===(r.location||'').toLowerCase())||locOf('shop')||locOf('receiving')||S.locations.find(l=>l.branchId===cur())).id;
+    const old=Math.max(0,totalQty(p.id));p.cost=r2((old*p.cost+q*c)/(old+q));p.u=now();mv(p.id,loc,q,'opening',ref,c,cleanLot(r.lot));val+=q*c});
+   val=r2(val);je(ref,'Opening stock',[{acc:'1200',dr:val},{acc:'3000',cr:val}],{date:rows[0].date||today()});return rows.length+' lines, value '+money(val)}},
+ balances:{label:'Opening account balances',perm:'je.manual',cols:['account','debit','credit','date'],sample:[['1000','500000','0',''],['3000','0','500000','']],
+  check(r){const e=[];if(!S.accounts.some(a=>a.id===r.account))e.push('account code not found');if(['1100','2100','1200','1250','2110'].includes(r.account))e.push('use the customer, supplier or stock import for this account');
+   if(!(+r.debit>=0)||!(+r.credit>=0))e.push('debit/credit invalid');if(+r.debit&&+r.credit)e.push('use only one of debit or credit');
+   const d=r.date||today();if(!/^\d{4}-\d{2}-\d{2}$/.test(d))e.push('date must be YYYY-MM-DD');else try{chkPeriod(d)}catch(x){e.push('period closed')}return e},
+  total(rows){const d=r2(rows.reduce((a,r)=>a+(+r.debit||0),0)),c=r2(rows.reduce((a,r)=>a+(+r.credit||0),0));return d===c?'':'Debits '+money(d)+' and credits '+money(c)+' do not balance (difference '+money(Math.abs(d-c))+')'},
+  apply(rows){const ref=nextNo('OPB');je(ref,'Opening balances',rows.map(r=>({acc:r.account,dr:+r.debit||0,cr:+r.credit||0})),{date:rows[0].date||today()});return rows.length+' lines posted'}},
+ ar:{label:'Customers owing us (open invoices)',perm:'je.manual',cols:['customer','invoice_no','date','amount'],sample:[['Sample Customer','OLD-001','2026-11-20','25000']],
+  check(r,seen){const e=[];if(!S.partners.some(p=>p.name.toLowerCase()===(r.customer||'').toLowerCase()&&p.type!=='vendor'))e.push('customer not found (import contacts first)');if(!r.invoice_no)e.push('invoice_no missing');
+   if(seen.has(r.invoice_no)||S.invoices.some(i=>i.no===r.invoice_no))e.push('invoice_no already used');seen.add(r.invoice_no);if(!(+r.amount>0))e.push('amount must be more than 0');
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(r.date||''))e.push('date must be YYYY-MM-DD');else try{chkPeriod(r.date)}catch(x){e.push('period closed')}return e},
+  apply(rows){let tot_=0;rows.forEach(r=>{const c=S.partners.find(p=>p.name.toLowerCase()===r.customer.toLowerCase()&&p.type!=='vendor'),a=r2(+r.amount);
+   S.invoices.push({id:nid('IN'),no:r.invoice_no,branchId:cur(),doId:'',custId:c.id,date:r.date,t:now(),net:a,tax:0,total:a,opening:true,u:now()});je(r.invoice_no,'Opening receivable: '+c.name,[{acc:'1100',dr:a},{acc:'3000',cr:a}],{date:r.date});tot_+=a});return rows.length+' invoices, '+money(tot_)}},
+ ap:{label:'We owe suppliers (open bills)',perm:'je.manual',cols:['supplier','bill_no','date','amount'],sample:[['Sample Supplier','B-001','2026-11-20','80000']],
+  check(r,seen){const e=[];if(!S.partners.some(p=>p.name.toLowerCase()===(r.supplier||'').toLowerCase()&&p.type!=='customer'))e.push('supplier not found (import contacts first)');if(!r.bill_no)e.push('bill_no missing');
+   if(seen.has(r.bill_no)||S.bills.some(i=>i.no===r.bill_no))e.push('bill_no already used');seen.add(r.bill_no);if(!(+r.amount>0))e.push('amount must be more than 0');
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(r.date||''))e.push('date must be YYYY-MM-DD');else try{chkPeriod(r.date)}catch(x){e.push('period closed')}return e},
+  apply(rows){let tot_=0;rows.forEach(r=>{const c=S.partners.find(p=>p.name.toLowerCase()===r.supplier.toLowerCase()&&p.type!=='customer'),a=r2(+r.amount);
+   S.bills.push({id:nid('BL'),no:r.bill_no,branchId:cur(),poId:'',vendorId:c.id,date:r.date,t:now(),net:a,tax:0,total:a,opening:true,memo:'Opening payable',u:now()});je(r.bill_no,'Opening payable: '+c.name,[{acc:'3000',dr:a},{acc:'2100',cr:a}],{date:r.date});tot_+=a});return rows.length+' bills, '+money(tot_)}}
+};
+let impK='products',impRows=null;
+const impKinds=()=>Object.keys(IMP).filter(k=>can(IMP[k].perm));
+function importPanel(){if(!impKinds().length)return '';return `<div class="pn"><h3>Import data &amp; opening balances</h3><p class="mu">Bring in products, customers, suppliers, opening stock, opening account balances and unpaid invoices or bills from CSV files. Every file is checked first, and nothing is saved unless every row is valid.</p><div class="tb"><button onclick="impOpen()">Open import wizard</button></div></div>`}
+function impOpen(k){const ks=impKinds();if(!ks.length)return;impK=k&&ks.includes(k)?k:(ks.includes(impK)?impK:ks[0]);impRows=null;impDraw('')}
+function impDraw(report){const m=IMP[impK];
+ modal(`<h3>Import data</h3><div class="fg"><label>What are you importing?<select onchange="impK=this.value;impRows=null;impDraw('')">${impKinds().map(k=>`<option value="${k}" ${k===impK?'selected':''}>${esc(IMP[k].label)}</option>`).join('')}</select></label></div>
+ <p class="mu">Columns, in any order: <b>${m.cols.join(', ')}</b>. Records are posted to branch <b>${esc(brName(cur()))}</b>.${impK==='stock'?' Cost is averaged with any stock already on hand. Offsets Owner Equity.':''}${impK==='balances'?' Debits must equal credits.':''}${impK==='ar'||impK==='ap'?' Offsets Owner Equity.':''}</p>
+ <div class="tb"><button class="b2" onclick="impTemplate()">Download template</button><input type="file" accept=".csv,text/csv" onchange="impLoad(this.files[0])"></div>${report}
+ <div class="ac"><button class="b2" onclick="closeM()">Close</button>${impRows&&impRows.ok?`<button onclick="impRun()">Import ${impRows.rows.length} row(s)</button>`:''}</div>`,'w')}
+function impTemplate(){const m=IMP[impK];dl('template-'+impK+'.csv',[m.cols].concat(m.sample).map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv')}
+async function impLoad(f){if(!f)return;const m=IMP[impK];let t=await f.text();if(t.charCodeAt(0)===0xFEFF)t=t.slice(1);const all=parseCsv(t);
+ if(all.length<2)return impDraw('<p class="low">The file has no data rows.</p>');
+ const hd=all[0].map(h=>h.trim().toLowerCase().replace(/\s+/g,'_')),miss=m.cols.filter(c=>!hd.includes(c)&&!(['barcode','category','uom','tax','reorder','phone','email','discount','terms_days','location','lot','date','unit_cost'].includes(c)));
+ if(miss.length)return impDraw('<p class="low">Missing column(s): '+miss.join(', ')+'. Download the template to see the layout.</p>');
+ const rows=all.slice(1).map(r=>{const o={};m.cols.forEach(c=>{const i=hd.indexOf(c);o[c]=i<0?'':String(r[i]??'').trim()});return o});
+ const seen=new Set(),errs=rows.map(r=>m.check(r,seen));let bad=errs.filter(e=>e.length).length,extra=!bad&&m.total?m.total(rows):'';
+ impRows={rows,errs,ok:!bad&&!extra&&rows.length>0};
+ const prev=rows.slice(0,200).map((r,i)=>`<tr class="${errs[i].length?'low':''}"><td>${i+2}</td>${m.cols.map(c=>`<td>${esc(r[c])}</td>`).join('')}<td>${errs[i].length?esc(errs[i].join('; ')):'OK'}</td></tr>`).join('');
+ impDraw(`<p>${rows.length} row(s) read. ${bad?`<b class="low">${bad} row(s) have problems. Fix the file and upload it again.</b>`:extra?`<b class="low">${esc(extra)}</b>`:'<b>All rows are valid.</b>'}</p><div class="tw" style="max-height:280px;overflow:auto"><table><tr><th>Line</th>${m.cols.map(c=>`<th>${c}</th>`).join('')}<th>Check</th></tr>${prev}</table></div>${rows.length>200?'<p class="mu">Showing the first 200 rows.</p>':''}`)}
+function impRun(){const m=IMP[impK];if(!impRows||!impRows.ok||!can(m.perm))return;
+ const snap={m:S.moves.length,j:S.journals.length,i:S.invoices.length,b:S.bills.length,pr:S.products.length,pa:S.partners.length,costs:S.products.map(p=>[p,p.cost])};
+ try{const msg=m.apply(impRows.rows);log('import '+impK,msg);closeM();save();render();if(CLOUD)pushNow();alert('Import finished: '+msg)}
+ catch(e){S.moves.length=snap.m;S.journals.length=snap.j;S.invoices.length=snap.i;S.bills.length=snap.b;S.products.length=snap.pr;S.partners.length=snap.pa;snap.costs.forEach(([p,c])=>p.cost=c);alert('Import stopped and undone: '+e.message)}}
 function csvImport(){if(!need('prod.edit'))return;const i=document.createElement('input');i.type='file';i.accept='.csv';i.onchange=async()=>{const t=await i.files[0].text();const rows=t.split(/\r?\n/).filter(Boolean).slice(1).map(l=>(l.match(/("([^"]|"")*"|[^,]*)(,|$)/g)||[]).map(c=>c.replace(/,$/,'').replace(/^"|"$/g,'').replace(/""/g,'"')));
  let n=0;rows.forEach(r=>{if(!r[0]||!r[1])return;const o={sku:r[0],name:r[1],barcode:r[2]||'',category:r[3]||'',uom:r[4]||'pcs',cost:+r[5]||0,price:+r[6]||0,tax:r[7]===''||r[7]===undefined?S.settings.taxRate:+r[7],reorder:+r[8]||0};const e=S.products.find(p=>p.sku===o.sku);if(e)Object.assign(e,o,{u:now()});else S.products.push({id:nid('PR'),...o,u:now()});n++});save();render();alert(n+' products imported (columns: sku,name,barcode,category,uom,cost,price,tax,reorder).')};i.click()}
 
@@ -892,6 +958,51 @@ function postTransfer(p,from,to,qty,lot){if(from===to)throw new Error('Choose di
 function xferForm(p,from,lot){if(!need('stock.move')||!S.products.length)return;const L=locOpts(),to=from&&p?suggestLoc(p):'';
  const q0=from&&p?(rowsAt(from,p,lot||'').reduce((a,x)=>a+x.q,0)||1):1;
  openForm(from?'Putaway':'Transfer stock',[{k:'p',label:'Product',type:'select',opts:prodOpts(),val:p},{k:'from',label:'From',type:'select',opts:L,val:from},{k:'to',label:'To',type:'select',opts:L,val:to},{k:'lot',label:'Lot / serial (blank = earliest expiry first)',val:lot||''},{k:'qty',label:'Quantity',type:'number',val:q0}],o=>{postTransfer(o.p,o.from,o.to,o.qty,o.lot)},'Move')}
+
+/* ============ transfers between branches ============ */
+const brName=id=>(S.branches.find(b=>b.id===id)||{name:id||'?'}).name;
+let xfDraft=[];
+function xferPage(){const me=cur(),L=S.xfers.filter(x=>scope()==='ALL'||x.from===me||x.to===me).sort((a,b)=>b.t-a.t);
+ const rows=L.map(x=>{const st=x.status==='sent'?'<span class="tag">in transit</span>':x.status==='received'?'<span class="tag">received</span>':'<span class="tag">cancelled</span>';
+  return `<tr><td>${esc(x.no)}</td><td>${x.date}</td><td>${esc(brName(x.from))}</td><td>${esc(brName(x.to))}</td><td>${x.lines.map(l=>esc(prod(l.p).name)+' × '+l.q).join(', ')}</td><td class="ra">${can('v:acct')?money(x.val):''}</td><td>${st}${x.recvDate?' '+x.recvDate:''}</td><td class="ra">${x.status==='sent'&&x.to===me?`<button class="sm" onclick="xfRecv('${x.id}')">Receive</button>`:''} ${x.status==='sent'&&x.from===me?`<button class="b2 sm" onclick="xfCancel('${x.id}')">Cancel</button>`:''}</td></tr>`}).join('');
+ return `<p class="mu">Send stock to another branch. It leaves your branch now and is held as <b>Inventory in Transit</b> until the other branch receives it.</p><div class="tb"><button onclick="xfNew()">+ New transfer</button><button class="b2" onclick="pullNow(true).then(render)">Refresh</button></div>
+ <div class="tw pn"><table><tr><th>No.</th><th>Date</th><th>From</th><th>To</th><th>Items</th><th class="ra">Value</th><th>Status</th><th></th></tr>${rows||'<tr><td colspan="8" class="mu">No transfers yet.</td></tr>'}</table></div>`}
+function xfNew(){if(!need('xfer'))return;if(S.branches.length<2)return alert('Add a second branch in Settings first.');xfDraft=[];xfModal('')}
+function xfModal(to){const others=S.branches.filter(b=>b.id!==cur());to=to||others[0].id;
+ modal(`<h3>New transfer from ${esc(brName(cur()))}</h3><div class="fg"><label>Send to branch<select id="xf_to">${others.map(b=>`<option value="${b.id}" ${b.id===to?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label></div>
+ <h4>Add a line</h4><div class="fg"><label>Product<select id="xf_p">${prodOpts().map(o=>`<option value="${esc(o[0])}">${esc(o[1])}</option>`).join('')}</select></label><label>Take from<select id="xf_l">${locOpts().map(o=>`<option value="${esc(o[0])}">${esc(o[1])}</option>`).join('')}</select></label><label>Lot / serial (blank = earliest expiry first)<input id="xf_lot"></label><label>Quantity<input id="xf_q" type="number" step="any" value="1"></label></div>
+ <div class="ac"><button class="b2" onclick="xfAdd()">Add line</button></div>
+ <div class="tw"><table><tr><th>Product</th><th>From</th><th>Lot</th><th>Qty</th><th></th></tr>${xfDraft.map((d,i)=>`<tr><td>${esc(prod(d.p).name)}</td><td>${esc(locName(d.loc))}</td><td>${esc(d.lot)}</td><td>${d.q}</td><td><button class="b2 sm" onclick="xfDraft.splice(${i},1);xfModal($('#xf_to').value)">✕</button></td></tr>`).join('')||'<tr><td colspan="5" class="mu">No lines yet.</td></tr>'}</table></div>
+ <div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="xfSend()">Send transfer</button></div>`,'w')}
+function xfAdd(){const p=$('#xf_p').value,loc=$('#xf_l').value,lot=cleanLot($('#xf_lot').value),q=+$('#xf_q').value;
+ if(!(q>0))return alert('Quantity must be more than zero');
+ const have=rowsAt(loc,p,lot).reduce((a,r)=>a+r.q,0),used=xfDraft.filter(d=>d.p===p&&d.loc===loc&&d.lot===lot).reduce((a,d)=>a+d.q,0);
+ if(r3(used+q)>r3(have))return alert('Only '+r3(have-used)+' available at '+locName(loc)+(lot?' for lot '+lot:''));
+ xfDraft.push({p,loc,lot,q:r3(q)});xfModal($('#xf_to').value)}
+function xfSend(){if(!need('xfer'))return;const to=$('#xf_to').value;if(!xfDraft.length)return alert('Add at least one line');if(!to||to===cur())return alert('Choose another branch');
+ const n0=S.moves.length,j0=S.journals.length;
+ try{const no=nextNo('XF'),lines=[];let val=0;
+  for(const d of xfDraft){const rows=rowsAt(d.loc,d.p,d.lot),c=prod(d.p).cost||0;let n=d.q;
+   for(const r of rows){if(n<=0)break;const t=r3(Math.min(r.q,n));mv(d.p,d.loc,-t,'xfer-out',no,c,r.lot);lines.push({p:d.p,loc:d.loc,lot:r.lot,q:t,cost:c});val+=t*c;n=r3(n-t)}
+   if(n>0)throw new Error('Not enough stock for '+prod(d.p).name)}
+  val=r2(val);je(no,'Transfer to '+brName(to),[{acc:'1250',dr:val},{acc:'1200',cr:val}]);
+  S.xfers.push({id:nid('X'),no,date:today(),from:cur(),to,lines,val,status:'sent',by:U.id,byName:U.name,t:now(),u:now()});
+  log('transfer sent',no+' to '+brName(to));xfDraft=[];closeM();save();render();if(CLOUD)pushNow()}
+ catch(e){S.moves.length=n0;S.journals.length=j0;alert(e.message)}}
+async function xfRecv(id){if(!need('xfer'))return;if(CLOUD&&navigator.onLine){try{await pullNow(true)}catch(e){}}
+ const x=S.xfers.find(t=>t.id===id);if(!x)return;if(x.status!=='sent')return alert('This transfer is already '+x.status+'.');if(x.to!==cur())return alert('Only '+brName(x.to)+' can receive this transfer.');
+ const rec=locOf('receiving')||S.locations.find(l=>l.branchId===cur());if(!rec)return alert('This branch has no storage location. Add one in Settings.');
+ if(!confirm('Receive '+x.no+' from '+brName(x.from)+' into '+rec.name+'?'))return;
+ const n0=S.moves.length,j0=S.journals.length;
+ try{x.lines.forEach(l=>mv(l.p,rec.id,l.q,'xfer-in',x.no,l.cost,l.lot));je(x.no,'Transfer received from '+brName(x.from),[{acc:'1200',dr:x.val},{acc:'1250',cr:x.val}]);
+  x.status='received';x.recvDate=today();x.recvBy=U.name;touch(x);log('transfer received',x.no);save();render();if(CLOUD)pushNow()}
+ catch(e){S.moves.length=n0;S.journals.length=j0;alert(e.message)}}
+async function xfCancel(id){if(!need('xfer'))return;if(CLOUD&&navigator.onLine){try{await pullNow(true)}catch(e){}}
+ const x=S.xfers.find(t=>t.id===id);if(!x)return;if(x.status!=='sent')return alert('This transfer is already '+x.status+', so it cannot be cancelled.');if(x.from!==cur())return alert('Only '+brName(x.from)+' can cancel this transfer.');
+ if(!confirm('Cancel '+x.no+' and put the stock back?'))return;const n0=S.moves.length,j0=S.journals.length;
+ try{x.lines.forEach(l=>mv(l.p,l.loc,l.q,'xfer-cancel',x.no,l.cost,l.lot));je(x.no,'Transfer cancelled',[{acc:'1200',dr:x.val},{acc:'1250',cr:x.val}]);
+  x.status='cancelled';touch(x);log('transfer cancelled',x.no);save();render();if(CLOUD)pushNow()}
+ catch(e){S.moves.length=n0;S.journals.length=j0;alert(e.message)}}
 function putawayAll(){if(!need('stock.move'))return;const rec=locOf('receiving');if(!rec)return alert('No RECEIVING BAY location.');
  const m=lotStock(cur()),jobs=[],skip=[];
  for(const k in m){const [l,p,lot]=k.split('|'),q=r3(m[k]);if(l!==rec.id||q<=0)continue;const to=suggestLoc(p);if(!to){skip.push(prod(p).name);continue}jobs.push({p,lot,q,to})}
@@ -992,8 +1103,9 @@ function vrParts(o,l,q,loc){const m=lotStock(cur()),parts=[],here={};let n=q;
 function vrTake(l,q){let n=q;const a=l.recLots||[];for(let i=a.length-1;i>=0&&n>0;i--){const t=Math.min(a[i].q,n);a[i].q=r3(a[i].q-t);n=r3(n-t)}l.recLots=a.filter(x=>x.q>0)}
 
 /* inventory page */
-function stockPage(){if(!can('prod.edit'))invTab='stock';
- const tabs=can('prod.edit')?`<div class="tabs"><button class="${invTab==='stock'?'on':''}" onclick="invTab='stock';q='';render()">Stock</button><button class="${invTab==='price'?'on':''}" onclick="invTab='price';q='';render()">Pricing</button></div>`:'';
+function stockPage(){if((invTab==='price'&&!can('prod.edit'))||(invTab==='xfer'&&!can('xfer')))invTab='stock';
+ const tabs=can('prod.edit')||can('xfer')?`<div class="tabs"><button class="${invTab==='stock'?'on':''}" onclick="invTab='stock';q='';render()">Stock</button>${can('xfer')?`<button class="${invTab==='xfer'?'on':''}" onclick="invTab='xfer';q='';render()">Branch transfers</button>`:''}${can('prod.edit')?`<button class="${invTab==='price'?'on':''}" onclick="invTab='price';q='';render()">Pricing</button>`:''}</div>`:'';
+ if(invTab==='xfer')return `<h2>Inventory</h2>${ro()}${tabs}${xferPage()}`;
  if(invTab==='price')return `<h2>Inventory</h2>${ro()}${tabs}${pricingPage()}`;
  const idx=stockIdx(),T=tot(),by={};
  for(const k in idx){if(!idx[k])continue;const [l,p]=k.split('|');(by[p]=by[p]||[]).push(locName(l)+': '+(+idx[k].toFixed(3)))}
@@ -1313,7 +1425,7 @@ const cartUnits=l=>r3(l.q*(l.n||1));
 /* ============ settings, users, sync, backup ============ */
 function settingsPage(){const s=S.settings,A=can('settings.edit'),Um=can('users.manage');
  const yn=v=>[['y','Yes'],['n','No']].map(o=>`<option value="${o[0]}" ${(v?'y':'n')===o[0]?'selected':''}>${o[1]}</option>`).join('');
- return `<h2>Settings</h2>${CLOUD?accountPanel():''}
+ return `<h2>Settings</h2>${CLOUD?accountPanel():''}${importPanel()}
  ${A?`<div class="pn"><h3>Business</h3><div class="fg"><label>Company<input id="s_co" value="${esc(s.company)}"></label><label>Currency symbol<input id="s_cur" value="${esc(s.currency)}"></label><label>Default tax %<input id="s_tax" type="number" step="any" value="${s.taxRate}"></label>
  <label>This device is branch<select id="s_br">${S.branches.map(b=>`<option value="${b.id}" ${b.id===cur()?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label>
  <label>Max discount cashiers may give (%)<input id="s_md" type="number" step="any" value="${s.maxDisc}"></label><label>Refunds above this need approval<input id="s_ra" type="number" step="any" value="${s.refundAbove}"></label>
@@ -1425,11 +1537,30 @@ async function cloudEnter(uid){const p=await DB.myProfile(uid);if(!p||p.active==
  if(U.branchId!=='ALL'&&S.branches.some(b=>b.id===U.branchId)){S.settings.branchId=U.branchId;S.settings.scope=U.branchId}
  S.users=can('users.manage')?(await DB.profiles()).map(mapP):[U];
  log('login');save();startPoll();pushNow()}
-async function cloudBoot(){if(!window.supabase){CS.err='lib';return}
- try{DB.init();const ses=await DB.session();if(ses)await cloudEnter(ses.user.id);else CS.setup=await DB.setupNeeded()}catch(e){CS.err=e.message;U=null}}
+/* ---- offline sign-in: a salted PBKDF2 check kept only on this device, valid 30 days after the last online sign-in ---- */
+const OFFK='aso_offline_v1',OFFDAYS=30;
+const offGet=()=>{try{return JSON.parse(localStorage.getItem(OFFK)||'{}')}catch(e){return{}}};
+const offSet=o=>{try{localStorage.setItem(OFFK,JSON.stringify(o))}catch(e){}};
+async function pbk(pw,salt){const en=new TextEncoder(),k=await crypto.subtle.importKey('raw',en.encode(pw),'PBKDF2',false,['deriveBits']);
+ const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:en.encode(salt),iterations:150000,hash:'SHA-256'},k,256);return btoa(String.fromCharCode(...new Uint8Array(bits)))}
+async function offRemember(un,pw,prof){try{if(!window.crypto||!crypto.subtle)return;const o=offGet(),salt=Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2);o[un]={salt,hash:await pbk(pw,salt),prof,t:now()};offSet(o)}catch(e){}}
+async function offUnlock(un,pw){const e=offGet()[un];if(!e)throw new Error('This device has not signed in to that account online yet. Connect to the internet and sign in once.');
+ if(now()-e.t>OFFDAYS*864e5)throw new Error('Offline access for this account expired. Connect to the internet and sign in.');
+ if(!window.crypto||!crypto.subtle)throw new Error('Offline sign-in needs a secure (https) page.');
+ if(await pbk(pw,e.salt)!==e.hash)throw new Error('Wrong username or password');return e.prof}
+function offEnter(prof){U=prof;S.users=[U];CS.state='syncing';CS.err='';
+ if(U.branchId!=='ALL'&&S.branches.some(b=>b.id===U.branchId)){S.settings.branchId=U.branchId;S.settings.scope=U.branchId}
+ log('login (offline)');save();startPoll()}
+addEventListener('online',async()=>{if(CLOUD&&U&&window.supabase){try{const ses=await DB.session();if(!ses){CS.state='error';CS.err='Your sign-in expired while offline. Press Lock, then sign in again while online to resume syncing.';netStat()}else{pullNow(false).then(()=>pushNow())}}catch(e){}}});
+async function cloudBoot(){let lock=false;try{lock=sessionStorage.getItem('aso_lock')==='1'}catch(e){}
+ if(!window.supabase){if(!Object.keys(offGet()).length)CS.err='lib';return}
+ try{DB.init();if(lock)return;const ses=await DB.session();if(ses)await cloudEnter(ses.user.id);else CS.setup=await DB.setupNeeded()}
+ catch(e){U=null;if(netErr(e))CS.err='';else CS.err=e.message}}
 async function cloudLogin(){if(now()<lockUntil)return alert('Too many attempts. Wait '+Math.ceil((lockUntil-now())/1000)+' seconds.');
  const un=$('#lu').value.trim(),pw=$('#lpw').value;if(!un||!pw)return alert('Enter your username and password');
- try{const u=await DB.signIn(un,pw);await cloudEnter(u.id);fails=0;page='dash';bump();render()}
+ try{let u;try{if(!window.supabase)throw new Error('failed to fetch');u=await DB.signIn(un,pw)}
+  catch(e){if(!netErr(e)&&window.supabase)throw e;const prof=await offUnlock(un.toLowerCase(),pw);offEnter(prof);fails=0;try{sessionStorage.removeItem('aso_lock')}catch(_){}page='dash';bump();render();return}
+  await cloudEnter(u.id);offRemember(un.toLowerCase(),pw,U);CS.err='';try{sessionStorage.removeItem('aso_lock')}catch(_){}fails=0;page='dash';bump();render()}
  catch(e){U=null;if(++fails>=5){fails=0;lockUntil=now()+30000}alert(/invalid login/i.test(e.message)?'Wrong username or password':e.message)}}
 async function cloudSetup(){const n=$('#su_n').value.trim(),u=$('#su_u').value.trim().toLowerCase(),p=$('#su_p').value;
  if(!n||!u)return alert('Name and username are required');if(!/^[a-z0-9._-]+$/.test(u))return alert('Username: letters, numbers, dot, dash or underscore only');if(p.length<6)return alert('Password must be at least 6 characters');if(p!==$('#su_p2').value)return alert('Passwords do not match');
@@ -1438,7 +1569,7 @@ async function cloudSetup(){const n=$('#su_n').value.trim(),u=$('#su_u').value.t
 function cloudGate(){const brand=`<div class="lb"><span class="logo">${icon('dash')}</span>${esc(S.settings.company)}</div>`;
  if(CS.err==='lib')return `<div class="login"><div class="pn">${brand}<h2>Cannot connect</h2><p class="mu">The cloud library could not load. Check your internet connection and reload the page.</p></div></div>`;
  if(CS.setup)return `<div class="login"><div class="pn">${brand}<h2>Welcome. Create the administrator</h2><p class="mu">This is the first account for the company database. It manages users, roles and settings. Keep the password safe.</p><div class="fg"><label>Full name<input id="su_n"></label><label>Username<input id="su_u" autocomplete="off"></label><label>Password (min 6)<input id="su_p" type="password"></label><label>Repeat password<input id="su_p2" type="password"></label></div><div class="ac"><button onclick="cloudSetup()">Create &amp; sign in</button></div></div></div>`;
- return `<div class="login"><div class="pn">${brand}<h2>Sign in</h2><p class="sub">Enter your details to continue.</p>${CS.err?`<p class="low">${esc(CS.err)}</p>`:''}<div class="fg" style="grid-template-columns:1fr"><label>Username<input id="lu" autocomplete="username"></label><label>Password<input id="lpw" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')cloudLogin()"></label></div><div class="ac"><button onclick="cloudLogin()">Sign in</button></div></div></div>`}
+ return `<div class="login"><div class="pn">${brand}<h2>Sign in</h2><p class="sub">Enter your details to continue.${!navigator.onLine?' <b>You are offline: use the details you last signed in with on this device.</b>':''}</p>${CS.err?`<p class="low">${esc(CS.err)}</p>`:''}<div class="fg" style="grid-template-columns:1fr"><label>Username<input id="lu" autocomplete="username"></label><label>Password<input id="lpw" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')cloudLogin()"></label></div><div class="ac"><button onclick="cloudLogin()">Sign in</button></div></div></div>`}
 function userFormCloud(id){const u=S.users.find(x=>x.id===id)||{name:'',username:'',role:'sales',branchId:'ALL',active:true};
  openForm(id?'Edit user':'New user',[{k:'name',label:'Full name',val:u.name},{k:'username',label:id?'Username (cannot be changed)':'Username',val:u.username},{k:'role',label:'Department / role',type:'select',opts:Object.keys(ROLES).map(k=>[k,ROLES[k].label]),val:u.role},{k:'branchId',label:'Branch access',type:'select',opts:[['ALL','All branches']].concat(S.branches.map(b=>[b.id,b.name])),val:u.branchId},{k:'active',label:'Status',type:'select',opts:[['y','Active'],['n','Disabled']],val:u.active===false?'n':'y'}].concat(id?[]:[{k:'pw',label:'Password (min 6)',type:'password'}]),o=>{
   const un=o.username.trim().toLowerCase(),active=o.active==='y';if(!o.name||!un)throw new Error('Name and username are required');
@@ -1446,12 +1577,13 @@ function userFormCloud(id){const u=S.users.find(x=>x.id===id)||{name:'',username
   if(id&&u.role==='admin'&&(o.role!=='admin'||!active)&&S.users.filter(x=>x.role==='admin'&&x.active!==false&&x.id!==id).length===0)throw new Error('There must be at least one active administrator');
   (async()=>{try{if(id)await DB.setProfile(id,{name:o.name,role:o.role,branch_id:o.branchId,active});else{const uid=await DB.signUpOther(un,o.pw);await DB.addProfile({id:uid,username:un,name:o.name,role:o.role,branch_id:o.branchId,active:true})}
    log('user '+(id?'edited':'created'),un+' ('+o.role+')');S.users=(await DB.profiles()).map(mapP);closeM();save();render()}catch(e){alert(e.message)}})();return false})}
-function accountPanel(){return `<div class="pn"><h3>My account</h3><p class="mu">Signed in as <b>${esc(U.username)}</b>. Data is stored in the company database and shared between devices${CS.state==='synced'?' (all changes saved)':CS.state==='error'?' — <span class="low">sync problem: '+esc(CS.err)+'</span>':' (syncing…)'}.</p><div class="tb"><button class="b2" onclick="changeMyPw()">Change my password</button><button class="b2" onclick="pullNow(true).then(()=>pushNow()).then(()=>alert('Sync finished'))">Sync now</button></div></div>`}
+function accountPanel(){return `<div class="pn"><h3>My account</h3><p class="mu">Signed in as <b>${esc(U.username)}</b>. Data is stored in the company database and shared between devices${CS.state==='synced'?' (all changes saved)':CS.state==='error'?' — <span class="low">sync problem: '+esc(CS.err)+'</span>':' (syncing…)'}.</p><div class="tb"><button class="b2" onclick="changeMyPw()">Change my password</button><button class="b2" onclick="fullSignOut()">Sign out completely</button><button class="b2" onclick="pullNow(true).then(()=>pushNow()).then(()=>alert('Sync finished'))">Sync now</button></div></div>`}
 function changeMyPw(){openForm('Change my password',[{k:'p1',label:'New password (min 6)',type:'password'},{k:'p2',label:'Repeat password',type:'password'}],o=>{if(o.p1.length<6)throw new Error('Password must be at least 6 characters');if(o.p1!==o.p2)throw new Error('Passwords do not match');
  DB.changePw(o.p1).then(()=>{closeM();alert('Password changed')}).catch(e=>alert(e.message));return false})}
 
 (async()=>{S=await load();if(!S){S=seed();save()}migrate();
  if(CLOUD){await cloudBoot()}else{try{const id=sessionStorage.getItem('sr_uid');const u=S.users.find(x=>x.id===id&&x.active!==false);if(u)U=u}catch(e){}}
+ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});
  bump();render()})();
 </script>
 </body>
