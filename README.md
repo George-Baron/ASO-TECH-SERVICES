@@ -31,3 +31,7 @@ Then add staff under **Settings -> Users & roles** (username, password, role, br
 
 ## Keys
 `config.js` contains the *anon* key, which is designed to be public. Never put the `service_role` / secret key in any file in this repository.
+
+## Security upgrade (optional but recommended)
+Run `supabase_batch3.sql` once in the Supabase SQL Editor (after `supabase_setup.sql`). It adds administrator password reset,
+roles enforced by the database, and locks posted journals, stock movements and the audit log.
