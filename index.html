@@ -74,6 +74,7 @@ td input,td select{min-width:70px}td input.dn{min-width:0;width:58px;padding:4px
 .legend{display:grid;gap:8px;font-size:12.5px}.legend div{display:flex;gap:8px;align-items:center}.legend i{width:9px;height:9px;border-radius:50%}.legend span{margin-left:auto;font-weight:600}
 .donut{display:flex;gap:18px;align-items:center;flex-wrap:wrap;justify-content:center}.donut svg{width:170px;height:170px;flex-shrink:0}
 #print{display:none}
+.tb>select,.tb>input:not([type=checkbox]):not([type=file]){width:auto;min-width:150px}
 @media(max-width:600px){header.top{gap:6px;padding:8px 10px}#brnw{max-width:120px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#scw{max-width:112px}#scw select{max-width:104px}#usr .nm{display:none}#usr button{padding:6px 8px}main,#main{min-width:0;max-width:100vw}.tb{flex-wrap:wrap}.tb select,.tb input{max-width:100%}.md{max-width:96vw}.pn{overflow-x:auto}}
 @media print{body>*:not(#print){display:none!important}#print{display:block;color:#000;background:#fff;padding:10px}#print table th,#print table td{border-bottom:1px solid #999;color:#000;background:#fff}}
 #toast{display:none;position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:60;max-width:90%;cursor:pointer}code{background:var(--ln);padding:1px 5px;border-radius:4px}
@@ -157,11 +158,11 @@ function mkUser(name,username,role,branchId,pw){const salt=Math.random().toStrin
 /* ============ roles & permissions ============ */
 const ROLES={
  admin:{label:'Administrator',p:['*']},
- manager:{label:'Manager',p:['v:dash','v:pos','v:po','v:stock','v:dos','v:ret','v:prods','v:partners','v:acct','v:set','scope.all','sync','audit','pos.sell','pos.disc','pos.disc.high','po.create','po.receive','bill.create','pay','stock.move','xfer','stock.adjust','v:quotes','do.create','do.pick','do.load','do.deliver','prod.edit','partner.edit','return.make','return.approve','return.vendor','je.manual','loyalty.adjust','putaway.edit','landed.cost','po.approve','vendor.price','bill.override','pos.session','period.close']},
+ manager:{label:'Manager',p:['v:dash','v:pos','v:po','v:stock','v:dos','v:ret','v:prods','v:partners','v:acct','v:set','scope.all','sync','audit','pos.sell','pos.disc','pos.disc.high','po.create','po.receive','bill.create','pay','stock.move','xfer','stock.adjust','v:quotes','v:sales','do.create','do.pick','do.load','do.deliver','prod.edit','partner.edit','return.make','return.approve','return.vendor','je.manual','loyalty.adjust','putaway.edit','landed.cost','po.approve','vendor.price','bill.override','pos.session','period.close']},
  purchasing:{label:'Purchasing',p:['v:dash','v:po','v:stock','v:prods','v:partners','v:ret','po.create','bill.create','landed.cost','vendor.price','prod.edit','partner.edit','return.vendor']},
  warehouse:{label:'Warehouse / Logistics',p:['v:dash','v:stock','v:po','v:dos','v:ret','v:prods','po.receive','stock.move','xfer','stock.adjust','putaway.edit','do.pick','do.load','do.deliver','return.vendor']},
- sales:{label:'Sales / POS',p:['v:dash','v:pos','v:dos','v:ret','v:prods','v:partners','pos.sell','pos.disc','pos.session','v:quotes','do.create','partner.edit','return.make']},
- accounts:{label:'Accounts',p:['v:dash','v:acct','v:po','v:dos','v:ret','v:stock','v:prods','v:partners','scope.all','bill.create','landed.cost','bill.override','pay','je.manual','audit','period.close']}};
+ sales:{label:'Sales / POS',p:['v:dash','v:pos','v:dos','v:ret','v:prods','v:partners','pos.sell','pos.disc','pos.session','v:quotes','v:sales','do.create','partner.edit','return.make']},
+ accounts:{label:'Accounts',p:['v:dash','v:sales','v:acct','v:po','v:dos','v:ret','v:stock','v:prods','v:partners','scope.all','bill.create','landed.cost','bill.override','pay','je.manual','audit','period.close']}};
 const can=(p,u)=>{u=u||U;if(!u)return false;const r=ROLES[u.role];return !!r&&(r.p.includes('*')||r.p.includes(p))};
 const need=p=>can(p)?true:(alert('Your role ('+(U?ROLES[U.role].label:'none')+') is not allowed to do this.'),false);
 const B=(p,h)=>can(p)?h:'';
@@ -194,7 +195,7 @@ function migrate(){COLL.forEach(c=>S[c]=S[c]||[]);S.seq=S.seq||{};S.settings=Obj
  S.accounts.forEach(a=>{if(a.bank===undefined&&(a.id==='1000'||a.id==='1010'))a.bank=true})}
 
 /* ============ shell ============ */
-const NAV=[['dash','Dashboard'],['pos','POS'],['po','Purchases'],['stock','Inventory'],['dos','Deliveries'],['quotes','Quotations'],['ret','Returns'],['prods','Products'],['partners','Contacts'],['acct','Accounting'],['studio','Studio'],['set','Settings']];
+const NAV=[['dash','Dashboard'],['pos','POS'],['sales','Sales'],['po','Purchases'],['stock','Inventory'],['dos','Deliveries'],['quotes','Quotations'],['ret','Returns'],['prods','Products'],['partners','Contacts'],['acct','Accounting'],['studio','Studio'],['set','Settings']];
 const IC={
 dash:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
 pos:'<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/>',
@@ -234,7 +235,7 @@ function render(){
  if(!S.users.length){shell();$('#main').innerHTML=setupPage();return}
  if(!U){shell();$('#main').innerHTML=loginPage();return}
  if(!can('v:'+page))page='dash';
- shell();$('#main').innerHTML=({dash,pos:posPage,po:poPage,stock:stockPage,dos:dosPage,quotes:quotesPage,ret:retPage,prods:prodsPage,partners:partnersPage,acct:acctPage,studio:studioPage,set:settingsPage})[page]()}
+ shell();$('#main').innerHTML=({dash,pos:posPage,po:poPage,stock:stockPage,dos:dosPage,quotes:quotesPage,sales:salesPage,ret:retPage,prods:prodsPage,partners:partnersPage,acct:acctPage,studio:studioPage,set:settingsPage})[page]()}
 const ro=()=>scope()==='ALL'?'<p class="mu">Viewing all branches. Actions are recorded for this device\'s branch.</p>':'';
 const search=ph=>`<input id="q" placeholder="${ph||'Search…'}" value="${esc(q)}" oninput="setQ(this.value)">`;
 const match=(s)=>!q||s.toLowerCase().includes(q.toLowerCase());
@@ -435,6 +436,73 @@ function qtConvert(id){if(!need('do.create'))return;const q=S.quotes.find(x=>x.i
 function qtPrint(id){const q=S.quotes.find(x=>x.id===id),t=qtTot(q);
  printDoc(docHTML('Quotation '+q.no,`Customer: ${esc(pn(q.custId))} · Date: ${q.date} · Valid until: ${q.valid}`,['Item','Qty','Unit price','Disc %','Amount'],q.lines.map(l=>[esc(prod(l.p).name),l.q,money(l.price),l.d||0,money(r2(l.q*l.price*(1-(l.d||0)/100)))]),`<p>Subtotal ${money(t.net)} · Tax ${money(t.tax)} · <b>Total ${money(t.total)}</b></p>${q.note?`<p>${esc(q.note)}</p>`:''}<p class="mu">Prices are valid until ${q.valid}.</p>`))}
 IC.quotes=IC.po||IC.dos||'';
+
+
+/* ============ sales report: every product sold, POS and backend, any date range ============ */
+let slF=today().slice(0,8)+'01',slT=today(),slSrc='',slCust='',slQ='',slView='prod',slRet=true;
+const slCost=()=>can('v:acct');
+function salesRows(f,t,o){o=o||{};const out=[],P=id=>S.products.find(x=>x.id===id)||{sku:'?',name:'(deleted product)',category:'',barcode:''},
+ who=id=>!id||id==='P_walkin'?'Walk-in':pn(id),q=(o.q||'').trim().toLowerCase();
+ const add=r=>{if(r.date<f||r.date>t)return;if(o.src&&r.srcKey!==o.src)return;if(o.cust&&r.custId!==o.cust&&!(o.cust==='P_walkin'&&!r.custId))return;
+  const p=P(r.p);if(q&&!((p.name||'')+' '+(p.sku||'')+' '+(p.barcode||'')+' '+(p.category||'')).toLowerCase().includes(q))return;
+  r.sku=p.sku;r.name=p.name;r.cat=p.category||'';r.cust=who(r.custId);r.disc=r2(r.gross-r.net);r.total=r2(r.net+r.tax);r.profit=r2(r.net-r.cost);out.push(r)};
+ S.sales.filter(inS).forEach(x=>x.lines.forEach(l=>add({srcKey:'pos',src:'POS',doc:x.no,date:x.date,branch:x.branchId,custId:x.custId,p:l.p,q:l.q,price:l.price,gross:l.g??r2(l.q*l.price),net:l.net,tax:l.tax||0,cost:r2((l.cost||0)*l.q),by:x.byName||''})));
+ S.invoices.filter(i=>inS(i)&&i.doId&&i.lines&&i.lines.length).forEach(i=>{const d=S.dos.find(x=>x.id===i.doId);i.lines.forEach((l,k)=>{const g=r2(l.q*l.price),n=r2(g*(1-(l.d||0)/100)),dl_=d&&d.lines[k]&&d.lines[k].p===l.p?d.lines[k]:null;
+  add({srcKey:'do',src:'Backend (delivery)',doc:i.no+(d?' / '+d.no:''),date:i.date,branch:i.branchId,custId:i.custId,p:l.p,q:l.q,price:l.price,gross:g,net:n,tax:r2(n*(l.tr||0)/100),cost:r2(((dl_&&dl_.cost)||0)*l.q),by:d&&d.byName||''})})});
+ if(o.ret!==false)S.returns.filter(r=>r.kind==='cust'&&inS(r)).forEach(r=>(r.lines||[]).forEach(l=>add({srcKey:r.srcType==='sale'?'pos':'do',src:'Return ('+(r.srcType==='sale'?'POS':'backend')+')',doc:r.no+' of '+(r.srcNo||''),date:r.date,branch:r.branchId,custId:r.partnerId==='P_walkin'?'':r.partnerId,p:l.p,q:-l.q,price:l.q?r2((l.g||l.net)/l.q):0,gross:-(l.g||l.net),net:-l.net,tax:-(l.tax||0),cost:-(l.cost||0),by:r.byName||''})));
+ return out.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.doc<b.doc?-1:1)}
+const slSum=a=>({q:r3(a.reduce((x,r)=>x+r.q,0)),gross:r2(a.reduce((x,r)=>x+r.gross,0)),disc:r2(a.reduce((x,r)=>x+r.disc,0)),net:r2(a.reduce((x,r)=>x+r.net,0)),tax:r2(a.reduce((x,r)=>x+r.tax,0)),total:r2(a.reduce((x,r)=>x+r.total,0)),cost:r2(a.reduce((x,r)=>x+r.cost,0)),profit:r2(a.reduce((x,r)=>x+r.profit,0)),docs:new Set(a.map(r=>r.doc)).size});
+function slGroup(rows,keyFn,labelFn){const m=new Map();rows.forEach(r=>{const k=keyFn(r);(m.get(k)||m.set(k,[]).get(k)).push(r)});return[...m.entries()].map(([k,a])=>({k,...labelFn(a[0]),...slSum(a)}))}
+function slTables(){const rows=salesRows(slF,slT,{src:slSrc,cust:slCust,q:slQ,ret:slRet}),cost=slCost(),T=slSum(rows);
+ const prod_=slGroup(rows,r=>r.p,r=>({sku:r.sku,name:r.name,cat:r.cat})).sort((a,b)=>b.net-a.net),day=slGroup(rows,r=>r.date,r=>({date:r.date})).sort((a,b)=>a.date<b.date?-1:1);
+ const H={prod:['SKU','Product','Category','Qty sold','Documents','Gross sales','Discounts','Net sales','Tax','Total'].concat(cost?['Cost','Profit','Margin %']:[]),
+  day:['Date','Documents','Qty sold','Gross sales','Discounts','Net sales','Tax','Total'].concat(cost?['Cost','Profit']:[]),
+  line:['Date','Source','Document','Branch','Customer','SKU','Product','Category','Qty','Unit price','Gross','Discount','Net','Tax','Total'].concat(cost?['Cost','Profit']:[]).concat(['Sold by'])};
+ const B_=r=>(S.branches.find(b=>b.id===r.branch)||{name:r.branch}).name;
+ const R={prod:prod_.map(g=>[g.sku,g.name,g.cat,g.q,g.docs,g.gross,g.disc,g.net,g.tax,g.total].concat(cost?[g.cost,g.profit,g.net?r2(g.profit/g.net*100):0]:[])),
+  day:day.map(g=>[g.date,g.docs,g.q,g.gross,g.disc,g.net,g.tax,g.total].concat(cost?[g.cost,g.profit]:[])),
+  line:rows.map(r=>[r.date,r.src,r.doc,B_(r),r.cust,r.sku,r.name,r.cat,r.q,r.price,r.gross,r.disc,r.net,r.tax,r.total].concat(cost?[r.cost,r.profit]:[]).concat([r.by]))};
+ const MON={prod:[5,6,7,8,9,10,11],day:[3,4,5,6,7,8,9],line:[9,10,11,12,13,14,15,16]};
+ return{rows,T,H,R,MON,cost}}
+function salesPage(){const d=slTables(),T=d.T,cost=d.cost,cs=S.partners.filter(x=>x.type!=='vendor'&&x.id!=='P_walkin');
+ const pre=(l,f,t)=>`<button class="b2 sm" onclick="slF='${f}';slT='${t}';render()">${l}</button>`,td=today(),ym=td.slice(0,7),y=td.slice(0,4),lm=new Date(+y,+td.slice(5,7)-2,1),lme=new Date(+y,+td.slice(5,7)-1,0);
+ const view=slView,head=d.H[view],body=d.R[view],MON=d.MON[view],cap=500;
+ const cell=(v,i)=>typeof v==='number'?`<td class="ra">${MON.includes(i)?money(v):(view==='prod'&&i===13?v+'%':fmtN(v).replace(/\.00$/,''))}</td>`:`<td>${esc(v)}</td>`;
+ return `<h2>Sales</h2>${ro()}
+ <div class="tb">${pre('Today',td,td)}${pre('Last 7 days',addDays(td,-6),td)}${pre('This month',ym+'-01',td)}${pre('Last month',ymd(lm),ymd(lme))}${pre('This year',y+'-01-01',td)}${pre('All time','2000-01-01',td)}</div>
+ <div class="tb"><label style="width:auto">From <input type="date" value="${slF}" onchange="slF=this.value||slF;render()"></label><label style="width:auto">To <input type="date" value="${slT}" onchange="slT=this.value||slT;render()"></label>
+ <select onchange="slSrc=this.value;render()"><option value="">POS and backend</option><option value="pos" ${slSrc==='pos'?'selected':''}>POS sales only</option><option value="do" ${slSrc==='do'?'selected':''}>Backend (delivery) only</option></select>
+ <select onchange="slCust=this.value;render()"><option value="">All customers</option><option value="P_walkin" ${slCust==='P_walkin'?'selected':''}>Walk-in</option>${cs.map(c=>`<option value="${c.id}" ${c.id===slCust?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
+ <input placeholder="Product, SKU, barcode or category" value="${esc(slQ)}" onchange="slQ=this.value;render()" style="max-width:240px"><label style="width:auto;display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" ${slRet?'checked':''} onchange="slRet=this.checked;render()">Subtract returns</label></div>
+ <div class="cards"><div class="card"><small>Units sold</small><b>${fmtN(T.q).replace(/\.00$/,'')}</b></div><div class="card"><small>Net sales</small><b>${money(T.net)}</b></div><div class="card"><small>Tax</small><b>${money(T.tax)}</b></div><div class="card"><small>Total incl. tax</small><b>${money(T.total)}</b></div>${cost?`<div class="card"><small>Gross profit</small><b>${money(T.profit)}</b></div>`:''}<div class="card"><small>Documents</small><b>${T.docs}</b></div></div>
+ <div class="tb"><div class="tabs"><button class="${view==='prod'?'on':''}" onclick="slView='prod';render()">By product</button><button class="${view==='day'?'on':''}" onclick="slView='day';render()">By day</button><button class="${view==='line'?'on':''}" onclick="slView='line';render()">Every sale line</button></div><span class="sp"></span><button class="b2" onclick="slCsv()">Download CSV</button><button onclick="slXlsx()">Download Excel</button></div>
+ <div class="tw pn"><table><tr>${head.map(h=>`<th class="${h==='Product'||h==='Customer'||h==='SKU'||h==='Date'||h==='Source'||h==='Document'||h==='Branch'||h==='Category'||h==='Sold by'?'':'ra'}">${h}</th>`).join('')}</tr>${body.slice(0,cap).map(r=>`<tr>${r.map(cell).join('')}</tr>`).join('')||`<tr><td colspan="${head.length}" class="mu">No sales in this range.</td></tr>`}</table></div>${body.length>cap?`<p class="mu">Showing the first ${cap} of ${body.length} rows. The download has all of them.</p>`:''}
+ <p class="mu">${cost?'Profit = net sales minus the cost of the goods at the time of sale. ':''}Backend sales are delivery invoices. Credit sales made at the POS are counted once, as POS sales. Returns appear as negative lines and are subtracted when "Subtract returns" is ticked.</p>`}
+function slFile(ext){return 'sales-'+slF+'-to-'+slT+(slView==='prod'?'-by-product':slView==='day'?'-by-day':'-lines')+'.'+ext}
+function slCsv(){const d=slTables();dl(slFile('csv'),'﻿'+[d.H[slView]].concat(d.R[slView]).map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n'),'text/csv')}
+function slXlsx(){const d=slTables(),sh=[['By product','prod'],['By day','day'],['Every sale line','line']].map(([n,k])=>({name:n,rows:[d.H[k]].concat(d.R[k]),money:d.MON[k]}));
+ const b=xlsxBlob(sh),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=slFile('xlsx');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+/* minimal .xlsx writer (no library): each sheet is rows of text/numbers; columns listed in money get a 2-decimal format */
+function crc32(u8){if(!crc32.t){crc32.t=[];for(let n=0,c;n<256;n++){c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;crc32.t[n]=c>>>0}}let c=-1;for(let i=0;i<u8.length;i++)c=crc32.t[(c^u8[i])&255]^(c>>>8);return(c^-1)>>>0}
+function zipStore(files){const en=new TextEncoder(),parts=[],cen=[];let off=0;
+ files.forEach(f=>{const nm=en.encode(f.name),d=en.encode(f.text),crc=crc32(d),h=new DataView(new ArrayBuffer(30));
+  h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(12,0x21,true);h.setUint32(14,crc,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nm.length,true);
+  parts.push(new Uint8Array(h.buffer),nm,d);
+  const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(14,0x21,true);c.setUint32(16,crc,true);c.setUint32(20,d.length,true);c.setUint32(24,d.length,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);
+  cen.push(new Uint8Array(c.buffer),nm);off+=30+nm.length+d.length});
+ const cs=cen.reduce((a,x)=>a+x.length,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+ return new Blob([...parts,...cen,new Uint8Array(e.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+function xlsxBlob(sheets){const X=t=>String(t??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'),
+ col=n=>{let s='';for(n++;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s};
+ const sheetXml=sh=>`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="${Math.max(1,sh.rows[0].length)}" width="16" customWidth="1"/></cols><sheetData>${sh.rows.map((r,ri)=>`<row r="${ri+1}">${r.map((v,ci)=>{const ref=col(ci)+(ri+1);return typeof v==='number'&&isFinite(v)?`<c r="${ref}"${ri&&sh.money.includes(ci)?' s="2"':''}><v>${v}</v></c>`:`<c r="${ref}" t="inlineStr"${ri?'':' s="1"'}><is><t xml:space="preserve">${X(v)}</t></is></c>`}).join('')}</row>`).join('')}</sheetData></worksheet>`;
+ const files=[{name:'[Content_Types].xml',text:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`},
+ {name:'_rels/.rels',text:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`},
+ {name:'xl/workbook.xml',text:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s,i)=>`<sheet name="${X(s.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`},
+ {name:'xl/_rels/workbook.xml.rels',text:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`},
+ {name:'xl/styles.xml',text:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>`}]
+ .concat(sheets.map((s,i)=>({name:`xl/worksheets/sheet${i+1}.xml`,text:sheetXml(s)})));
+ return zipStore(files)}
+IC.sales=IC.pos||'';
 
 /* ============ import wizard & opening balances ============ */
 const IMP={
