@@ -866,6 +866,7 @@ function recAuto(){const a=AXS.bank,sd=AXS.stDate||today(),cl=new Set();liveRecs
   if(c){s.key=c.key;touch(s);AXS.ticks.add(c.key);pool.splice(pool.indexOf(c),1);n++}});
  save();render();if(!n)alert('No new matches found (same amount within 7 days).')}
 function recFinish(){if(!need('je.manual'))return;const a=AXS.bank,keys=[...AXS.ticks];if(!keys.length)return alert('Tick the items that appear on the statement.');
+ {const cl=new Set();liveRecs().forEach(r=>r.keys.forEach(k=>cl.add(k)));const g=glLines(a),cb=r2(g.filter(x=>cl.has(x.key)).reduce((t,x)=>t+x.amt,0)),tk=r2(g.filter(x=>keys.includes(x.key)).reduce((t,x)=>t+x.amt,0));if(Math.abs(r2((+AXS.stBal||0)-cb-tk))>=0.005)return alert('The difference to the statement is not zero, so this cannot be finished yet.')}
  const rec={id:nid('RC'),no:nextNo('REC'),acc:a,date:AXS.stDate||today(),endBal:r2(+AXS.stBal||0),keys,branchId:cur(),by:U.name,t:now(),u:now()};S.recs.push(rec);
  liveSt().forEach(s=>{if(s.key&&keys.includes(s.key)&&!s.rec){s.rec=rec.id;touch(s)}});AXS.ticks=new Set();AXS.stBal='';log('reconciliation',rec.no+' '+a);save();render()}
 function recUndo(id){if(!need('je.manual'))return;const r=S.recs.find(x=>x.id===id),later=liveRecs().some(x=>x.acc===r.acc&&x.t>r.t);if(later)return alert('Undo the most recent reconciliation first.');
@@ -987,6 +988,7 @@ function assetSched(id){const a=S.fassets.find(x=>x.id===id),pl=depPlan(a,720);
 function disposeForm(id){if(!need('je.manual'))return;const a=S.fassets.find(x=>x.id===id);
  openForm('Dispose of '+a.name,[{k:'date',label:'Disposal date',type:'date',val:today()},{k:'proceeds',label:'Sale proceeds (0 if scrapped)',type:'number',val:0},{k:'acc',label:'Proceeds received into',type:'select',opts:payOpts(),val:'1010'}],o=>{
   if(!o.date||o.date<a.date||o.date>today())throw new Error('Disposal date must be between the in-service date and today');if(o.proceeds<0)throw new Error('Proceeds cannot be negative');
+  if((a.dep||[]).some(d=>d.ym>o.date.slice(0,7)))throw new Error('Depreciation is already posted after that date. Choose a disposal date in or after '+(a.dep||[]).map(d=>d.ym).sort().at(-1)+'.');
   postDep(o.date.slice(0,7),a.id);const ac=accumOf(a),nbv=r2(a.cost-ac);
   const L=[{acc:o.acc,dr:o.proceeds},{acc:'1510',dr:ac},{acc:'1500',cr:a.cost},sg('6200',r2(nbv-o.proceeds))];
   const j=je('DISP-'+a.no,'Disposal of '+a.name,L,{date:o.date});a.status='disposed';a.disp={date:o.date,proceeds:o.proceeds,gl:r2(o.proceeds-nbv),jid:j?j.id:''};touch(a);log('asset disposed',a.name+' '+o.proceeds)},'Dispose')}
