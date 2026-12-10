@@ -25,9 +25,9 @@ Then add staff under **Settings -> Users & roles** (username, password, role, br
 * **Existing local data is uploaded** the first time someone signs in on a browser that already holds data from the old version. Sign in on the browser that has your real data first.
 * **Document numbers** include a two-character device code (e.g. `POS-MAIN-K7-0001`) so two tills never create the same number.
 * **Security.** Logins and branch separation are enforced by the database: branch staff cannot read or write other branches' records, and only administrators can change settings and branches. Role permissions inside a branch (who may approve refunds, post journals, and so on) are enforced by the app, not the database.
-* **Passwords.** Staff change their own under *Settings -> My account*. To reset someone else's, delete their login in Supabase -> Authentication -> Users and create the user again in the app (use a new username, or disable the old one).
-* **Backups.** Restore and Erase are switched off in cloud mode so nobody can overwrite everyone's data. Use Supabase's backups. The free plan pauses projects after a week of no activity.
-* **Updating the app later.** Replace `index.html` only.
+* **Passwords.** Staff change their own under *Settings -> My account*. An administrator resets anyone else's from *Settings -> Users & roles -> Reset password* (needs `supabase_batch3.sql`).
+* **Backups.** Administrators can download a full backup and restore one (typing RESTORE; the current data is downloaded first). Also use Supabase's own backups. The free plan pauses projects after a week of no activity.
+* **Updating the app later.** Replace `index.html` (and `sw.js` if it changed).
 
 ## Keys
 `config.js` contains the *anon* key, which is designed to be public. Never put the `service_role` / secret key in any file in this repository.
