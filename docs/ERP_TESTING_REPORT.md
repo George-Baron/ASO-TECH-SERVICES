@@ -31,3 +31,23 @@ Method: the app is opened in a headless Chromium browser with the network blocke
 - Real receipt and label printers
 - Large data volumes
 - Any workflow in the brief that has not been built (see the module register)
+
+## Phase 3 results
+
+| Area | How it was tested | Result |
+|---|---|---|
+| Manufacturing | Browser script with hand-worked numbers: BOM cost 460; order of 4 costs 920 (components 800, scrap 100, labour 80, overhead 40); stock value rises by exactly 20; shortage blocks without any stock or journal change; weighted average after a second order 220; sub-order created once; cycle refused | Pass |
+| Quality | 10 units of an inspected product go to quarantine (stock total unchanged, available 0); 7 accepted, 3 rejected need a reason; closing the report needs cause, corrective and preventive action; scrap journal 240 balanced; supplier rejection rate 30% | Pass |
+| HR and payroll | Salary 300,000, 3 days off: deduction 30,000, pension 8% 21,600, tax 10% 24,840, net 223,560; part-month starter prorated; duplicate month refused; future month refused; preparer cannot verify when another HR manager exists; posted journal 6020 / 2300 / 2310 balanced; payment journal balanced | Pass |
+| CRM | Lead logged, follow-up task created once, lost needs a reason, won creates a customer, customer history | Pass |
+| Multi-company | Company figures equal the sum of its branches; the View selector filters sales and stock; group total | Pass |
+| Database (local Postgres 16, 57 checks) | HR collections unreadable and unwritable for other roles, new module write limits, companies admin only, API key hashing and limits, webhook queue (events, no HR events, no duplicate on unchanged or stale writes), lease and retry, AI facts function | Pass |
+| Server code logic (9 Node tests) | SHA-256 and HMAC known vectors, webhook signature tamper and replay, key permissions, retry back-off, AI answer validation (rejects bad priority, role, length, injection text), task shape | Pass |
+| AI task in the app | A task in the exact shape the function writes shows in Operations, needs completion evidence, reaches the right role | Pass |
+| Regression | Click sweep 316 clicks 0 errors; suites for money paths, ops engine, export/import | Pass |
+
+### Not tested (be clear about this)
+
+- The three Edge Functions (`api`, `webhook-dispatch`, `ai-agent`) were never run on a live Supabase project, and the AI agent never called a real model.
+- Payroll uses percentages you enter. It is not a statutory tax calculation and has not been checked against any country's rules.
+- The same earlier gaps remain: live Supabase sync between devices, seven days offline on a phone, real printers, large data volumes.

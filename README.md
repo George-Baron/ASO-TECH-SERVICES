@@ -29,6 +29,9 @@ Then add staff under **Settings -> Users & roles** (username, password, role, br
 * **Backups.** Administrators can download a full backup and restore one (typing RESTORE; the current data is downloaded first). Also use Supabase's own backups. The free plan pauses projects after a week of no activity.
 * **Updating the app later.** Replace `index.html` (and `sw.js` if it changed).
 
+## Phase 3 (manufacturing, quality, HR, CRM, companies, API)
+Upload `supabase_phase3.sql` too if you use Supabase and run it after the other two. The API, webhooks and AI planner need the `supabase/functions` folder deployed; see `docs/ERP_API_AND_WEBHOOKS.md`. They have not been run on a live project yet.
+
 ## Keys
 `config.js` contains the *anon* key, which is designed to be public. Never put the `service_role` / secret key in any file in this repository.
 

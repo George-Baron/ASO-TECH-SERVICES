@@ -29,3 +29,13 @@ Newest first. All changes are additive to the original app.
 - Offline sign-in, branch transfers, import wizard and opening balances
 - Inventory pricing with pack variants, date-range CSV download and import, pack selection at the POS
 - Fixes: bill VAT, discount stacking, return tax and costing; typed POS quantity, delivery cancel, invoice print
+
+## Phase 3 (December 2026)
+- Manufacturing: bills of materials, manufacturing orders, sub-orders, scrap, costing
+- Quality: receipt inspection with quarantine, non-conformance reports with corrective and preventive action, supplier rejection rate
+- HR and payroll: employees, attendance, leave, payroll with second-person verification and journals
+- CRM: leads, pipeline, contact history, customer view
+- Multi-company: companies over branches, company view and group figures
+- `supabase_phase3.sql`: HR data restricted by the database, write limits for new modules, API keys, webhook queue, AI run log and facts function (all additive, safe to run twice)
+- `supabase/functions`: `api`, `webhook-dispatch`, `ai-agent` (untested live)
+- Receipt flow change: products flagged for inspection now move to QUARANTINE on receipt (others behave exactly as before)

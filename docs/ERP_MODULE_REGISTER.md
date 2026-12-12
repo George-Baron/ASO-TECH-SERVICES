@@ -134,3 +134,18 @@ Nothing here is based on how a screen looks. Each "Working" line was exercised b
 3. Quality management and warehouse task steps, because they extend work already in place.
 4. HR and payroll, then manufacturing, as separate modules.
 5. Integrations and a public API once the server layer exists.
+
+## Phase 3 additions (December 2026)
+
+| Module | Status | What exists | What does not |
+|---|---|---|---|
+| Manufacturing | Working (tested in the browser) | Bills of materials with several components, multi-level (a component can have its own BOM), cycle check, manufacturing orders, shortage check, "make sub-order", scrap, labour and overhead, finished goods valued at weighted average, balanced journal | Serial-tracked finished goods, work centres and routing, planning from sales demand, by-products |
+| Quality | Working (tested) | Products flagged for inspection are held in a QUARANTINE location on receipt, pass or fail with reason, non-conformance reports with cause, corrective and preventive action, scrap write-off journal, supplier rejection rate | Inspection of manufactured goods, sampling plans, certificates |
+| HR and payroll | Working (tested) | Employees, daily attendance, leave with overlap check, payroll preparation, verification by a second person, posting, payment journal, CSV | Statutory tax tables (you set flat percentages yourself), payslip printing, bonuses and allowances, loan deductions, employee self-service |
+| CRM | Working (tested) | Leads, pipeline with weighted forecast, contact log, follow-up tasks, win creates a customer, customer history and balances | Email or WhatsApp sending from inside the app, lead scoring, campaigns |
+| Multi-company | Working (basic) | Companies grouping branches, View selector for a company, per-company and group figures | Separate legal books, separate charts of accounts, inter-company trading and eliminations |
+| API | Written, **not tested live** | Read and write REST over hashed API keys, HR and ledger writes blocked | Rate limits, OpenAPI file |
+| Webhooks | Written; database side tested, dispatcher **not tested live** | Queue filled by a trigger, HMAC-signed delivery, retries with back-off | |
+| AI planner | Written, **never run against a real model** | Suggest-only: creates tasks, strictly validated, cannot touch money or stock | Other agents from the brief (finance, HR, sales, demand forecasting by a model), levels 3 and 4 |
+
+Still open from the brief: a server-side layer for very large data, reservation to stop offline over-selling, WMS task steps, projects, BI dashboards beyond the ones that exist.
