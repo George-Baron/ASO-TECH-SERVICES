@@ -39,3 +39,10 @@ Newest first. All changes are additive to the original app.
 - `supabase_phase3.sql`: HR data restricted by the database, write limits for new modules, API keys, webhook queue, AI run log and facts function (all additive, safe to run twice)
 - `supabase/functions`: `api`, `webhook-dispatch`, `ai-agent` (untested live)
 - Receipt flow change: products flagged for inspection now move to QUARANTINE on receipt (others behave exactly as before)
+
+## Phase 4 (December 2026)
+- Oversell control: offline device shares, supervisor approval, block or warn policy, repair list, device list
+- Warehouse tasks, Projects, Insights dashboards
+- Saved views, keyboard shortcuts, command palette
+- AI planners: demand, finance, sales and hr added to inventory; autonomy levels 0 to 4 with per-agent switch and daily cap (`ai_config`); validated purchase requests and draft messages; escalation and self-maintenance
+- `supabase_phase3.sql`: write limits for new collections, five facts functions, `ai_config`

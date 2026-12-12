@@ -13,18 +13,25 @@ Generated from the `ROLES` table in `index.html`. Administrator has every permis
 | Permission | Administrator | Manager | Purchasing | Warehouse / Logistics | Sales / POS | Accounts |
 |---|---|---|---|---|---|---|
 | `v:acct` | Yes | Yes |  |  |  | Yes |
+| `v:bi` | Yes | Yes | Yes |  | Yes | Yes |
+| `v:crm` | Yes | Yes |  |  | Yes | Yes |
 | `v:dash` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `v:dos` | Yes | Yes |  | Yes | Yes | Yes |
+| `v:hr` | Yes | Yes |  |  |  |  |
+| `v:mfg` | Yes | Yes | Yes | Yes |  | Yes |
 | `v:ops` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `v:partners` | Yes | Yes | Yes |  | Yes | Yes |
 | `v:po` | Yes | Yes | Yes | Yes |  | Yes |
 | `v:pos` | Yes | Yes |  |  | Yes |  |
 | `v:prods` | Yes | Yes | Yes | Yes | Yes | Yes |
+| `v:proj` | Yes | Yes | Yes |  | Yes | Yes |
+| `v:qm` | Yes | Yes | Yes | Yes |  | Yes |
 | `v:quotes` | Yes | Yes |  |  | Yes |  |
 | `v:ret` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `v:sales` | Yes | Yes |  |  | Yes | Yes |
 | `v:set` | Yes | Yes |  |  |  |  |
 | `v:stock` | Yes | Yes | Yes | Yes |  | Yes |
+| `v:wms` | Yes | Yes | Yes | Yes |  | Yes |
 
 ## Actions
 
@@ -33,13 +40,17 @@ Generated from the `ROLES` table in `index.html`. Administrator has every permis
 | `audit` | Yes | Yes |  |  |  | Yes |
 | `bill.create` | Yes | Yes | Yes |  |  | Yes |
 | `bill.override` | Yes | Yes |  |  |  | Yes |
+| `company.view` | Yes | Yes |  |  |  | Yes |
+| `crm.edit` | Yes | Yes |  |  | Yes |  |
 | `do.create` | Yes | Yes |  |  | Yes |  |
 | `do.deliver` | Yes | Yes |  | Yes |  |  |
 | `do.load` | Yes | Yes |  | Yes |  |  |
 | `do.pick` | Yes | Yes |  | Yes |  |  |
+| `hr.manage` | Yes | Yes |  |  |  |  |
 | `je.manual` | Yes | Yes |  |  |  | Yes |
 | `landed.cost` | Yes | Yes | Yes |  |  | Yes |
 | `loyalty.adjust` | Yes | Yes |  |  |  |  |
+| `mfg.manage` | Yes | Yes |  | Yes |  |  |
 | `ops.manage` | Yes | Yes |  |  |  |  |
 | `partner.edit` | Yes | Yes | Yes |  | Yes |  |
 | `pay` | Yes | Yes |  |  |  | Yes |
@@ -49,10 +60,13 @@ Generated from the `ROLES` table in `index.html`. Administrator has every permis
 | `po.receive` | Yes | Yes |  | Yes |  |  |
 | `pos.disc` | Yes | Yes |  |  | Yes |  |
 | `pos.disc.high` | Yes | Yes |  |  |  |  |
+| `pos.oversell` | Yes | Yes |  |  |  |  |
 | `pos.sell` | Yes | Yes |  |  | Yes |  |
 | `pos.session` | Yes | Yes |  |  | Yes |  |
 | `prod.edit` | Yes | Yes | Yes |  |  |  |
+| `proj.manage` | Yes | Yes |  |  |  |  |
 | `putaway.edit` | Yes | Yes |  | Yes |  |  |
+| `qm.manage` | Yes | Yes |  | Yes |  |  |
 | `return.approve` | Yes | Yes |  |  |  |  |
 | `return.make` | Yes | Yes |  |  | Yes |  |
 | `return.vendor` | Yes | Yes | Yes | Yes |  |  |
@@ -61,10 +75,5 @@ Generated from the `ROLES` table in `index.html`. Administrator has every permis
 | `stock.move` | Yes | Yes |  | Yes |  |  |
 | `sync` | Yes | Yes |  |  |  |  |
 | `vendor.price` | Yes | Yes | Yes |  |  |  |
+| `wms.work` | Yes | Yes |  | Yes |  |  |
 | `xfer` | Yes | Yes |  | Yes |  |  |
-
-## Collections stored in the `records` table
-
-`branches`, `products`, `partners`, `locations`, `accounts`, `moves`, `po`, `sales`, `journals`, `bills`, `invoices`, `payments`, `dos`, `users`, `points`, `returns`, `audit`, `sfields`, `srules`, `lots`, `counts`, `waves`, `putrules`, `vprices`, `sessions`, `cashmoves`, `holds`, `periods`, `budgets`, `fxrates`, `bstmt`, `recs`, `fassets`, `xfers`, `quotes`, `preqs`, `tasks`, `opsruns`
-
-Added in this expansion (additive, nothing existing was changed): `xfers`, `quotes`, `preqs`, `tasks`, `opsruns`.

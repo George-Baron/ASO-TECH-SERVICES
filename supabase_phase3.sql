@@ -191,9 +191,90 @@ create or replace function public.ai_facts_inventory() returns jsonb
 $$
   with stock as (select data ->> 'p' as p, sum((data ->> 'q')::numeric) as q from public.records where coll = 'moves' group by 1),
        prod as (select id, data ->> 'name' as name, data ->> 'sku' as sku, coalesce(nullif(data ->> 'reorder','')::numeric, 0) as reorder from public.records where coll = 'products'),
-       low as (select prod.sku, prod.name, coalesce(stock.q, 0) as on_hand, prod.reorder as reorder_level
+       low as (select prod.id, prod.sku, prod.name, coalesce(stock.q, 0) as on_hand, prod.reorder as reorder_level
                from prod left join stock on stock.p = prod.id where prod.reorder > 0 and coalesce(stock.q, 0) <= prod.reorder
                order by coalesce(stock.q, 0) - prod.reorder limit 40)
   select jsonb_build_object('low_stock', coalesce((select jsonb_agg(to_jsonb(low)) from low), '[]'::jsonb))
 $$;
 revoke all on function public.ai_facts_inventory() from public, anon, authenticated;
+
+-- 5. AI agents: per-agent switch, autonomy level (0 observe, 1 suggest, 2 draft, 3 escalate, 4 self-maintain) and daily cap.
+-- No level can post journals, pay, confirm or receive orders, or change stock. All agents start switched OFF.
+create table if not exists public.ai_config (
+  agent text primary key check (agent in ('inventory','demand','finance','sales','hr')),
+  enabled boolean not null default false,
+  level int not null default 1 check (level between 0 and 4),
+  daily_cap int not null default 10 check (daily_cap between 1 and 50)
+);
+insert into public.ai_config(agent) values ('inventory'),('demand'),('finance'),('sales'),('hr') on conflict do nothing;
+alter table public.ai_config enable row level security;
+drop policy if exists ai_config_admin on public.ai_config;
+create policy ai_config_admin on public.ai_config for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- Demand planner facts: a plain moving-average forecast computed here, not by the model.
+create or replace function public.ai_facts_demand() returns jsonb
+  language sql stable security definer set search_path = public as
+$$
+  with mv as (select data ->> 'p' as p, (data ->> 'date')::date as d, -(data ->> 'q')::numeric as out_q
+              from public.records where coll = 'moves' and data ->> 'type' in ('sale','delivery','return') and nullif(data ->> 'date','') is not null),
+       sold as (select p, sum(out_q) filter (where d > current_date - 28) as s28,
+                       sum(out_q) filter (where d > current_date - 14) as s14,
+                       sum(out_q) filter (where d <= current_date - 14 and d > current_date - 28) as sprev
+                from mv group by p),
+       stock as (select data ->> 'p' as p, sum((data ->> 'q')::numeric) as q from public.records where coll = 'moves' group by 1),
+       prod as (select id, data ->> 'name' as name, data ->> 'sku' as sku from public.records where coll = 'products'),
+       calc as (select prod.id, prod.sku, prod.name, coalesce(stock.q, 0) as on_hand, round(coalesce(sold.s28, 0) / 28.0, 2) as per_day,
+                       round(coalesce(sold.s14, 0) - coalesce(sold.sprev, 0), 2) as trend_units,
+                       ceil(coalesce(sold.s28, 0) / 28.0 * (7 + 14 + 7) - coalesce(stock.q, 0)) as suggested_qty
+                from prod join sold on sold.p = prod.id left join stock on stock.p = prod.id where coalesce(sold.s28, 0) > 0),
+       pick as (select * from calc where suggested_qty > 0 order by (on_hand / nullif(per_day, 0)) nulls last limit 30)
+  select jsonb_build_object('assumptions', 'moving average of the last 28 days, 7 days lead time, 14 days review, 7 days safety',
+                            'reorder_candidates', coalesce((select jsonb_agg(to_jsonb(pick)) from pick), '[]'::jsonb))
+$$;
+
+-- Finance facts: overdue customer balances (customer name and amounts only, no contact details).
+create or replace function public.ai_facts_finance() returns jsonb
+  language sql stable security definer set search_path = public as
+$$
+  with inv as (select id, data ->> 'custId' as cust, (data ->> 'date')::date as d, (data ->> 'total')::numeric as total from public.records where coll = 'invoices' and nullif(data ->> 'date','') is not null),
+       pay as (select data ->> 'doc' as doc, sum((data ->> 'amt')::numeric) as amt from public.records where coll = 'payments' and data ->> 'kind' = 'inv' group by 1),
+       ret as (select data ->> 'docId' as doc, sum(coalesce(nullif(data ->> 'credit','')::numeric, 0)) as cr from public.records where coll = 'returns' and data ->> 'docKind' = 'inv' group by 1),
+       due as (select inv.cust, inv.d, inv.total - coalesce(pay.amt, 0) - coalesce(ret.cr, 0) as owed,
+                      coalesce((select nullif(p.data ->> 'terms','')::int from public.records p where p.coll = 'partners' and p.id = inv.cust), 30) as terms
+               from inv left join pay on pay.doc = inv.id left join ret on ret.doc = inv.id),
+       late as (select cust, count(*) as invoices, round(sum(owed), 2) as owed, max(current_date - (d + terms)) as days_overdue from due where owed > 0.005 and current_date > d + terms group by cust),
+       top as (select late.cust as id, coalesce((select p.data ->> 'name' from public.records p where p.coll = 'partners' and p.id = late.cust), '(unknown)') as customer, invoices, owed, days_overdue from late order by owed desc limit 15)
+  select jsonb_build_object('overdue_customers', coalesce((select jsonb_agg(to_jsonb(top)) from top), '[]'::jsonb), 'total_overdue', coalesce((select sum(owed) from late), 0))
+$$;
+
+-- Sales facts: product movement against the previous 30 days, and customers who stopped buying.
+create or replace function public.ai_facts_sales() returns jsonb
+  language sql stable security definer set search_path = public as
+$$
+  with l as (select data ->> 'p' as p, (data ->> 'date')::date as d, -(data ->> 'q')::numeric as q from public.records where coll = 'moves' and data ->> 'type' = 'sale' and nullif(data ->> 'date','') is not null),
+       cur as (select p, sum(q) as q from l where d > current_date - 30 group by p),
+       prev as (select p, sum(q) as q from l where d <= current_date - 30 and d > current_date - 60 group by p),
+       mover as (select pr.id, pr.data ->> 'name' as name, coalesce(cur.q, 0) as last_30, coalesce(prev.q, 0) as prev_30
+                 from public.records pr left join cur on cur.p = pr.id left join prev on prev.p = pr.id where pr.coll = 'products' and (coalesce(cur.q, 0) + coalesce(prev.q, 0)) > 0),
+       drops as (select * from mover where prev_30 >= 5 and last_30 <= prev_30 * 0.5 order by prev_30 - last_30 desc limit 10),
+       buy as (select data ->> 'custId' as cust, (data ->> 'date')::date as d from public.records where coll = 'sales' and coalesce(data ->> 'custId','') not in ('','P_walkin') and nullif(data ->> 'date','') is not null
+               union all select data ->> 'custId', (data ->> 'date')::date from public.records where coll = 'invoices' and nullif(data ->> 'date','') is not null),
+       lapsed as (select cust, count(*) filter (where d > current_date - 180) as orders_180d, max(d) as last_order from buy group by cust
+                  having count(*) filter (where d > current_date - 180) >= 3 and max(d) < current_date - 45),
+       lap as (select lapsed.cust as id, coalesce((select p.data ->> 'name' from public.records p where p.coll = 'partners' and p.id = lapsed.cust), '(unknown)') as customer, orders_180d, last_order from lapsed order by orders_180d desc limit 10)
+  select jsonb_build_object('products_slowing', coalesce((select jsonb_agg(to_jsonb(drops)) from drops), '[]'::jsonb), 'customers_gone_quiet', coalesce((select jsonb_agg(to_jsonb(lap)) from lap), '[]'::jsonb))
+$$;
+
+-- HR facts: counts only. No names, no salaries, no personal data ever leave the database through this function.
+create or replace function public.ai_facts_hr() returns jsonb
+  language sql stable security definer set search_path = public as
+$$
+  select jsonb_build_object(
+    'leave_requests_waiting', (select count(*) from public.records where coll = 'leaves' and data ->> 'status' = 'pending'),
+    'oldest_leave_request_days', (select coalesce(max(current_date - (data ->> 'from')::date), 0) from public.records where coll = 'leaves' and data ->> 'status' = 'pending' and nullif(data ->> 'from','') is not null),
+    'payroll_runs_not_posted', (select count(*) from public.records where coll = 'payruns' and data ->> 'status' in ('draft','verified')),
+    'payroll_runs_waiting_verification', (select count(*) from public.records where coll = 'payruns' and data ->> 'status' = 'draft'),
+    'absences_last_30_days', (select count(*) from public.records where coll = 'attend' and data ->> 'status' = 'absent' and (data ->> 'date')::date > current_date - 30),
+    'active_employees', (select count(*) from public.records where coll = 'employees' and coalesce(data ->> 'end','') = ''))
+$$;
+revoke all on function public.ai_facts_demand(), public.ai_facts_finance(), public.ai_facts_sales(), public.ai_facts_hr() from public, anon, authenticated;

@@ -46,8 +46,22 @@ Method: the app is opened in a headless Chromium browser with the network blocke
 | AI task in the app | A task in the exact shape the function writes shows in Operations, needs completion evidence, reaches the right role | Pass |
 | Regression | Click sweep 316 clicks 0 errors; suites for money paths, ops engine, export/import | Pass |
 
+### Phase 4 results (December 2026)
+
+| Area | How it was tested | Result |
+|---|---|---|
+| Oversell control | Two devices, offline share 5 of 10, approval flow for a cashier and a manager, reconnect clears the share, retired device, repair by moving stock from storage, purchase request, sale record carries the override | Pass |
+| Warehouse tasks | Put-away with wrong product, wrong location and too many units refused, partial then full move, replenishment 8 units, tasks finished by hand close themselves, pick needs a scan, load task follows, problem report creates a manager task | Pass |
+| Projects | Task counts, progress 50%, labour 100 + other 300 = 400 of 1000 (40%), over-budget and late health, cannot finish with open tasks, timeline chart | Pass |
+| Insights | Totals by product, customer and day equal the sales total; stock value equals the stock ledger; ageing buckets equal receivables; CSV | Pass |
+| Saved views and shortcuts | Save, restore (dates stored as "today" and "start of month"), share, delete rights, g-then-letter, permission checks, typing in a box is ignored, Ctrl+K | Pass |
+| Database (87 checks) | New write limits, the five facts functions on sample data (demand 36 units for the short product, overdue 700 net of payments and returns, lapsed customer, counts-only HR facts), agent switches off by default | Pass |
+| Server logic (15 Node tests) | Levels never include money or stock actions, ids and quantities must come from the facts, escalation and auto-close pick the right tasks, request shape | Pass |
+| Regression | 333-click sweep with no errors, all earlier suites | Pass |
+
 ### Not tested (be clear about this)
 
-- The three Edge Functions (`api`, `webhook-dispatch`, `ai-agent`) were never run on a live Supabase project, and the AI agent never called a real model.
+- The three Edge Functions (`api`, `webhook-dispatch`, `ai-agent`) were never run on a live Supabase project, and the AI agents never called a real model.
+- Offline sharing was tested by simulating loss of connection in a browser, not with two real phones.
 - Payroll uses percentages you enter. It is not a statutory tax calculation and has not been checked against any country's rules.
 - The same earlier gaps remain: live Supabase sync between devices, seven days offline on a phone, real printers, large data volumes.

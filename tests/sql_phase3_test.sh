@@ -17,7 +17,7 @@ $P -f /home/claude/work/supabase_batch3.sql
 $P -f /home/claude/work/supabase_phase3.sql
 $P -f /home/claude/work/supabase_phase3.sql   # idempotent
 $P <<'SQL'
-grant select,insert,update,delete on public.records, public.profiles, public.api_keys, public.webhooks, public.webhook_deliveries, public.ai_runs to authenticated;
+grant select,insert,update,delete on public.records, public.profiles, public.api_keys, public.webhooks, public.webhook_deliveries, public.ai_runs, public.ai_config to authenticated;
 insert into auth.users values ('00000000-0000-0000-0000-000000000001','x',now()),('00000000-0000-0000-0000-000000000002','x',now()),('00000000-0000-0000-0000-000000000003','x',now()),('00000000-0000-0000-0000-000000000004','x',now()),('00000000-0000-0000-0000-000000000005','x',now());
 insert into auth.sessions(user_id) values ('00000000-0000-0000-0000-000000000002');
 insert into public.profiles(id,username,name,role,branch_id) values
@@ -117,3 +117,42 @@ q "insert into records(coll,id,data,u) values ('products','a1','{\"name\":\"Oil\
 chk "facts list only low stock" "$(q "select string_agg(e->>'sku'||':'||(e->>'on_hand'),',') from jsonb_array_elements(ai_facts_inventory()->'low_stock') e")" "OIL:3"
 t "user cannot call facts" $A "select ai_facts_inventory()" fail
 t "ai_runs is admin read only" $C "select 1/(case when (select count(*) from ai_runs)=0 then 1 else 0 end)" ok
+
+# ---- ai agents
+q "insert into records(coll,id,data,u) values
+ ('products','d1','{\"name\":\"Oil\",\"sku\":\"OIL\",\"reorder\":10}',1),('products','d2','{\"name\":\"Rice\",\"sku\":\"RICE\"}',1),('products','d3','{\"name\":\"Quiet\",\"sku\":\"Q\"}',1),
+ ('moves','m1','{\"p\":\"d1\",\"q\":20,\"type\":\"opening\",\"date\":\"2020-01-01\"}',1),
+ ('partners','c1','{\"name\":\"Ade Stores\",\"terms\":10}',1),('partners','c2','{\"name\":\"Paid Ltd\"}',1),('partners','c3','{\"name\":\"Quiet Buyer\"}',1)" >/dev/null
+q "insert into records(coll,id,data,u) select 'moves','s'||g,jsonb_build_object('p','d1','q',-1,'type','sale','date',(current_date-(g%27))::text),1 from generate_series(1,28) g" >/dev/null
+q "insert into records(coll,id,data,u) values ('moves','r1','{\"p\":\"d2\",\"q\":100,\"type\":\"opening\",\"date\":\"2020-01-01\"}',1)" >/dev/null
+q "insert into records(coll,id,data,u) select 'moves','rs'||g,jsonb_build_object('p','d2','q',-1,'type','sale','date',(current_date-(30+g%20))::text),1 from generate_series(1,10) g" >/dev/null
+chk "demand: only the selling, short product" "$(q "select string_agg(e->>'sku'||':'||(e->>'on_hand')||':'||(e->>'per_day')||':'||(e->>'suggested_qty'),',') from jsonb_array_elements(ai_facts_demand()->'reorder_candidates') e")" "OIL:-8:1.00:36"
+q "insert into records(coll,id,data,u) values
+ ('invoices','i1',jsonb_build_object('custId','c1','date',(current_date-40)::text,'total',1000),1),
+ ('invoices','i2',jsonb_build_object('custId','c1','date',(current_date-5)::text,'total',500),1),
+ ('invoices','i3',jsonb_build_object('custId','c2','date',(current_date-60)::text,'total',700),1),
+ ('payments','p1','{\"kind\":\"inv\",\"doc\":\"i3\",\"amt\":700}',1),
+ ('payments','p2','{\"kind\":\"inv\",\"doc\":\"i1\",\"amt\":250}',1),
+ ('returns','rt1','{\"docKind\":\"inv\",\"docId\":\"i1\",\"credit\":50}',1)" >/dev/null
+chk "finance: overdue only, net of payments and returns" "$(q "select string_agg((e->>'customer')||':'||(e->>'owed')||':'||(e->>'days_overdue')||':'||(e->>'invoices'),',') from jsonb_array_elements(ai_facts_finance()->'overdue_customers') e")" "Ade Stores:700.00:30:1"
+chk "finance total" "$(q "select ai_facts_finance()->>'total_overdue'")" 700.00
+q "insert into records(coll,id,data,u) select 'sales','qs'||g,jsonb_build_object('custId','c3','date',(current_date-(60+g*10))::text,'total',1),1 from generate_series(1,3) g" >/dev/null
+chk "sales: lapsed customer found, active one not" "$(q "select string_agg(e->>'customer',',') from jsonb_array_elements(ai_facts_sales()->'customers_gone_quiet') e")" "Quiet Buyer"
+q "insert into records(coll,id,data,u) select 'moves','ps'||g,jsonb_build_object('p','d2','q',-1,'type','sale','date',(current_date-(35+g))::text),1 from generate_series(1,10) g" >/dev/null
+chk "sales: slowing product found (Rice had sales 30-60d ago, none since)" "$(q "select string_agg(e->>'name',',') from jsonb_array_elements(ai_facts_sales()->'products_slowing') e")" Rice
+q "insert into records(coll,id,data,u) values ('employees','h1','{\"name\":\"Secret Person\",\"salary\":999999}',1),('leaves','l1',jsonb_build_object('status','pending','from',(current_date-6)::text,'emp','h1'),1),('payruns','pr1','{\"status\":\"draft\",\"month\":\"2026-11\"}',1),('attend','a1',jsonb_build_object('status','absent','date',current_date::text,'emp','h1'),1)" >/dev/null
+chk "hr leave waiting" "$(q "select ai_facts_hr()->>'leave_requests_waiting'")" 1
+chk "hr oldest leave days" "$(q "select ai_facts_hr()->>'oldest_leave_request_days'")" 6
+chk "hr payroll not posted" "$(q "select ai_facts_hr()->>'payroll_runs_not_posted'")" 1
+chk "hr absences" "$(q "select ai_facts_hr()->>'absences_last_30_days'")" 1
+chk "hr active employees" "$(q "select ai_facts_hr()->>'active_employees'")" "$(q "select count(*) from records where coll='employees'")"
+chk "hr facts keys are only counts" "$(q "select count(*) from jsonb_each(ai_facts_hr()) e where jsonb_typeof(e.value)<>'number'")" 0
+chk "hr facts contain no names or salaries" "$(q "select (ai_facts_hr()::text ~* 'secret|999999')::text")" false
+for f in ai_facts_demand ai_facts_finance ai_facts_sales ai_facts_hr; do t "user cannot call $f" $A "select $f()" fail; done
+chk "agents start switched off" "$(q "select count(*) from ai_config where enabled")" 0
+chk "five agents configured" "$(q "select count(*) from ai_config")" 5
+t "admin enables an agent" $A "update ai_config set enabled=true, level=2 where agent='demand'" ok
+t "level above 4 refused" $A "update ai_config set level=5 where agent='demand'" fail
+t "cashier cannot change ai_config" $C "update ai_config set enabled=true where agent='sales'" ok
+chk "cashier change had no effect" "$(q "select enabled::text from ai_config where agent='sales'")" false
+t "unknown agent refused" $A "insert into ai_config(agent) values ('payments')" fail

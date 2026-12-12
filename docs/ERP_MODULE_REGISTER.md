@@ -146,6 +146,12 @@ Nothing here is based on how a screen looks. Each "Working" line was exercised b
 | Multi-company | Working (basic) | Companies grouping branches, View selector for a company, per-company and group figures | Separate legal books, separate charts of accounts, inter-company trading and eliminations |
 | API | Written, **not tested live** | Read and write REST over hashed API keys, HR and ledger writes blocked | Rate limits, OpenAPI file |
 | Webhooks | Written; database side tested, dispatcher **not tested live** | Queue filled by a trigger, HMAC-signed delivery, retries with back-off | |
-| AI planner | Written, **never run against a real model** | Suggest-only: creates tasks, strictly validated, cannot touch money or stock | Other agents from the brief (finance, HR, sales, demand forecasting by a model), levels 3 and 4 |
+| AI planners (inventory, demand, finance, sales, hr) | Written, **never run against a real model**; facts functions and guardrails tested | Levels 0 to 4 (observe, suggest, draft, escalate, self-maintain), switched off by default, daily cap, validated answers, cannot touch money or stock | Agents for the remaining areas of the brief (quality, projects, manufacturing); executing money or stock actions is deliberately not built |
 
-Still open from the brief: a server-side layer for very large data, reservation to stop offline over-selling, WMS task steps, projects, BI dashboards beyond the ones that exist.
+| Warehouse task steps | Working (tested) | Put-away, pick, load-check and shop-floor replenishment tasks generated from real stock and orders, claim, barcode or location scan checks, partial quantities, problem reporting, performance tab | Voice or handheld-specific screens, batch picking routes |
+| Projects | Working (tested) | Projects with tasks, assignees, time and cost logging, budget against actual, health, timeline chart | Resource calendars, invoicing from a project, posting costs to the accounts |
+| Insights (BI) | Working (tested) | Sales, margin, products, categories, customers, branches, payment methods, stock value and cover, dead stock, receivables and payables ageing, CSV downloads | Custom report builder, scheduled report emails |
+| Oversell control | Working (tested) | Offline share per device, supervisor approval, block or warn policy, repair list, device list | A true central reservation: two devices that are both offline can still each sell their share |
+| Saved views, shortcuts, command palette | Working (tested) | Save and share filter sets per page, Ctrl+K, g-then-letter navigation, help | |
+
+Still open from the brief: a server-side layer for very large data, and a central stock reservation that works without a connection.

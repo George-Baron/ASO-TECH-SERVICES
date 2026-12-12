@@ -39,11 +39,25 @@ curl -X POST -H "x-cron-secret: <CRON_SECRET>" https://<project>.supabase.co/fun
 ```
 Each delivery carries `X-ASOT-Signature: t=<unix seconds>,v1=<hex>` where v1 = HMAC-SHA256(secret, `${t}.${body}`). Reject if the time is more than 5 minutes old. Failed deliveries retry after 2, 4, 8, 16, 32 minutes, then stop (status `failed`, visible in `webhook_deliveries`).
 
-## 4. AI planner
+## 4. AI planners (inventory, demand, finance, sales, hr)
+All five agents start **switched off**. Switch one on and choose its level (admin, SQL editor):
 ```
-curl -X POST -H "x-cron-secret: <CRON_SECRET>" -d '{"agent":"inventory"}' https://<project>.supabase.co/functions/v1/ai-agent
+update ai_config set enabled = true, level = 1, daily_cap = 10 where agent = 'inventory';
 ```
-It reads low-stock facts, asks the model for up to 8 suggestions, validates them strictly, and creates tasks (kind `ai`) that appear in Operations. It cannot post journals, pay, confirm orders or change stock. Every run is recorded in `ai_runs`.
+| Level | What the agent may do |
+|---|---|
+| 0 observe | Read the facts and record them in `ai_runs`. No model call |
+| 1 suggest | Create tasks for people (Operations > Tasks) |
+| 2 draft | Also create **pending** purchase requests (a person approves them) and draft message text inside tasks. Nothing is sent |
+| 3 escalate | Also raise AI tasks that stayed open 3 days to the manager |
+| 4 self-maintain | Also close AI tasks whose product or customer no longer appears in the facts |
+
+No level can post journals, pay, confirm or receive orders, or change stock: those actions do not exist in the function. The model only sees compact facts (HR facts are counts, never names or salaries). Its answer is validated: a task must reference an id that is in the facts, and a purchase request quantity may not exceed three times what the facts support.
+```
+curl -X POST -H "x-cron-secret: <CRON_SECRET>" -d '{"agent":"demand"}' https://<project>.supabase.co/functions/v1/ai-agent
+curl -X POST -H "x-cron-secret: <CRON_SECRET>" -d '{"agent":"all"}'    https://<project>.supabase.co/functions/v1/ai-agent
+```
+The demand forecast is a plain 28-day moving average computed in SQL; the model only ranks and explains it. Customer names and overdue amounts are sent to the model by the finance and sales agents. Leave those two switched off if that is not acceptable. Every run is recorded in `ai_runs`.
 
 ## Tests
 `node --test supabase/functions/_shared/lib.test.mjs`
