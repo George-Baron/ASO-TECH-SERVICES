@@ -231,7 +231,7 @@ function shell(){$('#co').textContent=S.settings.company;$('#brn').textContent=b
  $('#hu').innerHTML=U?`${avatar(U.name)}<div><b>${esc(U.name)}</b><small>${ROLES[U.role].label}</small></div>`:'';
  $('#nav').innerHTML=U?NAV.filter(n=>can('v:'+n[0])).map(n=>`<a class="${page===n[0]?'on':''}" onclick="go('${n[0]}')">${icon(n[0])}<span>${n[1]}</span></a>`).join(''):'';
  {const n=alertCount();$('#bdot').style.display=n>0?'block':'none';$('#bell').title=n>0?n+' alert(s): click to view':'No alerts'}netStat()}
-function netStat(){const o=navigator.onLine;$('#dot').className='dot'+(o&&CS.state!=='error'?'':' off');$('#net').textContent=!o?(CLOUD&&U?'offline · will sync later':'offline'):CLOUD&&U?(CS.state==='synced'?'online · saved':CS.state==='error'?'sync problem':'syncing…'):'online';$('#net').title=CS.err||''}
+function netStat(){try{offSnap()}catch(e){}const o=navigator.onLine;$('#dot').className='dot'+(o&&CS.state!=='error'?'':' off');$('#net').textContent=!o?(CLOUD&&U?'offline · will sync later':'offline'):CLOUD&&U?(CS.state==='synced'?'online · saved':CS.state==='error'?'sync problem':'syncing…'):'online';$('#net').title=CS.err||''}
 addEventListener('online',netStat);addEventListener('offline',netStat);
 let idleT;function bump(){clearTimeout(idleT);if(U&&S&&S.settings.lockMin>0)idleT=setTimeout(logout,S.settings.lockMin*60000)}
 ['click','keydown','touchstart'].forEach(e=>addEventListener(e,bump));
@@ -1566,8 +1566,8 @@ function homeTab(){const my=S.tasks.filter(t=>inS(t)&&taskOpen(t)&&taskMine(t)),
  <div class="fg"><label>Autonomy<select onchange="_opsSet('opsLevel',this.value)">${OPSLV.map((l,i)=>`<option value="${i}" ${opsLevel()===i?'selected':''}>${l}</option>`).join('')}</select></label><label>Supplier lead time (days)<input type="number" min="1" value="${opsNum('leadDays',7)}" onchange="_opsSet('leadDays',this.value)"></label><label>Review period (days)<input type="number" min="1" value="${opsNum('reviewDays',14)}" onchange="_opsSet('reviewDays',this.value)"></label><label>Safety stock (days)<input type="number" min="0" value="${opsNum('safetyDays',7)}" onchange="_opsSet('safetyDays',this.value)"></label></div>
  <div class="tb"><button onclick="_opsGo()">Run now</button><span class="mu">${last?'Last run '+last.date+' '+(last.time||'')+' by '+esc(last.by)+': '+last.found+' found, '+last.tasks+' task(s), '+last.drafts+' request(s).':'Never run on this branch.'}</span></div>
  ${opsLevel()<2&&ex.length?`<h4>What the engine would act on at Level 2 (${ex.length})</h4><div class="tw pn"><table>${ex.slice(0,15).map(e=>`<tr><td><b>${esc(e.rule)}</b></td><td>${esc(e.title)}</td></tr>`).join('')}</table></div>`:''}</div>`:''}`}
-function opsPage(){const tabs=[['home','Command centre'],['tasks','Tasks'],['appr','Approvals'],['intel','Inventory intelligence'],['sup','Supplier scores'],['co','Companies'],['log','Engine log']].filter(t=>(t[0]!=='log'||can('ops.manage'))&&(t[0]!=='co'||can('company.view')));
- const body={home:homeTab,tasks:tasksTab,appr:approvalsTab,intel:intelTab,sup:supTab,co:coTab,log:opsLogTab}[opsTab]();
+function opsPage(){const tabs=[['home','Command centre'],['tasks','Tasks'],['appr','Approvals'],['intel','Inventory intelligence'],['sup','Supplier scores'],['ovs','Oversold'],['co','Companies'],['log','Engine log']].filter(t=>(t[0]!=='log'||can('ops.manage'))&&(t[0]!=='co'||can('company.view')));
+ const body={home:homeTab,tasks:tasksTab,appr:approvalsTab,intel:intelTab,sup:supTab,co:coTab,ovs:ovTab,log:opsLogTab}[opsTab]();
  return `<h2>Operations</h2>${ro()}<div class="tabs">${tabs.map(t=>`<button class="${opsTab===t[0]?'on':''}" onclick="opsTab='${t[0]}';render()">${t[1]}</button>`).join('')}</div>${body}`}
 
 /* ============ Phase 3: manufacturing and quality ============ */
@@ -1776,6 +1776,45 @@ function coTab(){const rows=[...S.companies.map(c=>[c.id,c.name]),['','No compan
  <div class="tw pn"><table><tr><th>Company</th><th>Branches</th><th>Sales</th><th>Income</th><th>Expenses</th><th>Profit</th><th>Stock value</th><th>Receivable</th><th>Payable</th></tr>${rows.map(([n,f])=>`<tr><td>${esc(n)}</td><td>${f.branches}</td><td class="ra">${money(f.sales)}</td><td class="ra">${money(f.income)}</td><td class="ra">${money(f.expense)}</td><td class="ra">${money(f.profit)}</td><td class="ra">${money(f.stock)}</td><td class="ra">${money(f.ar)}</td><td class="ra">${money(f.ap)}</td></tr>`).join('')}<tr><th>Group total</th><th>${S.branches.length}</th><th class="ra">${money(tot('sales'))}</th><th class="ra">${money(tot('income'))}</th><th class="ra">${money(tot('expense'))}</th><th class="ra">${money(tot('profit'))}</th><th class="ra">${money(tot('stock'))}</th><th class="ra">${money(tot('ar'))}</th><th class="ra">${money(tot('ap'))}</th></tr></table></div>
  <h3>Branches</h3><div class="tw pn"><table><tr><th>Branch</th><th>Company</th></tr>${S.branches.map(b=>`<tr><td>${esc(b.name)}</td><td><select ${can('*')?'':'disabled'} onchange="coAssign('${b.id}',this.value)" style="width:auto"><option value="">None</option>${S.companies.map(c=>`<option value="${c.id}" ${b.companyId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></td></tr>`).join('')}</table></div>`}
 
+/* ============ oversell control: device shares while offline, approval to sell below zero, repair after sync ============ */
+if(!COLL.includes('devices'))COLL.push('devices');
+Object.keys(ROLES).forEach(k=>{if(k==='manager')ROLES[k].p.push('pos.oversell')});
+let ovInfo=null;
+function devTouch(){if(!CLOUD||!U)return;const id='DV_'+cur()+'_'+devTag();let d=S.devices.find(x=>x.id===id);
+ if(!d){S.devices.push({id,branchId:cur(),tag:devTag(),last:now(),u:now()});save()}else if(now()-d.last>36e5||d.retired){d.last=now();d.retired=false;touch(d);save()}}
+setInterval(()=>{try{devTouch()}catch(e){}},60000);
+const devCount=b=>Math.max(1,S.devices.filter(d=>d.branchId===b&&!d.retired&&now()-d.last<7*864e5).length);
+const isOff=()=>!!U&&!navigator.onLine&&devCount(cur())>1;
+/* what the shop floor held when this device lost its connection; kept on the device so a reload does not reset it */
+function offSnap(){let s=null;try{s=JSON.parse(localStorage.getItem('aso-offsnap')||'null')}catch(e){}
+ if(!isOff()){if(s)try{localStorage.removeItem('aso-offsnap')}catch(e){}return null}
+ if(!s||s.b!==cur()){const shop=locOf('shop');if(!shop)return null;const idx=stockIdx(cur()),m={};S.products.forEach(p=>{m[p.id]=Math.max(0,idx[shop.id+'|'+p.id]||0)});s={t:now(),b:cur(),m};try{localStorage.setItem('aso-offsnap',JSON.stringify(s))}catch(e){}}
+ return s}
+const offUsed=(p,s)=>r3(-S.moves.filter(m=>m.p===p&&m.type==='sale'&&m.t>=s.t&&m.branchId===s.b).reduce((a,m)=>a+m.q,0));
+function oversellIssues(){const shop=locOf('shop');if(!shop)return[];const idx=stockIdx(cur()),need_={};cart.forEach(l=>need_[l.p]=(need_[l.p]||0)+cartUnits(l));
+ const snap=offSnap(),n=devCount(cur()),out=[];
+ for(const p in need_){const have=Math.max(0,idx[shop.id+'|'+p]||0);
+  if(need_[p]>have)out.push({p,need:need_[p],have,off:false});
+  else if(snap){const share=Math.floor((snap.m[p]||0)/n),left=Math.max(0,share-offUsed(p,snap));if(need_[p]>left)out.push({p,need:need_[p],have:left,off:true})}}
+ return out}
+/* products whose shop-floor count is below zero, with the sales that caused it and where the stock really is */
+function oversellData(){const b=cur(),shop=locOf('shop');if(!shop)return[];const m=lotStock(b),by={},oth={};
+ for(const k in m){const [loc,p]=k.split('|');if(loc===shop.id)by[p]=(by[p]||0)+m[k];else{const L=S.locations.find(x=>x.id===loc);if(L&&L.type!=='quarantine'&&m[k]>0)(oth[p]=oth[p]||[]).push({loc,q:r3(m[k])})}}
+ return Object.keys(by).filter(p=>r3(by[p])<0).map(p=>{const short=r3(-by[p]),spare=(oth[p]||[]).sort((a,c)=>c.q-a.q),sales=S.moves.filter(x=>x.p===p&&x.type==='sale'&&x.branchId===b&&x.t>now()-14*864e5).sort((a,c)=>c.t-a.t).slice(0,6);
+  return {p,short,spare,sales,movable:spare.reduce((a,x)=>a+x.q,0)>=short}})}
+function ovFix(p){if(!need('stock.move'))return;const d=oversellData().find(x=>x.p===p),shop=locOf('shop');if(!d||!d.movable)return alert('There is not enough stock in other locations to cover this.');
+ let left=d.short;for(const s of d.spare){const a=Math.min(left,s.q);if(a>0){mv(p,s.loc,-a,'transfer','OVS',prod(p).cost,'');mv(p,shop.id,a,'transfer','OVS',prod(p).cost,'');left=r3(left-a)}}
+ log('oversell repaired',prod(p).name+' moved '+d.short+' to shop floor');save();render()}
+function ovRequest(p){if(!need('po.create'))return;const d=oversellData().find(x=>x.p===p);if(!d)return;const day=today();
+ if(S.preqs.some(r=>r.status==='pending'&&r.lines.some(l=>l.p===p)))return alert('A purchase request for this product is already waiting.');
+ S.preqs.push({id:nid('PR'),no:nextNo('PRQ'),branchId:cur(),date:day,t:now(),by:U.id,byName:U.name,lines:[{p,q:d.short}],note:'Oversold by '+d.short+' (stock is below zero). Raised from the Oversold list.',status:'pending',u:now()});log('oversell request',prod(p).name);save();render()}
+function ovRetire(id){if(!need('ops.manage'))return;const d=S.devices.find(x=>x.id===id);if(!d)return;d.retired=true;touch(d);log('device retired',d.tag);save();render()}
+function ovTab(){const L=oversellData(),pol=S.settings.oversell||'warn';
+ return `<p class="mu">Two devices that sell offline at the same time cannot see each other's sales. To limit the damage, each device may sell only its share (stock when it went offline divided by the number of devices at this branch) while it has no connection. Selling beyond that, or below zero when the policy is "block", needs a supervisor. Anything that still goes below zero is listed here after the devices sync.</p>
+ <div class="fg"><label>Policy when stock is short<select onchange="S.settings.oversell=this.value;save();render()" ${can('ops.manage')?'':'disabled'}><option value="warn" ${pol==='warn'?'selected':''}>Warn the cashier, allow the sale</option><option value="block" ${pol==='block'?'selected':''}>Block unless a supervisor approves</option></select></label></div>
+ <h3>Oversold products</h3><div class="tw pn"><table><tr><th>Product</th><th>Short by</th><th>Recent sales</th><th>Elsewhere in branch</th><th></th></tr>${L.map(d=>`<tr><td>${esc(prod(d.p).name)}</td><td>${d.short}</td><td><small>${d.sales.map(s=>esc(s.ref)+' ('+(-s.q)+')').join(', ')}</small></td><td>${d.spare.map(s=>esc(locName(s.loc))+': '+s.q).join(', ')||'<span class="mu">none</span>'}</td><td class="ra">${d.movable?`<button class="b2 sm" onclick="ovFix('${d.p}')">Move to shop floor</button> `:''}<button class="b2 sm" onclick="ovRequest('${d.p}')">Request purchase</button></td></tr>`).join('')||'<tr><td colspan="5" class="mu">Nothing is oversold on this branch.</td></tr>'}</table></div>
+ <h3>Devices at this branch</h3><div class="tw pn"><table><tr><th>Device</th><th>Last seen</th><th>Counts toward shares</th><th></th></tr>${S.devices.filter(d=>d.branchId===cur()).map(d=>{const live=!d.retired&&now()-d.last<7*864e5;return `<tr><td>${esc(d.tag)}</td><td>${new Date(d.last).toLocaleString()}</td><td>${live?'yes':'no'}</td><td class="ra">${live&&can('ops.manage')?`<button class="b2 sm" onclick="ovRetire('${d.id}')">Retire (lost or replaced)</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="4" class="mu">No devices registered yet. Devices register themselves when signed in to the cloud.</td></tr>'}</table></div>`}
+
 /* ============ barcode labels ============ */
 const C128=["11011001100", "11001101100", "11001100110", "10010011000", "10010001100", "10001001100", "10011001000", "10011000100", "10001100100", "11001001000", "11001000100", "11000100100", "10110011100", "10011011100", "10011001110", "10111001100", "10011101100", "10011100110", "11001110010", "11001011100", "11001001110", "11011100100", "11001110100", "11101101110", "11101001100", "11100101100", "11100100110", "11101100100", "11100110100", "11100110010", "11011011000", "11011000110", "11000110110", "10100011000", "10001011000", "10001000110", "10110001000", "10001101000", "10001100010", "11010001000", "11000101000", "11000100010", "10110111000", "10110001110", "10001101110", "10111011000", "10111000110", "10001110110", "11101110110", "11010001110", "11000101110", "11011101000", "11011100010", "11011101110", "11101011000", "11101000110", "11100010110", "11101101000", "11101100010", "11100011010", "11101111010", "11001000010", "11110001010", "10100110000", "10100001100", "10010110000", "10010000110", "10000101100", "10000100110", "10110010000", "10110000100", "10011010000", "10011000010", "10000110100", "10000110010", "11000010010", "11001010000", "11110111010", "11000010100", "10001111010", "10100111100", "10010111100", "10010011110", "10111100100", "10011110100", "10011110010", "11110100100", "11110010100", "11110010010", "11011011110", "11011110110", "11110110110", "10101111000", "10100011110", "10001011110", "10111101000", "10111100010", "11110101000", "11110100010", "10111011110", "10111101110", "11101011110", "11110101110", "11010000100", "11010010000", "11010011100"];
 function code128(txt){const s=String(txt==null?'':txt).replace(/[^\x20-\x7e]/g,'');if(!s)return '';
@@ -1841,6 +1880,7 @@ function rqTab(){const L=S.preqs.filter(inS).filter(r=>match(r.no+r.byName+(r.no
 /* ============ alerts ============ */
 function alertsData(){const A=[],T=tot(),b=cur(),soon=addDays(today(),30);
  const low=S.products.filter(p=>p.reorder>0&&(T[p.id]||0)<=p.reorder);
+ {const ov=can('v:ops')?oversellData():[];if(ov.length)A.push({k:'ov',t:'Oversold items (stock below zero on the shop floor)',go:'ops',items:ov.map(d=>prod(d.p).name+' short by '+d.short)})}
  {const mt=can('v:ops')?S.tasks.filter(t=>inS(t)&&taskOpen(t)&&taskMine(t)&&t.due<=today()):[];if(mt.length)A.push({k:'tk',t:'My tasks due or overdue',go:'ops',items:mt.map(t=>t.no+' — '+t.title+' — due '+t.due)})}
  if(can('v:stock')&&low.length)A.push({k:'low',t:'Low stock',go:'stock',items:low.map(p=>p.name+' — '+r3(T[p.id]||0)+' left (reorder at '+p.reorder+')')});
  if(can('v:acct')||can('v:dos')){const ar=ageRows('inv',today()).filter(r=>r.days>0);if(ar.length)A.push({k:'ar',t:'Overdue customer invoices',go:'acct',items:ar.sort((x,y)=>y.days-x.days).map(r=>r.name+' — '+r.no+' — '+money(r.due)+' ('+r.days+' days late)'),rem:ar});
@@ -1984,7 +2024,11 @@ function posPage(){const ss=curSess();
 /* split payments */
 function payPOS(){if(!need('pos.sell')||!cart.length)return;const c=calc();
  if(S.settings.posSess&&!curSess())return alert('Open a POS session first.');
- const go=()=>{pays=[];payModal()};
+ const go0=()=>{pays=[];payModal()};ovInfo=null;
+ const go=()=>{const ov=oversellIssues(),hard=ov.filter(x=>x.off||(S.settings.oversell||'warn')==='block');if(!hard.length)return go0();
+  const msg=hard.map(x=>prod(x.p).name+': selling '+x.need+', '+(x.off?'this device may still sell':'available')+' '+x.have+(x.off?' (offline share)':'')).join('\n');
+  const ok=u=>{ovInfo={by:u.name,items:hard.map(x=>({p:x.p,need:x.need,have:x.have,why:x.off?'offline share':'out of stock'}))};log('oversell approved',msg.replace(/\n/g,'; ')+' by '+u.name);go0()};
+  if(can('pos.oversell')){if(confirm(msg+'\n\nSell anyway?'))ok(U)}else{alert(msg+'\n\nA supervisor must approve selling more than is available.');approve('pos.oversell',ok)}};
  apprU=null;if(c.maxD>S.settings.maxDisc&&!can('pos.disc.high'))approve('pos.disc.high',u=>{apprU=u;go()});else go()}
 function payModal(){const c=calc(),paid=r2(pays.reduce((a,x)=>a+x.amt,0)),rem=r2(c.total-paid);
  window._addPay=()=>{const m=$('#pm').value,a=+$('#pt').value;if(!(a>0))return alert('Enter an amount.');if(rem<=0.001)return alert('The sale is already fully paid.');
@@ -2013,13 +2057,13 @@ function finishPOS(){if(!need('pos.sell'))return;const c=calc(),shop=locOf('shop
  const av=availList(cur(),'shop'),lotsBy=c.lines.map(l=>posAlloc(av,l.p,l.q)),nolot=c.lines.filter((l,i)=>tracked(l.p)&&lotsBy[i].some(x=>!x.lot));
  if(nolot.length&&!confirm('No valid (unexpired) lot on the shop floor for: '+nolot.map(l=>prod(l.p).name).join(', ')+'. Sell anyway?'))return;
  const ss=curSess();
- const s={id:nid('S'),no:nextNo('POS'),branchId:cur(),sessId:ss?ss.id:'',date:today(),t:now(),custId:isC||cust?cust:'',lines:c.lines.map((l,i)=>({p:l.p,q:l.q,pk:l.pk,price:l.price,d:l.d,g:l.g,net:l.net,tax:l.tax,tr:l.tr,rv:l.rv,cost:l.cost,lots:lotsBy[i]})),orderDisc:disc,gross:c.gross,disc:c.disc,net:c.net,tax:c.tax,total:c.total,method,pays:pl,tendered:given,change,redeemPts:c.pts,earned:c.earn,by:U.id,byName:U.name,apprBy:apprU?apprU.name:''};
+ const s={id:nid('S'),no:nextNo('POS'),branchId:cur(),sessId:ss?ss.id:'',date:today(),t:now(),custId:isC||cust?cust:'',lines:c.lines.map((l,i)=>({p:l.p,q:l.q,pk:l.pk,price:l.price,d:l.d,g:l.g,net:l.net,tax:l.tax,tr:l.tr,rv:l.rv,cost:l.cost,lots:lotsBy[i]})),orderDisc:disc,gross:c.gross,disc:c.disc,net:c.net,tax:c.tax,total:c.total,method,pays:pl,tendered:given,change,redeemPts:c.pts,earned:c.earn,by:U.id,byName:U.name,apprBy:apprU?apprU.name:'',...(ovInfo?{ov:ovInfo}:{})};
  let cogs=0;c.lines.forEach((l,i)=>{cogs+=l.q*l.cost;lotsBy[i].forEach(x=>mv(l.p,shop.id,-x.q,'sale',s.no,l.cost,x.lot))});S.sales.push(s);
  je(s.no,'POS sale',[{acc:'1000',dr:cashAmt},{acc:'1010',dr:bankAmt},{acc:'1100',dr:creditAmt},{acc:'4010',dr:c.disc},{acc:'4000',cr:c.gross},{acc:'2200',cr:c.tax},{acc:'5000',dr:r2(cogs)},{acc:'1200',cr:r2(cogs)}]);
  if(creditAmt>0){const iv={id:nid('IN'),no:nextNo('INV'),branchId:cur(),doId:'',custId:cust,date:today(),t:now(),net:creditAmt,tax:0,total:creditAmt,saleId:s.id,saleNo:s.no,pos:true,u:now()};S.invoices.push(iv);s.invId=iv.id}
  if(isC){if(c.pts)S.points.push({id:nid('LP'),t:now(),branchId:cur(),cust:cust,pts:-c.pts,type:'redeem',ref:s.no});if(c.earn)S.points.push({id:nid('LP'),t:now(),branchId:cur(),cust:cust,pts:c.earn,type:'earn',ref:s.no})}
  if(apprU)log('discount approved',s.no+' max '+c.maxD+'% by '+apprU.name);
- fire('sale.completed',s);pays=[];cart=[];disc=0;redeem=0;cust='';apprU=null;save();closeM();render();receipt(s.id)}
+ fire('sale.completed',s);pays=[];cart=[];disc=0;redeem=0;cust='';apprU=null;ovInfo=null;save();closeM();render();receipt(s.id)}
 
 /* ============ pricing: cost + markup for pieces and any number of pack sizes ============ */
 let invTab='stock',prF='',prT='';
