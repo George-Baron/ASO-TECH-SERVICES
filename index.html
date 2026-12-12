@@ -196,8 +196,9 @@ function migrate(){COLL.forEach(c=>S[c]=S[c]||[]);S.seq=S.seq||{};S.settings=Obj
  S.accounts.forEach(a=>{if(a.bank===undefined&&(a.id==='1000'||a.id==='1010'))a.bank=true})}
 
 /* ============ shell ============ */
-const NAV=[['dash','Dashboard'],['ops','Operations'],['pos','POS'],['sales','Sales'],['po','Purchases'],['stock','Inventory'],['dos','Deliveries'],['quotes','Quotations'],['ret','Returns'],['prods','Products'],['partners','Contacts'],['acct','Accounting'],['studio','Studio'],['set','Settings']];
+const NAV=[['dash','Dashboard'],['ops','Operations'],['pos','POS'],['sales','Sales'],['po','Purchases'],['stock','Inventory'],['mfg','Manufacturing'],['qm','Quality'],['dos','Deliveries'],['quotes','Quotations'],['ret','Returns'],['prods','Products'],['partners','Contacts'],['acct','Accounting'],['studio','Studio'],['set','Settings']];
 const IC={
+mfg:'<path d="M2 20h20V10l-6 4V10l-6 4V4H6v16"/>',qm:'<path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/>',
 ops:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
 dash:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
 pos:'<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/>',
@@ -237,7 +238,7 @@ function render(){
  if(!S.users.length){shell();$('#main').innerHTML=setupPage();return}
  if(!U){shell();$('#main').innerHTML=loginPage();return}
  if(!can('v:'+page))page='dash';
- shell();$('#main').innerHTML=({dash,pos:posPage,po:poPage,stock:stockPage,dos:dosPage,quotes:quotesPage,sales:salesPage,ops:opsPage,ret:retPage,prods:prodsPage,partners:partnersPage,acct:acctPage,studio:studioPage,set:settingsPage})[page]()}
+ shell();$('#main').innerHTML=({dash,pos:posPage,po:poPage,stock:stockPage,dos:dosPage,quotes:quotesPage,sales:salesPage,ops:opsPage,mfg:mfgPage,qm:qmPage,ret:retPage,prods:prodsPage,partners:partnersPage,acct:acctPage,studio:studioPage,set:settingsPage})[page]()}
 const ro=()=>scope()==='ALL'?'<p class="mu">Viewing all branches. Actions are recorded for this device\'s branch.</p>':'';
 const search=ph=>`<input id="q" placeholder="${ph||'Search…'}" value="${esc(q)}" oninput="setQ(this.value)">`;
 const match=(s)=>!q||s.toLowerCase().includes(q.toLowerCase());
@@ -1148,7 +1149,7 @@ function posAlloc(av,p,q){const parts=[];let n=q;const t0=today();
 /* receiving */
 function postReceipt(o,plan){const rec=locOf('receiving');if(!rec)throw new Error('No RECEIVING BAY location. Add one in Settings.');let val=0;
  plan.forEach(({l,n,parts})=>{const p=prod(l.p),T=Math.max(totalQty(l.p),0),c=lc(l);p.cost=r2((T*p.cost+n*c)/(T+n));p.u=now();
-  parts.forEach(x=>{if(x.lot&&!S.lots.some(z=>z.p===l.p&&z.no===x.lot))S.lots.push({id:nid('LT'),p:l.p,no:x.lot,exp:x.exp||'',recv:today(),po:o.no,u:now()});mv(l.p,rec.id,x.q,'receipt',o.no,c,x.lot)});
+  parts.forEach(x=>{if(x.lot&&!S.lots.some(z=>z.p===l.p&&z.no===x.lot))S.lots.push({id:nid('LT'),p:l.p,no:x.lot,exp:x.exp||'',recv:today(),po:o.no,u:now()});mv(l.p,rec.id,x.q,'receipt',o.no,c,x.lot);if(p.qc)qcHold(l.p,x.q,x.lot,o.no,o.vendorId,rec.id,c)});
   l.recLots=(l.recLots||[]).concat(parts.map(x=>({lot:x.lot,q:x.q})));l.rec+=n;val+=n*c});
  if(val>0)je('Receipt '+o.no,'Goods received',[{acc:'1200',dr:val},{acc:'2110',cr:val}]);
  o.status=o.lines.every(l=>l.rec>=l.q)?'received':'partial';touch(o)}
@@ -1566,6 +1567,113 @@ function homeTab(){const my=S.tasks.filter(t=>inS(t)&&taskOpen(t)&&taskMine(t)),
 function opsPage(){const tabs=[['home','Command centre'],['tasks','Tasks'],['appr','Approvals'],['intel','Inventory intelligence'],['sup','Supplier scores'],['log','Engine log']].filter(t=>t[0]!=='log'||can('ops.manage'));
  const body={home:homeTab,tasks:tasksTab,appr:approvalsTab,intel:intelTab,sup:supTab,log:opsLogTab}[opsTab]();
  return `<h2>Operations</h2>${ro()}<div class="tabs">${tabs.map(t=>`<button class="${opsTab===t[0]?'on':''}" onclick="opsTab='${t[0]}';render()">${t[1]}</button>`).join('')}</div>${body}`}
+
+/* ============ Phase 3: manufacturing and quality ============ */
+ACCTS.push(['5110','Production Scrap','expense'],['5500','Production Costs Applied','expense'],['2300','Payroll Payable','liability'],['2310','Payroll Deductions Payable','liability']);
+['boms','mos','qcs','ncrs','employees','attend','leaves','payruns','leads','comms','companies'].forEach(c=>{if(!COLL.includes(c))COLL.push(c)});
+Object.keys(ROLES).forEach(k=>{if(['manager','warehouse'].includes(k))ROLES[k].p.push('v:mfg','mfg.manage','v:qm','qm.manage');if(['purchasing','accounts'].includes(k))ROLES[k].p.push('v:mfg','v:qm')});
+const bomFor=p=>S.boms.find(b=>b.p===p&&b.active!==false);
+const availQty=p=>{const m=lotStock(cur());let t=0;for(const k in m){const [loc,pp]=k.split('|');if(pp!==p)continue;const L=S.locations.find(x=>x.id===loc);if(L&&L.type==='quarantine')continue;t+=m[k]}return r3(Math.max(t,0))};
+function takeStock(p,q){const m=lotStock(cur()),rows=[];
+ for(const k in m){const [loc,pp,lot]=k.split('|');if(pp!==p)continue;const a=r3(m[k]);if(a<=0)continue;const L=S.locations.find(x=>x.id===loc);if(L&&L.type==='quarantine')continue;rows.push({loc,lot,q:a,pri:L&&L.type==='shop'?0:1,exp:lot?(lotExp(p,lot)||'9999'):'9999'})}
+ rows.sort((a,b)=>a.pri-b.pri||a.exp.localeCompare(b.exp));let left=r3(q);const out=[];
+ for(const r of rows){if(left<=0)break;const t=Math.min(r.q,left);out.push({loc:r.loc,lot:r.lot,q:t});left=r3(left-t)}
+ return {rows:out,short:left}}
+function bomCycle(p,seen){seen=seen||[];if(seen.includes(p))return true;const b=bomFor(p);if(!b)return false;return b.comps.some(c=>bomCycle(c.p,seen.concat(p)))}
+const bomCost=b=>r2(b.comps.reduce((a,c)=>a+c.q*prod(c.p).cost,0)+(+b.labour||0)+(+b.overhead||0));
+function mfgScale(b,qty){const f=qty/b.qty;return {comps:b.comps.map(c=>({p:c.p,q:r3(c.q*f)})),labour:r2((+b.labour||0)*f),overhead:r2((+b.overhead||0)*f)}}
+function mfgShort(mo){return mo.comps.map(c=>({p:c.p,need:c.q,have:availQty(c.p),short:r3(c.q-availQty(c.p))})).filter(x=>x.short>0)}
+let mfgTab='mos';
+function bomForm(id){if(!need('mfg.manage'))return;const b=id?S.boms.find(x=>x.id===id):null;let rows=b?b.comps.map(c=>({...c})):[{p:'',q:1}];
+ const draw=()=>{$('#bm_c').innerHTML=rows.map((c,i)=>`<div class="fg"><label>Component<select onchange="_bmC(${i},'p',this.value)"><option value="">Choose</option>${S.products.map(p=>`<option value="${p.id}" ${p.id===c.p?'selected':''}>${esc(p.sku+' · '+p.name)}</option>`).join('')}</select></label><label>Quantity<input type="number" min="0" step="any" value="${c.q}" onchange="_bmC(${i},'q',this.value)"></label><label>&nbsp;<button class="b2 sm" onclick="_bmD(${i})">Remove</button></label></div>`).join('')};
+ window._bmC=(i,k,v)=>{rows[i][k]=k==='q'?+v:v};window._bmD=i=>{rows.splice(i,1);draw()};window._bmA=()=>{rows.push({p:'',q:1});draw()};
+ window._bmOk=()=>{try{const p=$('#bm_p').value,qty=+$('#bm_q').value;if(!p)throw new Error('Choose the finished product');if(!(qty>0))throw new Error('Output quantity must be above zero');
+  const comps=rows.filter(c=>c.p||c.q);if(!comps.length)throw new Error('Add at least one component');
+  for(const c of comps){if(!c.p)throw new Error('Choose a product for every component line');if(!(c.q>0))throw new Error('Component quantities must be above zero');if(c.p===p)throw new Error('A product cannot be a component of itself')}
+  if(new Set(comps.map(c=>c.p)).size!==comps.length)throw new Error('Each component may appear once. Combine duplicate lines.');
+  const lab=+$('#bm_l').value||0,ovh=+$('#bm_o').value||0;if(lab<0||ovh<0)throw new Error('Costs cannot be negative');
+  const o={p,qty,comps:comps.map(c=>({p:c.p,q:c.q})),labour:lab,overhead:ovh,note:$('#bm_n').value.trim(),active:true};
+  if(b){const old=JSON.stringify(b);Object.assign(b,o,{u:now()});if(bomCycle(p)){Object.assign(b,JSON.parse(old));throw new Error('This bill of materials would make a product depend on itself')}}
+  else{if(S.boms.some(x=>x.p===p&&x.active!==false))throw new Error('This product already has an active bill of materials. Edit it instead.');const nb={id:nid('BM'),no:nextNo('BOM'),...o,u:now()};S.boms.push(nb);if(bomCycle(p)){S.boms.pop();throw new Error('This bill of materials would make a product depend on itself')}}
+  log('bom saved',prod(p).name);save();closeM();render()}catch(e){alert(e.message)}};
+ modal(`<h3>${b?'Edit':'New'} bill of materials</h3><div class="fg"><label>Finished product<select id="bm_p" ${b?'disabled':''}><option value="">Choose</option>${S.products.map(p=>`<option value="${p.id}" ${b&&b.p===p.id?'selected':''}>${esc(p.sku+' · '+p.name)}</option>`).join('')}</select></label><label>Makes (quantity)<input id="bm_q" type="number" min="0" step="any" value="${b?b.qty:1}"></label></div><div id="bm_c"></div><button class="b2 sm" onclick="_bmA()">+ Component</button>
+ <div class="fg"><label>Labour cost per batch<input id="bm_l" type="number" min="0" step="any" value="${b?b.labour:0}"></label><label>Overhead per batch<input id="bm_o" type="number" min="0" step="any" value="${b?b.overhead:0}"></label></div><label>Note<input id="bm_n" value="${esc(b?b.note:'')}"></label><div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="_bmOk()">Save</button></div>`,1);draw()}
+function bomToggle(id){if(!need('mfg.manage'))return;const b=S.boms.find(x=>x.id===id);b.active=b.active===false;touch(b);save();render()}
+function moNew(){if(!need('mfg.manage'))return;const L=S.boms.filter(b=>b.active!==false);if(!L.length)return alert('Create a bill of materials first.');
+ window._moOk=()=>{try{const b=S.boms.find(x=>x.id===$('#mo_b').value),qty=+$('#mo_q').value;if(!b)throw new Error('Choose a bill of materials');if(!(qty>0))throw new Error('Quantity must be above zero');
+  const sc=mfgScale(b,qty),mo={id:nid('MO'),no:nextNo('MO'),branchId:cur(),bom:b.id,p:b.p,qty,date:$('#mo_d').value||today(),status:'draft',parent:'',...sc,created:today(),by:U.name,u:now()};S.mos.push(mo);log('mo created',mo.no);save();closeM();render()}catch(e){alert(e.message)}};
+ modal(`<h3>New manufacturing order</h3><label>Bill of materials<select id="mo_b">${L.map(b=>`<option value="${b.id}">${esc(prod(b.p).name)} (makes ${b.qty})</option>`).join('')}</select></label><div class="fg"><label>Quantity to make<input id="mo_q" type="number" min="0" step="any" value="1"></label><label>Planned date<input id="mo_d" type="date" value="${today()}"></label></div><div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="_moOk()">Create</button></div>`)}
+function moConfirm(id){if(!need('mfg.manage'))return;const mo=S.mos.find(x=>x.id===id);if(mo.status!=='draft')return;mo.status='confirmed';touch(mo);log('mo confirmed',mo.no);save();moView(id);render()}
+function moCancel(id){if(!need('mfg.manage'))return;const mo=S.mos.find(x=>x.id===id);if(!['draft','confirmed'].includes(mo.status))return alert('Only an order that is not yet completed can be cancelled.');if(!confirm('Cancel '+mo.no+'? No stock has moved yet.'))return;mo.status='cancelled';touch(mo);log('mo cancelled',mo.no);save();closeM();render()}
+function moSub(id,pid){if(!need('mfg.manage'))return;const mo=S.mos.find(x=>x.id===id),s=mfgShort(mo).find(x=>x.p===pid),b=bomFor(pid);if(!s||!b)return;
+ if(S.mos.some(x=>x.parent===mo.id&&x.p===pid&&['draft','confirmed'].includes(x.status)))return alert('A sub-order for this component is already open.');
+ const sc=mfgScale(b,s.short);S.mos.push({id:nid('MO'),no:nextNo('MO'),branchId:cur(),bom:b.id,p:pid,qty:s.short,date:today(),status:'draft',parent:mo.id,...sc,created:today(),by:U.name,u:now()});log('mo sub-order',mo.no+' needs '+prod(pid).name);save();moView(id);render()}
+function mfgDone(mo,scrap,lot,lab,ovh){
+ if(mo.status!=='confirmed')throw new Error('Confirm the order before completing it.');if(mo.branchId!==cur())throw new Error('This order belongs to another branch. Complete it on that branch.');
+ const fp=prod(mo.p);if(fp.track==='serial')throw new Error('Serial-tracked finished goods are not supported in manufacturing yet.');
+ lot=cleanLot(lot);if(fp.track==='lot'&&!lot)throw new Error('Enter a lot number for the finished product.');
+ const rec=locOf('receiving');if(!rec)throw new Error('No RECEIVING BAY location. Add one in Settings.');
+ chkPeriod(today());
+ const plan=[];let C=0,Sc=0;
+ for(const c of mo.comps){const sq=r3(+scrap[c.p]||0);if(sq<0)throw new Error('Scrap cannot be negative');const t=takeStock(c.p,c.q+sq);
+  if(t.short>0)throw new Error('Not enough '+prod(c.p).name+': short by '+t.short+'. Receive it or make it with a sub-order.');
+  const cost=prod(c.p).cost;C+=c.q*cost;Sc+=sq*cost;plan.push({p:c.p,use:c.q,scrap:sq,rows:t.rows,cost})}
+ C=r2(C);Sc=r2(Sc);lab=r2(lab);ovh=r2(ovh);if(lab<0||ovh<0)throw new Error('Costs cannot be negative');
+ const fg=r2(C+lab+ovh),unit=fg/mo.qty;
+ const lines=[{acc:'1200',dr:fg},{acc:'5110',dr:Sc},{acc:'1200',cr:r2(C+Sc)},{acc:'5500',cr:r2(lab+ovh)}];
+ je('Manufacturing '+mo.no,'Produced '+mo.qty+' x '+fp.name,lines);
+ plan.forEach(x=>{let u=x.use;x.rows.forEach(r=>{const a=Math.min(u,r.q);if(a>0){mv(x.p,r.loc,-a,'mfg-use',mo.no,x.cost,r.lot);u=r3(u-a)}const rest=r3(r.q-a);if(rest>0)mv(x.p,r.loc,-rest,'mfg-scrap',mo.no,x.cost,r.lot)})});
+ const T=Math.max(totalQty(mo.p),0);
+ if(lot&&!S.lots.some(z=>z.p===mo.p&&z.no===lot))S.lots.push({id:nid('LT'),p:mo.p,no:lot,exp:fp.life>0?addDays(today(),fp.life):'',recv:today(),po:mo.no,u:now()});
+ fp.cost=r2((T*fp.cost+fg)/(T+mo.qty));fp.u=now();
+ mv(mo.p,rec.id,mo.qty,'mfg-out',mo.no,unit,lot);
+ Object.assign(mo,{status:'done',doneOn:today(),doneBy:U.name,lot,scrapQty:scrap,actual:{C,Sc,L:lab,O:ovh,total:fg,unit:r2(unit)},u:now()});log('mo done',mo.no+' cost '+fg)}
+function moDone(id){if(!need('mfg.manage'))return;const mo=S.mos.find(x=>x.id===id),fp=prod(mo.p);
+ window._mdOk=()=>{try{const sc={};$$('#md input.sc').forEach(i=>{if(+i.value)sc[i.dataset.p]=+i.value});mfgDone(mo,sc,$('#md_lot')?$('#md_lot').value:'',+$('#md_l').value||0,+$('#md_o').value||0);save();closeM();render()}catch(e){alert(e.message)}};
+ modal(`<h3>Complete ${mo.no}</h3><p>Makes ${mo.qty} x ${esc(fp.name)}. Components are taken from stock (shop floor first, earliest expiry first) and the finished goods land in the receiving bay.</p><div class="tw" id="md"><table><tr><th>Component</th><th>Planned use</th><th>Scrap (extra)</th></tr>${mo.comps.map(c=>`<tr><td>${esc(prod(c.p).name)}</td><td>${c.q}</td><td><input class="sc" data-p="${c.p}" type="number" min="0" step="any" value="0" style="width:90px"></td></tr>`).join('')}</table></div>
+ <div class="fg"><label>Labour actually spent<input id="md_l" type="number" min="0" step="any" value="${mo.labour}"></label><label>Overhead actually spent<input id="md_o" type="number" min="0" step="any" value="${mo.overhead}"></label>${fp.track==='lot'?`<label>Lot number<input id="md_lot"></label>`:''}</div><div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="_mdOk()">Complete order</button></div>`,1)}
+function moView(id){const mo=S.mos.find(x=>x.id===id);if(!mo)return;const sh=mo.status==='draft'||mo.status==='confirmed'?mfgShort(mo):[];
+ modal(`<h3>${mo.no}: ${esc(prod(mo.p).name)} x ${mo.qty}</h3><p><span class="tag ${mo.status==='done'?'received':mo.status==='cancelled'?'cancelled':''}">${mo.status}</span> <small class="mu">planned ${mo.date}${mo.parent?' · sub-order of '+esc((S.mos.find(x=>x.id===mo.parent)||{}).no||''):''}</small></p>
+ <div class="tw"><table><tr><th>Component</th><th>Needed</th><th>In stock</th><th></th></tr>${mo.comps.map(c=>{const s=sh.find(x=>x.p===c.p);return `<tr><td>${esc(prod(c.p).name)}</td><td>${c.q}</td><td ${s?'style="color:#b42318;font-weight:700"':''}>${availQty(c.p)}${s?' (short '+s.short+')':''}</td><td class="ra">${s&&bomFor(c.p)&&can('mfg.manage')?`<button class="b2 sm" onclick="moSub('${mo.id}','${c.p}')">Make sub-order</button>`:''}</td></tr>`}).join('')}</table></div>
+ <p>Planned cost: ${money(r2(mo.comps.reduce((a,c)=>a+c.q*prod(c.p).cost,0)+mo.labour+mo.overhead))} (labour ${money(mo.labour)}, overhead ${money(mo.overhead)})</p>
+ ${mo.actual?`<p><b>Actual:</b> components ${money(mo.actual.C)}, scrap ${money(mo.actual.Sc)}, labour ${money(mo.actual.L)}, overhead ${money(mo.actual.O)}. Finished goods valued at ${money(mo.actual.total)} (${money(mo.actual.unit)} each). Completed ${mo.doneOn} by ${esc(mo.doneBy)}.</p>`:''}
+ <div class="ac"><button class="b2" onclick="closeM()">Close</button>${can('mfg.manage')&&mo.status==='draft'?`<button class="b2" onclick="moCancel('${mo.id}')">Cancel order</button><button onclick="moConfirm('${mo.id}')">Confirm</button>`:''}${can('mfg.manage')&&mo.status==='confirmed'?`<button class="b2" onclick="moCancel('${mo.id}')">Cancel order</button><button onclick="moDone('${mo.id}')">Complete…</button>`:''}</div>`,1)}
+function mfgPage(){const tabs=[['mos','Manufacturing orders'],['boms','Bills of materials']];
+ const body=mfgTab==='boms'?`<div class="tb">${B('mfg.manage','<button onclick="bomForm()">+ Bill of materials</button>')}</div><div class="tw pn"><table><tr><th>No.</th><th>Product</th><th>Makes</th><th>Components</th><th>Cost per batch</th><th>Unit cost</th><th>Selling price</th><th>Status</th><th></th></tr>${S.boms.map(b=>{const c=bomCost(b);return `<tr><td>${b.no}</td><td>${esc(prod(b.p).name)}</td><td>${b.qty}</td><td>${b.comps.map(x=>esc(prod(x.p).name)+' x'+x.q).join(', ')}</td><td class="ra">${money(c)}</td><td class="ra">${money(c/b.qty)}</td><td class="ra">${money(prod(b.p).price)}</td><td>${b.active===false?'inactive':'active'}</td><td class="ra">${can('mfg.manage')?`<button class="b2 sm" onclick="bomForm('${b.id}')">Edit</button> <button class="b2 sm" onclick="bomToggle('${b.id}')">${b.active===false?'Activate':'Deactivate'}</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="9" class="mu">No bills of materials yet.</td></tr>'}</table></div>`
+ :`<div class="tb">${B('mfg.manage','<button onclick="moNew()">+ Manufacturing order</button>')}</div><div class="tw pn"><table><tr><th>No.</th><th>Product</th><th>Qty</th><th>Date</th><th>Status</th><th>Cost</th><th></th></tr>${S.mos.filter(inS).slice().reverse().map(m=>`<tr><td>${m.no}</td><td>${esc(prod(m.p).name)}</td><td>${m.qty}</td><td>${m.date}</td><td>${m.status}</td><td class="ra">${m.actual?money(m.actual.total):'<span class="mu">planned '+money(r2(m.comps.reduce((a,c)=>a+c.q*prod(c.p).cost,0)+m.labour+m.overhead))+'</span>'}</td><td class="ra"><button class="b2 sm" onclick="moView('${m.id}')">Open</button></td></tr>`).join('')||'<tr><td colspan="7" class="mu">No manufacturing orders yet.</td></tr>'}</table></div>`;
+ return `<h2>Manufacturing</h2>${ro()}<div class="tabs">${tabs.map(t=>`<button class="${mfgTab===t[0]?'on':''}" onclick="mfgTab='${t[0]}';render()">${t[1]}</button>`).join('')}</div>${body}`}
+
+/* ---- quality ---- */
+function qLoc(){let l=locOf('quarantine');if(!l){l={id:'L_'+cur()+'_QUARANTINE',branchId:cur(),name:'QUARANTINE',type:'quarantine',u:now()};S.locations.push(l)}return l}
+function qcHold(p,q,lot,src,vendorId,fromLoc,cost){const ql=qLoc();mv(p,fromLoc,-q,'qc-hold',src,cost,lot);mv(p,ql.id,q,'qc-hold',src,cost,lot);
+ S.qcs.push({id:nid('QC'),no:nextNo('QC'),branchId:cur(),p,q,lot:lot||'',src,vendorId:vendorId||'',date:today(),status:'pending',cost:cost||0,u:now()})}
+function qcDecide(id){if(!need('qm.manage'))return;const q=S.qcs.find(x=>x.id===id);if(!q||q.status!=='pending')return;
+ window._qOk=()=>{try{const acc=+$('#qc_a').value,rej=r3(q.q-acc);if(!(acc>=0&&acc<=q.q))throw new Error('Accepted quantity must be between 0 and '+q.q);
+  const reason=$('#qc_r').value.trim(),disp=$('#qc_d').value;if(rej>0&&!reason)throw new Error('Write the reason for rejecting '+rej);
+  const ql=qLoc(),rec=locOf('receiving');if(acc>0){if(!rec)throw new Error('No RECEIVING BAY location.');}
+  if(rej>0&&disp==='scrap')chkPeriod(today());
+  if(acc>0){mv(q.p,ql.id,-acc,'qc-pass',q.no,q.cost,q.lot);mv(q.p,rec.id,acc,'qc-pass',q.no,q.cost,q.lot)}
+  let ncr=null;
+  if(rej>0){ncr={id:nid('NC'),no:nextNo('NCR'),branchId:cur(),qc:q.id,p:q.p,q:rej,lot:q.lot,vendorId:q.vendorId,src:q.src,reason,status:'open',cause:'',corrective:'',preventive:'',date:today(),by:U.name,u:now()};S.ncrs.push(ncr);
+   if(disp==='scrap')ncrScrap(ncr);else taskAdd({title:'Vendor return or concession for '+ncr.no,desc:q.q+' units of '+prod(q.p).name+' failed inspection ('+reason+'). Return them to the vendor or approve use as is.',priority:'high',owner:U.id,due:addDays(today(),5),kind:'manual'})}
+  Object.assign(q,{status:'done',accepted:acc,rejected:rej,reason,ncr:ncr?ncr.id:'',by:U.name,decidedOn:today(),u:now()});log('qc decided',q.no+' accepted '+acc+' rejected '+rej);save();closeM();render()}catch(e){alert(e.message)}};
+ modal(`<h3>Inspect ${q.no}</h3><p>${q.q} x ${esc(prod(q.p).name)}${q.lot?' lot '+esc(q.lot):''} from ${esc(q.src)}, held in quarantine.</p><div class="fg"><label>Quantity accepted<input id="qc_a" type="number" min="0" max="${q.q}" step="any" value="${q.q}"></label><label>If rejected<select id="qc_d"><option value="hold">Hold for vendor return</option><option value="scrap">Scrap now (write off)</option></select></label></div><label>Reason for rejection<input id="qc_r"></label><div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="_qOk()">Record result</button></div>`)}
+function ncrScrap(n){const ql=qLoc(),c=n.q*(prod(n.p).cost||0);je('Scrap '+n.no,'Failed inspection '+prod(n.p).name,[{acc:'5100',dr:r2(c)},{acc:'1200',cr:r2(c)}]);mv(n.p,ql.id,-n.q,'qc-scrap',n.no,prod(n.p).cost,n.lot);n.disposition='scrap';n.u=now()}
+function ncrClose(id){if(!need('qm.manage'))return;const n=S.ncrs.find(x=>x.id===id);if(!n||n.status!=='open')return;
+ window._ncOk=()=>{try{const cause=$('#nc_c').value.trim(),cor=$('#nc_k').value.trim(),pre=$('#nc_p').value.trim(),d=$('#nc_d').value;if(!cause||!cor||!pre)throw new Error('Fill in the cause, the corrective action and the preventive action before closing.');
+  if(!n.disposition){if(d==='scrap')ncrScrap(n);else{const ql=qLoc(),rec=locOf('receiving');if(!rec)throw new Error('No RECEIVING BAY location.');mv(n.p,ql.id,-n.q,'qc-release',n.no,prod(n.p).cost,n.lot);mv(n.p,rec.id,n.q,'qc-release',n.no,prod(n.p).cost,n.lot);n.disposition='use as is'}}
+  Object.assign(n,{cause,corrective:cor,preventive:pre,status:'closed',closedOn:today(),closedBy:U.name,u:now()});log('ncr closed',n.no);save();closeM();render()}catch(e){alert(e.message)}};
+ modal(`<h3>Close ${n.no}</h3><p>${n.q} x ${esc(prod(n.p).name)}: ${esc(n.reason)}</p>${n.disposition?`<p>Stock already dealt with: ${n.disposition}.</p>`:`<label>What happens to the stock<select id="nc_d"><option value="scrap">Scrap it (write off)</option><option value="release">Use as is (concession)</option></select></label>`}<label>Root cause<input id="nc_c"></label><label>Corrective action<input id="nc_k"></label><label>Preventive action<input id="nc_p"></label><div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="_ncOk()">Close report</button></div>`)}
+function qcToggle(id){if(!need('qm.manage'))return;const p=prod(id);p.qc=!p.qc;touch(p);log('qc flag',p.name+' '+(p.qc?'on':'off'));save();render()}
+function vendQuality(){const m={};S.qcs.filter(q=>q.status==='done').forEach(q=>{const g=m[q.vendorId]=m[q.vendorId]||{ins:0,rej:0};g.ins+=q.q;g.rej+=q.rejected||0});
+ return Object.entries(m).map(([v,g])=>({v,ins:g.ins,rej:g.rej,rate:g.ins?r2(g.rej/g.ins*100):0})).sort((a,b)=>b.rate-a.rate)}
+let qmTab='ins';
+function qmPage(){const tabs=[['ins','Inspections'],['ncr','Non-conformances'],['sup','Supplier quality'],['set','Products inspected']];let body='';
+ if(qmTab==='ins')body=`<div class="tw pn"><table><tr><th>No.</th><th>Product</th><th>Qty</th><th>Lot</th><th>Source</th><th>Status</th><th>Result</th><th></th></tr>${S.qcs.filter(inS).slice().reverse().map(q=>`<tr><td>${q.no}</td><td>${esc(prod(q.p).name)}</td><td>${q.q}</td><td>${esc(q.lot)}</td><td>${esc(q.src)}</td><td>${q.status}</td><td>${q.status==='done'?'accepted '+q.accepted+', rejected '+q.rejected:''}</td><td class="ra">${q.status==='pending'&&can('qm.manage')?`<button class="b2 sm" onclick="qcDecide('${q.id}')">Inspect</button>`:''}</td></tr>`).join('')||'<tr><td colspan="8" class="mu">Nothing to inspect. Mark products as inspected on the last tab, then receive them.</td></tr>'}</table></div>`;
+ if(qmTab==='ncr')body=`<div class="tw pn"><table><tr><th>No.</th><th>Product</th><th>Qty</th><th>Reason</th><th>Vendor</th><th>Status</th><th></th></tr>${S.ncrs.filter(inS).slice().reverse().map(n=>`<tr><td>${n.no}</td><td>${esc(prod(n.p).name)}</td><td>${n.q}</td><td>${esc(n.reason)}</td><td>${esc(n.vendorId?pn(n.vendorId):'')}</td><td>${n.status}${n.disposition?' · '+n.disposition:''}</td><td class="ra">${n.status==='open'&&can('qm.manage')?`<button class="b2 sm" onclick="ncrClose('${n.id}')">Close with CAPA</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7" class="mu">No non-conformance reports.</td></tr>'}</table></div>`;
+ if(qmTab==='sup')body=`<div class="tw pn"><table><tr><th>Vendor</th><th>Units inspected</th><th>Rejected</th><th>Rejection rate</th></tr>${vendQuality().map(v=>`<tr><td>${esc(v.v?pn(v.v):'(none)')}</td><td>${v.ins}</td><td>${v.rej}</td><td>${v.rate}%</td></tr>`).join('')||'<tr><td colspan="4" class="mu">No finished inspections yet.</td></tr>'}</table></div>`;
+ if(qmTab==='set')body=`<p class="mu">Goods marked here are held in a QUARANTINE location when a purchase order is received, and are not sold or used until inspected.</p><div class="tw pn"><table><tr><th>Product</th><th>Inspect on receipt</th></tr>${S.products.map(p=>`<tr><td>${esc(p.name)}</td><td><input type="checkbox" ${p.qc?'checked':''} ${can('qm.manage')?'':'disabled'} onchange="qcToggle('${p.id}')" style="width:auto"></td></tr>`).join('')}</table></div>`;
+ return `<h2>Quality</h2>${ro()}<div class="tabs">${tabs.map(t=>`<button class="${qmTab===t[0]?'on':''}" onclick="qmTab='${t[0]}';render()">${t[1]}${t[0]==='ins'?' ('+S.qcs.filter(q=>q.status==='pending'&&inS(q)).length+')':''}</button>`).join('')}</div>${body}`}
 
 /* ============ barcode labels ============ */
 const C128=["11011001100", "11001101100", "11001100110", "10010011000", "10010001100", "10001001100", "10011001000", "10011000100", "10001100100", "11001001000", "11001000100", "11000100100", "10110011100", "10011011100", "10011001110", "10111001100", "10011101100", "10011100110", "11001110010", "11001011100", "11001001110", "11011100100", "11001110100", "11101101110", "11101001100", "11100101100", "11100100110", "11101100100", "11100110100", "11100110010", "11011011000", "11011000110", "11000110110", "10100011000", "10001011000", "10001000110", "10110001000", "10001101000", "10001100010", "11010001000", "11000101000", "11000100010", "10110111000", "10110001110", "10001101110", "10111011000", "10111000110", "10001110110", "11101110110", "11010001110", "11000101110", "11011101000", "11011100010", "11011101110", "11101011000", "11101000110", "11100010110", "11101101000", "11101100010", "11100011010", "11101111010", "11001000010", "11110001010", "10100110000", "10100001100", "10010110000", "10010000110", "10000101100", "10000100110", "10110010000", "10110000100", "10011010000", "10011000010", "10000110100", "10000110010", "11000010010", "11001010000", "11110111010", "11000010100", "10001111010", "10100111100", "10010111100", "10010011110", "10111100100", "10011110100", "10011110010", "11110100100", "11110010100", "11110010010", "11011011110", "11011110110", "11110110110", "10101111000", "10100011110", "10001011110", "10111101000", "10111100010", "11110101000", "11110100010", "10111011110", "10111101110", "11101011110", "11110101110", "11010000100", "11010010000", "11010011100"];
