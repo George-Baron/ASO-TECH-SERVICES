@@ -31,3 +31,6 @@ They need no SQL change: the generic `records` table and its policies already co
 
 - Business data is JSON in one table. This is simple and flexible but cannot be indexed or aggregated per field. Heavy reports run in the browser.
 - Moving complex data (journals, stock movements) to dedicated relational tables is the right step for scale. It needs a migration with rollback, and was not done here.
+
+## Phase 3 and 4 collections (all stored in the generic `records` table)
+`boms`, `mos`, `qcs`, `ncrs`, `employees`, `attend`, `leaves`, `payruns` (HR collections readable only by admin and manager), `leads`, `comms`, `companies`, `devices`, `wtasks`, `projects`, `ptime`, `pcosts`, `saved`. New tables: `api_keys`, `webhooks`, `webhook_deliveries`, `ai_runs`, `ai_config`. See `supabase_phase3.sql`.
