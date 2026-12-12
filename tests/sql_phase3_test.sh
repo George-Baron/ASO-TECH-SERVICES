@@ -56,6 +56,13 @@ t "manager can write boms" $M "insert into records(coll,id,data,u) values('boms'
 t "manager cannot write companies (admin only)" $M "insert into records(coll,id,data,u) values('companies','c1','{}',1)" fail
 t "admin writes companies" $A "insert into records(coll,id,data,u) values('companies','c1','{\"name\":\"X\"}',1)" ok
 t "old rules still hold: cashier cannot write po" $C "insert into records(coll,id,data,u) values('po','o9','{}',1)" fail
+t "warehouse writes wtasks" $W "insert into records(coll,id,data,u) values('wtasks','wt1','{\"branchId\":\"B1\"}',1)" ok
+t "sales cannot write wtasks" $C "insert into records(coll,id,data,u) values('wtasks','wt2','{}',1)" fail
+t "accounts cannot write projects" $X "insert into records(coll,id,data,u) values('projects','pj1','{}',1)" fail
+t "manager writes projects" $M "insert into records(coll,id,data,u) values('projects','pj2','{}',1)" ok
+t "sales can log project time" $C "insert into records(coll,id,data,u) values('ptime','pt1','{\"branchId\":\"B1\"}',1)" ok
+t "warehouse cannot log project time" $W "insert into records(coll,id,data,u) values('ptime','pt2','{}',1)" fail
+t "anyone can save a view and register a device" $C "insert into records(coll,id,data,u) values('saved','sv1','{}',1),('devices','dv1','{\"branchId\":\"B1\"}',1)" ok
 # api keys
 KEY=$(psql -h /tmp -p 5444 -U pgt -d asot -X -q -t -A -c "set role authenticated; set request.jwt.claim.sub='$A'; select create_api_key('erp sync', array['sales','products'], true)")
 chk "api key format" "$(echo $KEY | grep -cE '^asot_[0-9a-f]{48}$')" 1

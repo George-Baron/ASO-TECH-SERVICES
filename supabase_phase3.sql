@@ -12,13 +12,13 @@ $$
     when 'admin'      then true
     when 'manager'    then true
     when 'sales'      then c <> all (array['products','po','bills','vprices','accounts','periods','budgets','fxrates','fassets','bstmt','recs','putrules','waves','srules','sfields','counts','xfers',
-                             'boms','mos','qcs','ncrs','companies','employees','attend','leaves','payruns'])
+                             'boms','mos','qcs','ncrs','companies','employees','attend','leaves','payruns','wtasks','projects','pcosts'])
     when 'warehouse'  then c <> all (array['sales','sessions','cashmoves','holds','points','partners','vprices','accounts','periods','budgets','fxrates','fassets','bstmt','recs','srules','sfields','quotes',
-                             'leads','comms','companies','employees','attend','leaves','payruns'])
+                             'leads','comms','companies','employees','attend','leaves','payruns','projects','ptime','pcosts'])
     when 'purchasing' then c <> all (array['sales','sessions','cashmoves','holds','points','dos','invoices','quotes','accounts','periods','budgets','fxrates','fassets','bstmt','recs','srules','sfields',
-                             'boms','mos','qcs','ncrs','leads','comms','companies','employees','attend','leaves','payruns'])
+                             'boms','mos','qcs','ncrs','leads','comms','companies','employees','attend','leaves','payruns','wtasks','projects','pcosts'])
     when 'accounts'   then c <> all (array['products','po','dos','sales','sessions','cashmoves','holds','points','locations','putrules','waves','counts','xfers','quotes','srules','sfields',
-                             'boms','mos','qcs','ncrs','leads','comms','companies','employees','attend','leaves','payruns'])
+                             'boms','mos','qcs','ncrs','leads','comms','companies','employees','attend','leaves','payruns','wtasks','projects','pcosts'])
     else false
   end
 $$;
