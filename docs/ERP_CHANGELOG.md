@@ -46,3 +46,7 @@ Newest first. All changes are additive to the original app.
 - Saved views, keyboard shortcuts, command palette
 - AI planners: demand, finance, sales and hr added to inventory; autonomy levels 0 to 4 with per-agent switch and daily cap (`ai_config`); validated purchase requests and draft messages; escalation and self-maintenance
 - `supabase_phase3.sql`: write limits for new collections, five facts functions, `ai_config`
+
+## Render server
+- Added `render-server/`: a Node service for Render with the API, webhook delivery, five AI planners (levels 0-4), a scheduled engine (`ENGINE_LEVEL`) and `/jobs/tick`. The POS never calls it. Setup: `docs/ERP_RENDER_SETUP.md`.
+- Fixed during testing: the tick lock now uses one dedicated database connection (a pooled session lock would never have been released).

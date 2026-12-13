@@ -65,3 +65,6 @@ Method: the app is opened in a headless Chromium browser with the network blocke
 - Offline sharing was tested by simulating loss of connection in a browser, not with two real phones.
 - Payroll uses percentages you enter. It is not a statutory tax calculation and has not been checked against any country's rules.
 - The same earlier gaps remain: live Supabase sync between devices, seven days offline on a phone, real printers, large data volumes.
+
+## Render server (local only)
+`node --test render-server/test/server.test.mjs` runs against a local Postgres built from the project SQL: 13 tests pass. They cover: lib copy identical to the Edge Function copy; cron secret; API key auth, collection scope, blocked HR data, ledger never written, rate limit; webhook signature, retry and backoff, private address refusal; engine levels, dedupe, escalation, nothing written to journals or moves; AI levels 0-4, rejection of invented ids and oversized quantities, daily cap, model-error handling; tick scheduling and locking. **Not run** on a real Render, Supabase or Anthropic account.

@@ -32,6 +32,8 @@ Then add staff under **Settings -> Users & roles** (username, password, role, br
 ## Phase 3 (manufacturing, quality, HR, CRM, companies, API)
 Upload `supabase_phase3.sql` too if you use Supabase and run it after the other two. The API, webhooks and AI planner need the `supabase/functions` folder deployed; see `docs/ERP_API_AND_WEBHOOKS.md`. They have not been run on a live project yet.
 
+**Render option:** the `render-server` folder runs the same API, webhooks, AI planners and a scheduled engine as one Node service on Render. The POS never calls it and keeps selling offline if it is down. Guide: `docs/ERP_RENDER_SETUP.md`. Tested on a local database only.
+
 ## Keys
 `config.js` contains the *anon* key, which is designed to be public. Never put the `service_role` / secret key in any file in this repository.
 

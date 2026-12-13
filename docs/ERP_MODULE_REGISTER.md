@@ -155,3 +155,5 @@ Nothing here is based on how a screen looks. Each "Working" line was exercised b
 | Saved views, shortcuts, command palette | Working (tested) | Save and share filter sets per page, Ctrl+K, g-then-letter navigation, help | |
 
 Still open from the brief: a server-side layer for very large data, and a central stock reservation that works without a connection.
+
+| Render server (API, webhooks, AI planners, engine) | `render-server/` | Built, tested locally (13 tests). Not run on a real Render account. |
