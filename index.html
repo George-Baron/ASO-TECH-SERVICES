@@ -127,8 +127,12 @@ const lc=l=>l.c*(1-(l.d||0)/100);
 const locName=id=>(getById('locations',id)||{name:id}).name;
 const locOf=(type,b)=>S.locations.find(l=>l.branchId===(b||cur())&&l.type===type);
 const touch=o=>(o.u=now(),o);
-const paid=(k,id)=>S.payments.filter(p=>p.kind===k&&p.doc===id).reduce((a,p)=>a+p.amt,0);
-const credited=(k,id)=>S.returns.filter(r=>r.docKind===k&&r.docId===id).reduce((a,r)=>a+r.credit,0);
+/* Paid and credited amounts per document, grouped once and remembered until a payment or return is added (otherwise every invoice rescans every payment). */
+const sumIdx=(get,key,val)=>{let m=null,a=null,n=-1,last='';const f=k=>{const arr=get(),l=arr.length?arr[arr.length-1].id:'';if(m===null||a!==arr||n!==arr.length||last!==l){m=new Map();for(const x of arr){const kk=key(x);m.set(kk,(m.get(kk)||0)+val(x))}a=arr;n=arr.length;last=l}return m.get(k)||0};f.bust=()=>{m=null};return f};
+const _paidIdx=sumIdx(()=>S.payments,p=>p.kind+'|'+p.doc,p=>p.amt),_credIdx=sumIdx(()=>S.returns,r=>r.docKind+'|'+r.docId,r=>r.credit);
+const paid=(k,id)=>_paidIdx(k+'|'+id);
+const credited=(k,id)=>_credIdx(k+'|'+id);
+const bustSums=()=>{_paidIdx.bust();_credIdx.bust()};
 const invDue=i=>r2(i.total-credited('inv',i.id)-paid('inv',i.id));
 const billDue=b=>r2(b.total-credited('bill',b.id)-paid('bill',b.id));
 const ptBal=c=>S.points.filter(p=>p.cust===c).reduce((a,p)=>a+p.pts,0);
@@ -762,10 +766,10 @@ function retForm(srcType,id){if(!need('return.make'))return;let src,lines,cid;
 function postCustReturn(src,srcType,cid,items,o,appr){
  const net=r2(items.reduce((a,x)=>a+x.net,0)),tax=r2(items.reduce((a,x)=>a+x.tax,0)),total=r2(net+tax),cost=r2(items.reduce((a,x)=>a+x.cost,0));
  const r={id:nid('R'),no:nextNo('RTN'),kind:'cust',branchId:cur(),date:today(),t:now(),srcType,srcId:src.id,srcNo:src.no,partnerId:cid||'P_walkin',lines:items,net,tax,total,reason:o.reason,restock:o.restock,method:o.method,by:U.id,byName:U.name,apprBy:appr&&appr.id!==U.id?appr.name:'',docKind:srcType==='inv'?'inv':'',docId:srcType==='inv'?src.id:'',credit:srcType==='inv'?total:0,u:now()};
- S.returns.push(r);
+ S.returns.push(r);bustSums();
  items.forEach(x=>{x.lots=retLots(src,srcType,x)});
  if(o.restock==='resale'){const loc=srcType==='sale'?locOf('shop'):locOf('receiving');items.forEach(x=>x.lots.forEach(y=>mv(x.p,loc.id,y.q,'return',r.no,x.cost/x.q,y.lot)))}
- let cp=0;if(srcType==='sale'&&src.invId){const iv=getById('invoices',src.invId);if(iv){cp=r2(Math.min(total,Math.max(0,invDue(iv))));if(cp>0){r.docKind='inv';r.docId=iv.id;r.credit=cp}}}
+ let cp=0;if(srcType==='sale'&&src.invId){const iv=getById('invoices',src.invId);if(iv){cp=r2(Math.min(total,Math.max(0,invDue(iv))));if(cp>0){r.docKind='inv';r.docId=iv.id;r.credit=cp;bustSums()}}}
  const L=[{acc:'4020',dr:net},{acc:'2200',dr:tax},srcType==='sale'?{acc:o.method,cr:r2(total-cp)}:{acc:'1100',cr:total}];if(cp>0)L.push({acc:'1100',cr:cp});
  if(o.restock==='resale')L.push({acc:'1200',dr:cost},{acc:'5000',cr:cost});
  je(r.no,(srcType==='sale'?'Sales return ':'Credit note ')+src.no,L);
@@ -791,7 +795,7 @@ function postVendRet(o,items,loc,method,reason){
  let unb=0,bv=0,vat=0;const lines=items.map(x=>{const l=o.lines[x.i],c=lc(l),bq=Math.max(0,x.k-(l.rec-l.billed));unb+=(x.k-bq)*c;bv+=bq*c;vat+=bq*c*rateFor(x.i);return{i:x.i,p:l.p,q:x.k,c,bq}});
  unb=r2(unb);bv=r2(bv);const tax=r2(vat),V=r2(unb+bv),total=r2(V+tax);
  const r={id:nid('R'),no:nextNo('RTV'),kind:'vend',branchId:cur(),date:today(),t:now(),srcType:'po',srcId:o.id,srcNo:o.no,partnerId:o.vendorId,lines,net:V,tax,total,reason,method,by:U.id,byName:U.name,apprBy:'',docKind:bv>0&&bill?'bill':'',docId:bv>0&&bill?bill.id:'',credit:bv>0&&bill?r2(bv+tax):0,u:now()};
- S.returns.push(r);
+ S.returns.push(r);bustSums();
  /* restate average cost so stock value stays equal to the Inventory account. Needs all-branch stock, so skipped for branch-limited users. */
  let resid=0;
  if(U.branchId==='ALL'){const by={};lines.forEach(x=>{const g=by[x.p]=by[x.p]||{q:0,v:0};g.q+=x.q;g.v+=x.q*x.c});
@@ -2039,6 +2043,74 @@ const homePage=()=>{const f=NAV.find(n=>can('v:'+n[0]));return f?f[0]:'pos'};
 /* Short, plain description of each role for the user form */
 const ROLE_NOTE={admin:'Everything, including users, settings and companies.',manager:'Runs a branch: all daily work, approvals and reports.',purchasing:'Creates purchase orders and bills; manages suppliers and product prices.',warehouse:'Receives goods, moves stock, picks and delivers.',sales:'Sells at the POS, makes quotations and delivery orders, serves customers.',accounts:'Books, payments, reports, period closing.',
  cashier:'Only the Point of Sale: sell, open and close the till. No reports, no products list, no discounts, no refunds.',supervisor:'POS plus approvals: discounts, refunds, selling below stock, loyalty. Sees sales reports.',inventory:'Stock, counts, adjustments, transfers, putaway, receiving, delivery picking. Sees product costs.',purchasing_mgr:'Purchasing plus approving purchase orders and overriding bills.',sales_mgr:'Sales, POS, CRM and quotations plus high discounts and refund approval, across branches.',production:'Manufacturing, quality checks and warehouse tasks only.',hr:'Employees, attendance, leave and payroll only.',driver:'Deliveries only: open deliveries and mark them delivered.',projects:'Projects and their tasks only.',auditor:'Can open most screens and reports but cannot change anything.'};
+/* ============ device history window ============ */
+/* For very busy businesses the device keeps only recent months in full. Older records stay safe in Supabase; on the device they are
+   replaced by summaries that keep every balance exact: stock per product/place/lot, and account balances per month. Summary rows are
+   marked arc:true, are never sent to Supabase, and can be removed again by "Reload full history". Whole months only, and only when
+   everything on this device is already saved to Supabase. Off by default (keep everything). */
+const HWIN=new Set(['moves','journals','sales','points','audit']);
+const keepDays=()=>Math.max(0,+S.settings.keepDays||0);
+const arcCut=()=>{const k=keepDays();return k?addDays(today(),-k).slice(0,7)+'-01':''};   // records dated before this day are summarised
+const arcMEnd=ym=>{const [y,m]=ym.split('-').map(Number);return new Date(Date.UTC(y,m,0)).toISOString().slice(0,10)};
+const arcDate=r=>r.date||(r.t?new Date(r.t).toISOString().slice(0,10):'9999');
+const bankIds=()=>new Set(S.accounts.filter(a=>a.bank).map(a=>a.id));
+const jOld=(j,cut,bk)=>j.date<cut&&!j.arc&&!j.lines.some(l=>l.fa||bk.has(l.acc));
+function arcPlan(cutArg){const cut=cutArg||arcCut();if(!cut)return null;const bk=bankIds(),P={cut};
+ const dueI=new Set(S.invoices.filter(i=>i.date<cut&&invDue(i)<=0.005).map(i=>i.id)),dueB=new Set(S.bills.filter(b=>b.date<cut&&billDue(b)<=0.005).map(b=>b.id));
+ P.audit=S.audit.filter(a=>arcDate(a)<cut).length;P.moves=S.moves.filter(m=>m.date<cut&&!m.arc).length;P.journals=S.journals.filter(j=>jOld(j,cut,bk)).length;
+ P.sales=S.sales.filter(x=>x.date<cut).length;P.points=S.points.filter(x=>arcDate(x)<cut&&!x.arc).length;
+ P.invoices=dueI.size;P.bills=dueB.size;P.payments=S.payments.filter(p=>p.date<cut&&((p.kind==='inv'&&dueI.has(p.doc))||(p.kind==='bill'&&dueB.has(p.doc)))).length;
+ P.po=S.po.filter(o=>o.date<cut&&['received','closed','cancelled'].includes(o.status)&&(o.lines||[]).every(l=>(l.billed||0)>=(l.rec||0))&&S.bills.filter(b=>b.poId===o.id).every(b=>dueB.has(b.id))).length;
+ P.dos=S.dos.filter(d=>d.date<cut&&d.status==='delivered'&&(!d.invoiceId||dueI.has(d.invoiceId))).length;
+ P.total=P.audit+P.moves+P.journals+P.sales+P.points+P.invoices+P.bills+P.payments+P.po+P.dos;return P}
+function arcReady(){if(!CLOUD||!U)return 'Sign in to the cloud first. The history window only works when Supabase holds a copy of everything.';if(!navigator.onLine)return 'You are offline.';
+ if(pushing||pulling)return 'Syncing right now. Try again in a minute.';if(dirtyRows().length)return 'Some changes on this device are not saved to Supabase yet. Wait for "Synced" and try again.';if(Object.keys(REJ).length)return 'Some changes were refused by the server. Fix those first.';return ''}
+/* The work itself. opts.force skips the cloud checks (used by tests); it never runs on its own without keepDays set. */
+function arcRun(opts){opts=opts||{};const cut=opts.cut||arcCut();if(!cut)throw new Error('Set how many days to keep on the device first.');
+ if(!opts.force){const why=arcReady();if(why)throw new Error(why)}
+ const P=arcPlan(cut),R={cut,plan:P},bk=bankIds(),cutT=Date.parse(cut+'T00:00:00Z'),dayBefore=addDays(cut,-1);
+ // audit
+ S.audit=S.audit.filter(a=>arcDate(a)>=cut);
+ // stock moves -> one summary move per branch/product/place/lot. The newest receipt of each product is kept for price history.
+ {const keepR={};for(const m of S.moves)if(m.type==='receipt'&&!m.arc){const k=m.branchId+'|'+m.p,c=keepR[k];if(!c||m.t>c.t)keepR[k]=m}
+  const g=new Map(),keep=[];
+  for(const m of S.moves){if(m.arc||m.date<cut){if(!m.arc&&keepR[m.branchId+'|'+m.p]===m){keep.push(m);continue}
+    const k=m.branchId+'|'+m.p+'|'+m.loc+'|'+(m.lot||''),a=g.get(k)||{b:m.branchId,p:m.p,loc:m.loc,lot:m.lot||'',q:0,cv:0,cq:0};a.q+=m.q;if(m.q>0){a.cv+=m.q*(m.cost||0);a.cq+=m.q}g.set(k,a)}else keep.push(m)}
+  const arc=[];for(const [k,a] of g){const q=r3(a.q);if(q===0)continue;arc.push({id:'ARCM|'+k,t:cutT-1,date:dayBefore,branchId:a.b,p:a.p,loc:a.loc,q,type:'archive',ref:'Summary of history before '+cut,cost:a.cq?r2(a.cv/a.cq):0,lot:a.lot,by:'',arc:true})}
+  S.moves=arc.concat(keep)}
+ // journals -> one summary entry per branch and month (and for closing entries separately)
+ {const g=new Map(),keep=[];
+  for(const j of S.journals){if(j.arc||jOld(j,cut,bk)){const k=j.branchId+'|'+j.date.slice(0,7)+'|'+(j.closing?'c':'n'),a=g.get(k)||{b:j.branchId,ym:j.date.slice(0,7),c:!!j.closing,L:new Map(),n:0,fa:0};
+    for(const l of j.lines){const x=a.L.get(l.acc)||{acc:l.acc,dr:0,cr:0};x.dr+=l.dr||0;x.cr+=l.cr||0;a.L.set(l.acc,x)}a.n+=j.arc?(j.count||1):1;g.set(k,a)}else keep.push(j)}
+  const arc=[];for(const [k,a] of g){const d=arcMEnd(a.ym);arc.push({id:'ARCJ|'+k,no:'ARCHIVE '+a.ym,ref:'ARCHIVE',memo:'Summary of '+a.n+' entries',date:d,branchId:a.b,t:Date.parse(d+'T12:00:00Z'),closing:a.c||undefined,lines:[...a.L.values()].map(x=>({acc:x.acc,dr:r2(x.dr),cr:r2(x.cr)})),count:a.n,arc:true})}
+  S.journals=arc.concat(keep)}
+ // sales and loyalty points
+ S.sales=S.sales.filter(x=>x.date>=cut);
+ {const g=new Map(),keep=[];for(const x of S.points){if(x.arc||arcDate(x)<cut){const k=x.branchId+'|'+x.cust,a=g.get(k)||{b:x.branchId,c:x.cust,pts:0};a.pts+=x.pts||0;g.set(k,a)}else keep.push(x)}
+  S.points=[...g.values()].filter(a=>a.pts!==0).map(a=>({id:'ARCP|'+a.b+'|'+a.c,t:cutT-1,branchId:a.b,cust:a.c,pts:a.pts,type:'archive',ref:'Summary before '+cut,arc:true})).concat(keep)}
+ // settled documents: paid invoices and bills with their payments, fully received and billed orders, delivered orders
+ {const dueI=new Set(S.invoices.filter(i=>i.date<cut&&invDue(i)<=0.005).map(i=>i.id)),dueB=new Set(S.bills.filter(b=>b.date<cut&&billDue(b)<=0.005).map(b=>b.id));
+  const oldPo=new Set(S.po.filter(o=>o.date<cut&&['received','closed','cancelled'].includes(o.status)&&(o.lines||[]).every(l=>(l.billed||0)>=(l.rec||0))&&S.bills.filter(b=>b.poId===o.id).every(b=>dueB.has(b.id))).map(o=>o.id));
+  const oldDo=new Set(S.dos.filter(d=>d.date<cut&&d.status==='delivered'&&(!d.invoiceId||dueI.has(d.invoiceId))).map(d=>d.id));
+  S.payments=S.payments.filter(p=>!(p.date<cut&&((p.kind==='inv'&&dueI.has(p.doc))||(p.kind==='bill'&&dueB.has(p.doc)))));
+  S.invoices=S.invoices.filter(i=>!dueI.has(i.id));S.bills=S.bills.filter(b=>!dueB.has(b.id));S.po=S.po.filter(o=>!oldPo.has(o.id));S.dos=S.dos.filter(d=>!oldDo.has(d.id))}
+ bustSums();S.histCut=cut;log('history window',JSON.stringify(P));save();return R}
+/* Bring the full history back (needs the cloud). Removes the summary rows, empties the trimmed lists and pulls everything again. */
+async function arcRestore(){if(!CLOUD||!U)throw new Error('Sign in to the cloud first.');
+ const why=arcReady();if(why)throw new Error(why);
+ for(const c of ['moves','journals','sales','points','audit','invoices','bills','po','dos','payments']){S[c]=[];SNAP[c]={}}S.histCut='';S.settings.keepDays=0;CS.since='1970-01-01T00:00:00Z';S.cloudOf='';save();await pullNow(true);return true}
+/* reports that start before the window warn the reader */
+const histNote=from=>{const c=S.histCut;return c&&(!from||from<c)?`<p class="mu" style="background:#fff7ed;padding:8px;border-radius:6px">History before ${c} is kept as monthly summaries on this device. Whole-month reports are exact; a range that starts part-way through an earlier month, and lists of old documents, are not complete here. Use "Reload full history" in Settings or a head-office computer for those.</p>`:''};
+window._arcSave=()=>{const v=Math.max(0,Math.round(+$('#kd_v').value||0));if(v&&v<31)return alert('Keep at least 31 days.');S.settings.keepDays=v;save();render()};
+window._arcPlan=()=>{const p=arcPlan();if(!p)return alert('Set a number of days first.');alert('Would be summarised now (before '+p.cut+'):\n\nStock moves: '+p.moves+'\nAccount entries: '+p.journals+'\nPOS sales: '+p.sales+'\nPoints rows: '+p.points+'\nAudit rows: '+p.audit+'\nPaid invoices: '+p.invoices+', paid bills: '+p.bills+', payments: '+p.payments+'\nSettled purchase orders: '+p.po+', delivered orders: '+p.dos+'\n\nAll of it stays in Supabase. Balances stay exact.')};
+window._arcRun=()=>{if(!can('settings.edit'))return alert('Only an administrator can do this.');const why=arcReady();if(why)return alert(why);const p=arcPlan();if(!p||!p.total)return alert('Nothing older than the window yet.');
+ if(!confirm('Download a backup first, then shrink this device?\n\nOld records stay in Supabase. This device keeps monthly summaries so stock and account balances stay exact.\n\nContinue?'))return;
+ try{dl('aso-tech-backup-before-trim-'+today()+'.json',JSON.stringify(S));const r=arcRun();alert('Done. Summarised '+r.plan.total+' records older than '+r.cut+'.');render()}catch(e){alert(e.message)}};
+window._arcRestore=async()=>{if(!confirm('Remove the summaries and download the full history again from Supabase? This can take a while on a big business.'))return;try{await arcRestore();alert('Full history reloaded.');render()}catch(e){alert(e.message)}};
+const arcPanel=()=>{const k=keepDays(),p=k?arcPlan():null;return `<div class="pn"><h3>Device history window</h3><p class="mu">For very busy businesses. The device keeps only recent months in full; older records stay safe in Supabase and are replaced here by monthly summaries, so stock and account balances stay exact. Leave empty to keep everything on the device.</p>
+ <div class="tb"><label>Keep full records for (days, at least 31)<input id="kd_v" type="number" min="0" value="${k||''}" style="max-width:120px"></label><button onclick="_arcSave()">Save</button>${k?'<button class="b2" onclick="_arcPlan()">Preview</button><button class="b2" onclick="_arcRun()">Shrink now</button>':''}${S.histCut?'<button class="b2" onclick="_arcRestore()">Reload full history</button>':''}</div>
+ ${S.histCut?`<p class="mu">Summarised up to ${S.histCut}.</p>`:''}${p&&p.total?`<p class="mu">${p.total} records are older than the window and can be summarised now.</p>`:''}</div>`};
+
 /* ============ barcode labels ============ */
 const C128=["11011001100", "11001101100", "11001100110", "10010011000", "10010001100", "10001001100", "10011001000", "10011000100", "10001100100", "11001001000", "11001000100", "11000100100", "10110011100", "10011011100", "10011001110", "10111001100", "10011101100", "10011100110", "11001110010", "11001011100", "11001001110", "11011100100", "11001110100", "11101101110", "11101001100", "11100101100", "11100100110", "11101100100", "11100110100", "11100110010", "11011011000", "11011000110", "11000110110", "10100011000", "10001011000", "10001000110", "10110001000", "10001101000", "10001100010", "11010001000", "11000101000", "11000100010", "10110111000", "10110001110", "10001101110", "10111011000", "10111000110", "10001110110", "11101110110", "11010001110", "11000101110", "11011101000", "11011100010", "11011101110", "11101011000", "11101000110", "11100010110", "11101101000", "11101100010", "11100011010", "11101111010", "11001000010", "11110001010", "10100110000", "10100001100", "10010110000", "10010000110", "10000101100", "10000100110", "10110010000", "10110000100", "10011010000", "10011000010", "10000110100", "10000110010", "11000010010", "11001010000", "11110111010", "11000010100", "10001111010", "10100111100", "10010111100", "10010011110", "10111100100", "10011110100", "10011110010", "11110100100", "11110010100", "11110010010", "11011011110", "11011110110", "11110110110", "10101111000", "10100011110", "10001011110", "10111101000", "10111100010", "11110101000", "11110100010", "10111011110", "10111101110", "11101011110", "11110101110", "11010000100", "11010010000", "11010011100"];
 function code128(txt){const s=String(txt==null?'':txt).replace(/[^\x20-\x7e]/g,'');if(!s)return '';
@@ -2392,7 +2464,7 @@ function settingsPage(){const s=S.settings,A=can('settings.edit'),Um=can('users.
  ${A?`<div class="pn"><h3>Branches &amp; locations</h3><p class="mu">${S.branches.length} branch(es). This branch has ${S.locations.filter(l=>l.branchId===cur()).length} locations.</p><div class="tb"><button class="b2" onclick="branchForm()">+ Branch</button><button class="b2" onclick="locForm()">+ Locations (bulk)</button></div></div>`:''}
  ${can('sync')?`<div class="pn"><h3>Branch sync (no internet needed)</h3><p class="mu">Each branch works offline on its own device. Export a sync file from each branch, import it on head office (or any branch), then export from there and import back. Records merge by ID, so importing twice is safe. Users, loyalty points and returns sync too.</p>
  <div class="tb"><button onclick="exportSync()">Export sync file</button><button class="b2" onclick="importSync()">Import sync file</button></div></div>
- <div class="pn"><h3>Backup</h3><div class="tb"><button class="b2" onclick="dl('aso-tech-backup-'+today()+'.json',JSON.stringify(S))">Download full backup</button>${A?'<button class="b2" onclick="restore()">Restore backup</button><button class="b2" style="color:var(--er)" onclick="resetAll()">Erase everything</button>':''}</div></div>`:''}
+ ${A&&CLOUD?arcPanel():''}<div class="pn"><h3>Backup</h3><div class="tb"><button class="b2" onclick="dl('aso-tech-backup-'+today()+'.json',JSON.stringify(S))">Download full backup</button>${A?'<button class="b2" onclick="restore()">Restore backup</button><button class="b2" style="color:var(--er)" onclick="resetAll()">Erase everything</button>':''}</div></div>`:''}
  ${can('audit')?`<div class="pn"><h3>Audit log (latest 80)</h3><div class="tw"><table><tr><th>When</th><th>User</th><th>Action</th><th>Detail</th></tr>${S.audit.filter(inS).sort((a,b)=>b.t-a.t).slice(0,80).map(a=>`<tr><td>${new Date(a.t).toLocaleString()}</td><td>${esc(a.user)}</td><td>${esc(a.act)}</td><td>${esc(a.detail)}</td></tr>`).join('')}</table></div></div>`:''}`}
 function saveSet(){if(!need('settings.edit'))return;const s=S.settings,n=id=>+$('#'+id).value||0;
  s.company=$('#s_co').value||'ASO-TECH SERVICES';s.currency=$('#s_cur').value;s.taxRate=n('s_tax');s.maxDisc=n('s_md');s.refundAbove=n('s_ra');s.lockMin=n('s_lk');s.loyOn=$('#s_lo').value==='y';s.loyPer=n('s_lp');s.loyAmt=n('s_la')||100;s.loyVal=n('s_lv')||1;s.loyMin=n('s_lm');s.loyMax=n('s_lx');s.poApprove=n('s_pa');s.matchTol=n('s_mt');s.posSess=$('#s_ps').value==='y';
@@ -2453,10 +2525,10 @@ const DB={
 };
 /* ---- change tracking: a record is sent when it is new or its "u" stamp is newer than what the server last confirmed ---- */
 const SNAP={},SYNCC=()=>COLL.filter(c=>c!=='users'),recU=r=>r.u||r.t||0;
-const sharedSet=()=>{const s=Object.assign({},S.settings);delete s.branchId;delete s.scope;return s};
+const sharedSet=()=>{const s=Object.assign({},S.settings);delete s.branchId;delete s.scope;delete s.keepDays;return s};
 let setHash='';
 const REJ={};
-function dirtyRows(){const rows=[];for(const c of SYNCC()){const sn=SNAP[c]||(SNAP[c]={});for(const r of S[c]||[]){const u=recU(r);if((!(r.id in sn)||u>sn[r.id])&&REJ[c+'|'+r.id]!==u)rows.push({coll:c,id:r.id,data:r,u})}}
+function dirtyRows(){const rows=[];for(const c of SYNCC()){const sn=SNAP[c]||(SNAP[c]={});for(const r of S[c]||[]){if(r.arc)continue;const u=recU(r);if((!(r.id in sn)||u>sn[r.id])&&REJ[c+'|'+r.id]!==u)rows.push({coll:c,id:r.id,data:r,u})}}
  const h=JSON.stringify(sharedSet());if(h!==setHash&&can('settings.edit')){S.settingsU=now();rows.push({coll:'_settings',id:'main',data:sharedSet(),u:S.settingsU,_h:h})}return rows}
 let pushing=false,pushAgain=false,pT;
 function pushSoon(){clearTimeout(pT);pT=setTimeout(pushNow,700)}
@@ -2469,19 +2541,20 @@ async function pushNow(){if(!CLOUD||!U)return;if(pushing){pushAgain=true;return}
  catch(e){CS.state='error';CS.err=e.message}pushing=false;netStat()}
 const replaceObj=(o,n)=>{for(const k of Object.keys(o))delete o[k];Object.assign(o,n)};
 let pulling=false;
-function applySettings(d,u){if(u>(S.settingsU||0)){const keep={branchId:S.settings.branchId,scope:S.settings.scope};S.settings=Object.assign({},DEFS,d,keep);S.settingsU=u}setHash=JSON.stringify(sharedSet())}
+function applySettings(d,u){if(u>(S.settingsU||0)){const keep={branchId:S.settings.branchId,scope:S.settings.scope,keepDays:S.settings.keepDays};S.settings=Object.assign({},DEFS,d,keep);S.settingsU=u}setHash=JSON.stringify(sharedSet())}
 async function pullNow(full){if(!CLOUD||!U||pulling)return 0;pulling=true;let n=0;
  try{const rows=await DB.pull(full?'1970-01-01T00:00:00Z':CS.since),idx={},first=S.cloudOf!==SB_URL;let mx=CS.since;
   for(const r of rows){if(r.updated_at>mx)mx=r.updated_at;
    if(r.coll==='_settings'){applySettings(r.data,r.u);continue}
    if(!SYNCC().includes(r.coll))continue;const arr=S[r.coll],sn=SNAP[r.coll]||(SNAP[r.coll]={});
    const m=idx[r.coll]||(idx[r.coll]=new Map(arr.map(x=>[x.id,x]))),cur_=m.get(r.id);
+   if(!cur_&&S.histCut&&HWIN.has(r.coll)&&arcDate(r.data||{})<S.histCut){sn[r.id]=r.u;continue}
    if(!cur_){arr.push(r.data);m.set(r.id,r.data);n++}else if(first){replaceObj(cur_,r.data);n++}else if(r.u>recU(cur_)){Object.assign(cur_,r.data);n++}
    sn[r.id]=r.u}
   CS.since=mx;CS.err='';
   if(first&&full){if(U.branchId!=='ALL')for(const c of SYNCC())S[c]=S[c].filter(r=>!r.branchId||r.branchId===U.branchId);S.cloudOf=SB_URL;n++}}
  catch(e){CS.state='error';CS.err=e.message}
- pulling=false;if(n){save();if(!document.querySelector('#modal .mb')&&!/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||''))render()}netStat();return n}
+ pulling=false;if(n){bustSums();save();if(!document.querySelector('#modal .mb')&&!/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||''))render()}netStat();return n}
 let pollT;
 function startPoll(){clearInterval(pollT);pollT=setInterval(()=>{if(navigator.onLine&&U){pullNow(false).then(()=>pushNow())}},20000)}
 addEventListener('online',()=>{if(CLOUD&&U){pullNow(false).then(()=>pushNow())}});
