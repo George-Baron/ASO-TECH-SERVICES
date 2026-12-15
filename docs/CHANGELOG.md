@@ -27,3 +27,11 @@
 - Bins are ordinary storage locations with a parent, so moves, counts, reports and sync keep working. Containers cannot hold stock; transfers and put-away respect a bin's limit.
 - Consignment: a bin can be owned by a supplier; the dashboard shows it and leaves it out of the value of our own stock. Accounting entries are NOT changed by consignment (no automatic supplier liability handling).
 - tests/warehouse_layout_test.py, 19 checks.
+
+## Inventory phase 3: stock engine (Dec 15, 2026)
+- Inventory -> Dashboard -> "Ledger check": reads every movement and journal and reports zero/invalid quantities, movements to missing products or locations, stock in containers, possible double postings (same type, reference, product, place, lot and quantity within 10 seconds), negative balances (including lots), unbalanced journals, and any balance on screen that differs from a fresh recount of the ledger.
+- "Reverse a posting" (permission stock.adjust, reason required): posts opposite movements with reference REV-<ref>, linked to the originals; originals are never deleted. Refuses a second reversal, a reversal of a reversal, and a reversal that would take stock below zero. Journal entries touching only inventory, COGS and stock-adjustment accounts are reversed too; entries that also touch payables, receivables or sales are left alone and reported (use a credit note, return or payment).
+- Dashboard drill-down now shows on hand, reserved, available, incoming, forecast (available + incoming) and quarantine; new Forecast card.
+- Double-click guard on manufacturing completion and NCR scrap (a second identical call within 2 s is ignored, only if the first posted something). Deliveries, transfers, cancels and QC decisions already refuse a repeat with a clear message.
+- Cloud sync is already idempotent by record id (the same row sent twice is one row).
+- tests/stock_engine_test.py, 20 checks.
