@@ -5,3 +5,7 @@
 - Tested: stock, trial balance (all-time and month-aligned), AR/AP and points identical before/after; re-run changes nothing; reload round trip OK (tests/history_window_test.py).
 - Limits: reports starting mid-month before the cut are incomplete on the device; head-office ('ALL') devices still pull everything; not tested on a live project or a real phone.
 - Also: faster AR/AP (memoised paid/credited sums).
+
+## Price rules (Dec 15, 2026)
+- Settings → "Price rules": pricelists per customer, quantity breaks and dated promotions (percent off or fixed price; all products, a category or one product; minimum quantity; date range). Lowest matching price wins and never raises a price. Used by the POS, delivery orders and quotations. Pack prices are unchanged; manual line discounts stack on top. Tested in tests/price_rules_test.py (13 checks) and all regression suites unchanged.
+- Correction to earlier comparison: bank reconciliation with CSV import and auto-match, aged AR/AP, budgets, fixed assets, FX revaluation, landed cost, reorder rules, approvals and expenses already existed.
