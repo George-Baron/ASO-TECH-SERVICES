@@ -14,3 +14,10 @@
 - Categories and subcategories, archive, safe delete (only products with no transactions), tick-to-select and mass edit (tests/inventory_test.py).
 - Inventory dashboard tab with drill-down on every card: stock, value, available, reserved, incoming, quarantine, damaged, expired, near expiry, low, out, over, negative, fast/slow/non-moving, pending work, turnover and DIO (tests/inventory_dashboard_test.py, 15 checks).
 - docs/INVENTORY_AUDIT_AND_PLAN.md: audit against the EIMS specification and the phased plan.
+
+## Inventory phase 1: product master (Dec 15, 2026)
+- Brand, manufacturer, product type, description, image link on the product form.
+- Extra barcodes per product (code or code:units), a name and barcode per pack size. Scanning any of them at the till finds the product and the right quantity (a carton code adds 12 units). Warehouse scanning accepts them too.
+- Numeric 8/12/13/14-digit codes are checked as EAN/UPC/GTIN (wrong check digit asks before saving); the same code on two products is refused; Products -> "Barcode check" lists duplicates and wrong check digits in the catalogue (including ones brought in by import).
+- Bulk repricing keeps pack names and barcodes. 66,000 products: first scan builds the index in about 66 ms, later scans about 0.0004 ms (tests/product_master_test.py, 30 checks).
+- Not done: image upload (links only), QR/GS1 parsing, import wizard validation of extra barcodes.

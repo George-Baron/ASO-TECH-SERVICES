@@ -44,7 +44,7 @@ Date: 2026-12-15. Method: read the code (`index.html`, `supabase_*.sql`) and ran
 - Beating Odoo 18 must be shown by tests and benchmarks, not claimed.
 
 ## 4. Build plan (each phase tested before the next)
-1. **Product master:** brand, manufacturer, type, image, description; multiple barcodes per product and pack with EAN/UPC validation and duplicate detection; unit conversion table.
+1. **Product master (DONE Dec 15: brand, manufacturer, type, description, image link, extra barcodes with units, pack names and barcodes, EAN/UPC check digits, duplicate detection and a barcode check report; still open: image upload, a full unit-of-measure conversion table beyond named packs):** brand, manufacturer, type, image, description; multiple barcodes per product and pack with EAN/UPC validation and duplicate detection; unit conversion table.
 2. **Locations:** zone/aisle/rack/bin tree under each warehouse, capacity and bin utilisation, consignment owner field.
 3. **Stock engine:** idempotency keys, reversal moves, quarantined and forecast quantities.
 4. **Receiving:** GRN, over/under-delivery rules, discrepancy report.
