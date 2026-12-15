@@ -43,3 +43,12 @@
 - "Close short": finishes a partly received order the supplier will not complete; the shortage is recorded on the lines.
 - Purchases -> "Receiving report": per supplier GRN count, ordered, received, closed short, rejected, fill rate, reject rate, GRNs with problems, plus the list of GRNs.
 - tests/receiving_grn_test.py, 17 checks. Not done: advance shipping notices, attachments, lateness against expected dates.
+
+## Inventory phase 5: counting (Dec 15, 2026)
+- Inventory -> Counts: count sessions for a location or the whole branch; items = all, ABC class A/B/C, only items due by the ABC schedule (A every 30 days, B 90, C 180 by default), or a random sample. System quantities are frozen at the start.
+- Blind counting hides the system quantity until the count is submitted. Counted quantities are attributed to the user and time; changed entries keep their history.
+- Review shows difference, value and percent; every difference needs a reason; lines can be sent back for recount; items not on the sheet can be added.
+- Posting adjusts stock by (counted - frozen quantity), so sales made while counting are kept; refuses if that would take a lot or location below zero. Existing cycle-count journals (inventory vs adjustment account) are reused. Optional limit: differences at or above it must be posted by someone who did not count or submit.
+- Accuracy KPI (lines exact and value accuracy, last 365 days, completed counts only) on the Counts tab and the dashboard.
+- ABC = items ranked by 90-day sales value at cost: A top 80%, B next 15%, C rest.
+- tests/count_sessions_test.py, 20 checks. The older quick count of one location remains.
