@@ -35,3 +35,11 @@
 - Double-click guard on manufacturing completion and NCR scrap (a second identical call within 2 s is ignored, only if the first posted something). Deliveries, transfers, cancels and QC decisions already refuse a repeat with a clear message.
 - Cloud sync is already idempotent by record id (the same row sent twice is one row).
 - tests/stock_engine_test.py, 20 checks.
+
+## Inventory phase 4: receiving (Dec 15, 2026)
+- Receive form: supplier delivery note number (optional, or required in Settings), driver, vehicle, note; per line "Accept now", "Reject" with a reason (damaged, wrong item, quality, expired, other). Rejected goods never enter stock or the inventory journal.
+- Every receipt writes a numbered GRN (goods received note) with ordered, already received, accepted, rejected, lots; viewable and printable.
+- Over-delivery: refused beyond the tolerance set in Settings -> Receiving rules (0% by default, so behaviour matches before except for a clear message instead of a silent cap).
+- "Close short": finishes a partly received order the supplier will not complete; the shortage is recorded on the lines.
+- Purchases -> "Receiving report": per supplier GRN count, ordered, received, closed short, rejected, fill rate, reject rate, GRNs with problems, plus the list of GRNs.
+- tests/receiving_grn_test.py, 17 checks. Not done: advance shipping notices, attachments, lateness against expected dates.
