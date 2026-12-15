@@ -21,3 +21,9 @@
 - Numeric 8/12/13/14-digit codes are checked as EAN/UPC/GTIN (wrong check digit asks before saving); the same code on two products is refused; Products -> "Barcode check" lists duplicates and wrong check digits in the catalogue (including ones brought in by import).
 - Bulk repricing keeps pack names and barcodes. 66,000 products: first scan builds the index in about 66 ms, later scans about 0.0004 ms (tests/product_master_test.py, 30 checks).
 - Not done: image upload (links only), QR/GS1 parsing, import wizard validation of extra barcodes.
+
+## Inventory phase 2: warehouse layout (Dec 15, 2026)
+- Settings -> "Warehouse layout": zone > aisle > rack > shelf > bin tree per branch, generator (up to 3000 bins at a time, all or nothing), per-bin unit limit, utilisation, empty and full bin counts, roll-up of units per container, rename, safe removal (hidden, history kept; blocked while stock is under it).
+- Bins are ordinary storage locations with a parent, so moves, counts, reports and sync keep working. Containers cannot hold stock; transfers and put-away respect a bin's limit.
+- Consignment: a bin can be owned by a supplier; the dashboard shows it and leaves it out of the value of our own stock. Accounting entries are NOT changed by consignment (no automatic supplier liability handling).
+- tests/warehouse_layout_test.py, 19 checks.

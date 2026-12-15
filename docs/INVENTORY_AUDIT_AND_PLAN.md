@@ -45,7 +45,7 @@ Date: 2026-12-15. Method: read the code (`index.html`, `supabase_*.sql`) and ran
 
 ## 4. Build plan (each phase tested before the next)
 1. **Product master (DONE Dec 15: brand, manufacturer, type, description, image link, extra barcodes with units, pack names and barcodes, EAN/UPC check digits, duplicate detection and a barcode check report; still open: image upload, a full unit-of-measure conversion table beyond named packs):** brand, manufacturer, type, image, description; multiple barcodes per product and pack with EAN/UPC validation and duplicate detection; unit conversion table.
-2. **Locations:** zone/aisle/rack/bin tree under each warehouse, capacity and bin utilisation, consignment owner field.
+2. **Locations (DONE Dec 15: zone/aisle/rack/shelf/bin tree with generator, capacity with enforcement on transfers and put-away suggestions, utilisation, consignment owner; open: capacity by volume or weight, location access restrictions):** zone/aisle/rack/bin tree under each warehouse, capacity and bin utilisation, consignment owner field.
 3. **Stock engine:** idempotency keys, reversal moves, quarantined and forecast quantities.
 4. **Receiving:** GRN, over/under-delivery rules, discrepancy report.
 5. **Counting:** blind and ABC counts, recount, second approval above a value limit, accuracy KPI.
