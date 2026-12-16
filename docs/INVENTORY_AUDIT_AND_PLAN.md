@@ -51,7 +51,7 @@ Date: 2026-12-15. Method: read the code (`index.html`, `supabase_*.sql`) and ran
 5. **Counting (DONE Dec 15: count sessions with frozen quantities, blind counts, ABC schedule and due list, random sample, recount requests, mandatory reasons, second-person posting above a limit, unlisted items, accuracy KPI; open: scheduled recurring sessions, mobile scanning of counts, attachments/evidence):** blind and ABC counts, recount, second approval above a value limit, accuracy KPI.
 6. **Transfers and returns:** request/approve/reserve stages, return authorisation, damage report.
 7. **Valuation (DONE):** FIFO layers, GRNI account, valuation by method.
-8. **Expiry and recall:** configurable thresholds, recall workflow, expiry discount rule.
+8. **Expiry and recall (DONE):** configurable thresholds, recall workflow, expiry discount rule.
 9. **Replenishment and forecasting:** EOQ, exponential smoothing, seasonality, accuracy tracking.
 10. **Reports:** aging, turnover, fill rate, stockout rate, scheduled and custom reports.
 11. **Roles and workflow:** inventory roles, adjustment approval limits, rule builder.

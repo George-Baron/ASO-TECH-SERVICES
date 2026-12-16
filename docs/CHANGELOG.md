@@ -72,3 +72,11 @@
 - Returns → Supplier claims: every return to a vendor is tracked as a claim. Record the supplier's credit note (number, date, amount; difference from the return value shown; duplicate numbers refused), or switch to "replacement instead" and record quantities as they arrive (cannot exceed what is owed). Dispute and close-with-reason, with history; claims older than `claimDays` (default 14) show their age.
 - Tracking only: no new postings (the return already reduced payables). Receive replacements through a normal purchase order.
 - Tests: `tests/supplier_claims_test.py`.
+
+## Inventory phase 8: expiry and recall
+- Inventory → Expiry & recalls. Lots grouped by days left using limits you set (default 180, 90, 60, 30, 7) plus an Expired group, with value per group. Consignment excluded.
+- Expired lots: "Report for write-off" moves them to quarantine and raises a damage report, so a second person approves (Dr 5100 / Cr 1200).
+- Markdown: creates a normal price rule for the product with an end date (it covers the whole product; the form says how many later-dated units would also be cheaper). Lot-level pricing at the till is not done.
+- Recalls: start for a product (all lots or named lots, class I-III, reason). Each branch holds its stock into quarantine, then writes it off or releases it. Trace lists every recorded sale and delivery of the lots (customer, date, quantity). Cannot close while recalled units remain on shelves or in quarantine. Recalled lots are tagged in the expiry list.
+- Not done: blocking new receipts of a recalled lot; automatic customer notification.
+- Tests: `tests/expiry_recall_test.py` (20 checks).
