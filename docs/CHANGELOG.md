@@ -80,3 +80,10 @@
 - Recalls: start for a product (all lots or named lots, class I-III, reason). Each branch holds its stock into quarantine, then writes it off or releases it. Trace lists every recorded sale and delivery of the lots (customer, date, quantity). Cannot close while recalled units remain on shelves or in quarantine. Recalled lots are tagged in the expiry list.
 - Not done: blocking new receipts of a recalled lot; automatic customer notification.
 - Tests: `tests/expiry_recall_test.py` (20 checks).
+
+## Inventory phase 9: forecast and replenishment
+- Inventory → Forecast. Monthly demand from the ledger (sales and deliveries less returns, complete months only). Per product: 3-month moving average and exponential smoothing, the better one chosen by a 3-month backtest; forecast error (WAPE) per product and overall accuracy. A seasonal factor for the coming month is used only with 24+ months of history.
+- Safety stock (service level 90/95/99%), reorder point (demand over lead time + safety), economic order quantity (order cost and holding % set in Forecast settings), suggested order = reorder point + EOQ − (on hand + on order). Per-product `lead` days override the default.
+- "Create draft purchase orders" reuses the existing reorder routine (drafts per vendor, products with no vendor are listed).
+- Read-only apart from draft POs. Not done: promotions or stock-outs adjusting the history, multi-step lead-time distributions.
+- Tests: `tests/forecast_test.py` (16 checks).

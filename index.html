@@ -1417,10 +1417,11 @@ function vrTake(l,q){let n=q;const a=l.recLots||[];for(let i=a.length-1;i>=0&&n>
 let stockLim=200;
 const lastN=(arr,f,n)=>{const o=[];for(let i=arr.length-1;i>=0&&o.length<n*4;i--)if(f(arr[i]))o.push(arr[i]);return o.sort((a,b)=>b.t-a.t).slice(0,n)};
 function stockPage(){if((invTab==='price'&&!can('prod.edit'))||(invTab==='xfer'&&!can('xfer')))invTab='stock';
- const tabs=`<div class="tabs"><button class="${invTab==='dash'?'on':''}" onclick="invTab='dash';q='';render()">Dashboard</button><button class="${invTab==='stock'?'on':''}" onclick="invTab='stock';q='';render()">Stock</button>${can('stock.adjust')?`<button class="${invTab==='count'?'on':''}" onclick="invTab='count';q='';render()">Counts</button>`:''}${can('xfer')?`<button class="${invTab==='xfer'?'on':''}" onclick="invTab='xfer';q='';render()">Branch transfers</button>`:''}${can('v:stock')?`<button class="${invTab==='exp'?'on':''}" onclick="invTab='exp';q='';render()">Expiry &amp; recalls</button>`:''}${can('v:cost')?`<button class="${invTab==='val'?'on':''}" onclick="invTab='val';q='';render()">Valuation</button>`:''}${can('prod.edit')?`<button class="${invTab==='price'?'on':''}" onclick="invTab='price';q='';render()">Pricing</button>`:''}</div>`;
+ const tabs=`<div class="tabs"><button class="${invTab==='dash'?'on':''}" onclick="invTab='dash';q='';render()">Dashboard</button><button class="${invTab==='stock'?'on':''}" onclick="invTab='stock';q='';render()">Stock</button>${can('stock.adjust')?`<button class="${invTab==='count'?'on':''}" onclick="invTab='count';q='';render()">Counts</button>`:''}${can('xfer')?`<button class="${invTab==='xfer'?'on':''}" onclick="invTab='xfer';q='';render()">Branch transfers</button>`:''}${can('v:stock')?`<button class="${invTab==='fc'?'on':''}" onclick="invTab='fc';q='';render()">Forecast</button>`:''}${can('v:stock')?`<button class="${invTab==='exp'?'on':''}" onclick="invTab='exp';q='';render()">Expiry &amp; recalls</button>`:''}${can('v:cost')?`<button class="${invTab==='val'?'on':''}" onclick="invTab='val';q='';render()">Valuation</button>`:''}${can('prod.edit')?`<button class="${invTab==='price'?'on':''}" onclick="invTab='price';q='';render()">Pricing</button>`:''}</div>`;
  if(invTab==='dash')return `${tabs}${invDashPage()}`;
  if(invTab==='val')return `${tabs}${valPage()}`;
  if(invTab==='exp')return `${tabs}${expPage()}`;
+ if(invTab==='fc')return `${tabs}${fcPage()}`;
  if(invTab==='xfer')return `<h2>Inventory</h2>${ro()}${tabs}${xferPage()}`;
  if(invTab==='count')return countPage().replace('<h2>Inventory</h2>',`<h2>Inventory</h2>${tabs}`);
  if(invTab==='price')return `<h2>Inventory</h2>${ro()}${tabs}${pricingPage()}`;
@@ -2697,6 +2698,58 @@ window.recallView=id=>{const rc=getById('recalls',id);if(!rc)return;const T=reca
 function recallPanel(){const L=S.recalls.filter(r=>!r.del).sort((a,b)=>b.t-a.t);
  return `<p class="mu">A recall pulls stock of a product or specific lots off sale at each branch, shows who bought it, and ends when every unit is written off or released. Recalled lots are marked in the expiry list.</p><div class="tb">${B('qm.manage','<button onclick="recallNew()">+ Start a recall</button>')}</div>
  <div class="tw pn"><table><tr><th>No.</th><th>Date</th><th>Product</th><th>Lots</th><th>Class</th><th>Reason</th><th>Status</th><th></th></tr>${L.map(r=>{const b=r.br[cur()];const held=b?b.held.filter(h=>!h.gone).length:0;return `<tr><td>${r.no}</td><td>${r.date}</td><td>${esc(prod(r.p).name)}</td><td>${esc(r.lots.join(', ')||'all')}</td><td>${r.sev}</td><td>${esc(r.why)}</td><td><span class="tag">${r.status}</span></td><td class="ra"><button class="b2 sm" onclick="recallView('${r.id}')">Trace</button>${r.status==='open'?` ${B('stock.adjust',`<button class="sm" onclick="recallHold('${r.id}')">Hold stock here</button>`)}${held?` ${B('qm.manage',`<button class="b2 sm" onclick="recallDispose('${r.id}','writeoff')">Write off</button> <button class="b2 sm" onclick="recallDispose('${r.id}','release')">Release</button>`)}`:''} ${B('qm.manage',`<button class="b2 sm" onclick="recallClose('${r.id}')">Close</button>`)}`:''}</td></tr>`}).join('')||'<tr><td colspan="8" class="mu">No recalls.</td></tr>'}</table></div>`}
+
+/* ============ phase 9: demand forecast (moving average, smoothing, seasonality), accuracy, safety stock, EOQ ============ */
+const fcNum=(k,d)=>{const v=+S.settings[k];return v>=0&&isFinite(v)&&S.settings[k]!==undefined&&S.settings[k]!==''?v:d};
+const monthKey=d=>d.slice(0,7);
+const monthAdd=(k,n)=>{let [y,m]=k.split('-').map(Number);m+=n;y+=Math.floor((m-1)/12);m=((m-1)%12+12)%12+1;return y+'-'+String(m).padStart(2,'0')};
+const ZS={90:1.28,95:1.65,99:2.33};
+/* monthly sales units per product for complete months, from the stock ledger */
+function fcSeries(){const cur_=monthKey(today()),by={},first={};
+ for(const m of S.moves){if(!inSc(m.branchId,scope()))continue;if(m.type!=='sale'&&m.type!=='delivery'&&!(m.type==='return'&&m.q>0))continue;const k=monthKey(m.date||'');if(!k||k>=cur_)continue;
+  const o=by[m.p]=by[m.p]||{};o[k]=(o[k]||0)+(m.type==='return'?-m.q:-m.q)}
+ return by}
+const fcMean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+const fcSD=a=>{if(a.length<2)return 0;const m=fcMean(a);return Math.sqrt(a.reduce((x,y)=>x+(y-m)*(y-m),0)/(a.length-1))};
+function fcSES(a,al){if(!a.length)return 0;let l=a[0];for(let i=1;i<a.length;i++)l=al*a[i]+(1-al)*l;return l}
+/* build the full list of complete months from first sale to last complete month, zeros included */
+function fcFull(o,upto){const ks=Object.keys(o).sort();if(!ks.length)return{keys:[],v:[]};const keys=[];for(let k=ks[0];k<=upto;k=monthAdd(k,1))keys.push(k);return{keys,v:keys.map(k=>Math.max(0,o[k]||0))}}
+function fcOne(o,al,target){const up=monthAdd(monthKey(today()),-1),F=fcFull(o,up),v=F.v,n=v.length;if(n<2)return{n,ok:false,v};
+ /* seasonal index for the target calendar month: needs two or more years of history */
+ const calIdx=k=>{const mm=k.slice(5);const same=F.keys.map((kk,i)=>kk.slice(5)===mm?v[i]:null).filter(x=>x!==null);return same.length>=2&&n>=24&&fcMean(v)>0?fcMean(same)/fcMean(v):1};
+ const fc=(arr,keyNext,useSeas)=>{const ma=fcMean(arr.slice(-3)),ses=fcSES(arr,al);return{ma,ses}};
+ /* backtest the last 3 complete months: forecast each from the data before it */
+ let eMA=0,eSES=0,act=0,bMA=0,bSES=0;const bt=Math.min(3,n-2);
+ for(let i=n-bt;i<n;i++){const pre=v.slice(0,i),f=fc(pre);act+=v[i];eMA+=Math.abs(f.ma-v[i]);eSES+=Math.abs(f.ses-v[i]);bMA+=f.ma-v[i];bSES+=f.ses-v[i]}
+ const f=fc(v),nextKey=monthAdd(up,1),si=calIdx(nextKey);
+ const wMA=act>0?eMA/act:null,wSES=act>0?eSES/act:null;const best=wSES!==null&&wMA!==null&&wSES<=wMA?'smoothing':'moving average';
+ const base=best==='smoothing'?f.ses:f.ma;
+ return{ok:true,n,v,ma:f.ma,ses:f.ses,si,seasonal:si!==1,best,wape:best==='smoothing'?wSES:wMA,bias:act>0?(best==='smoothing'?bSES:bMA)/act:null,next:Math.max(0,base*si),sd:fcSD(v.slice(-12)),avg:fcMean(v.slice(-12))}}
+function fcData(){const al=Math.min(0.9,Math.max(0.05,fcNum('fcAlpha',0.3))),lead=opsNum('leadDays',7),z=ZS[S.settings.fcService]||1.65,S_=fcNum('orderCost',2000),h=Math.max(0.01,fcNum('holdPct',20)/100);
+ const by=fcSeries(),on={},inc={};for(const x of S.moves)if(inSc(x.branchId,scope()))on[x.p]=(on[x.p]||0)+x.q;
+ S.po.filter(o=>inS(o)&&poOpen(o)).forEach(o=>o.lines.forEach(l=>inc[l.p]=(inc[l.p]||0)+Math.max(0,l.q-l.rec)));
+ const rows=[];
+ for(const p of S.products){if(pHidden(p))continue;const o=by[p.id];if(!o)continue;const f=fcOne(o,al,null);if(!f.ok||f.avg<=0&&f.next<=0)continue;
+  const L=(+p.lead>0?+p.lead:lead),dm=f.next/30,sdm=f.sd/Math.sqrt(30),ss=Math.ceil(z*sdm*Math.sqrt(L)),rop=Math.ceil(dm*L+ss);
+  const D=f.avg*12,eoq=p.cost>0&&D>0?Math.max(1,Math.ceil(Math.sqrt(2*D*S_/(p.cost*h)))):Math.ceil(f.next);
+  const pos=r3((on[p.id]||0)+(inc[p.id]||0));
+  const sug=pos<=rop?Math.max(1,Math.ceil(rop+eoq-pos)):0;
+  rows.push({p,f,L,ss,rop,eoq,on:r3(on[p.id]||0),inc:r3(inc[p.id]||0),pos,sug,cover:dm>0?Math.round((on[p.id]||0)/dm):null})}
+ return{rows,al,z,S_,h,lead}}
+let fcFilter='order';
+function fcPage(){if(!can('v:stock'))return '<p class="mu">No permission.</p>';const D=fcData(),all=D.rows;const R=(fcFilter==='order'?all.filter(r=>r.sug>0):all).sort((a,b)=>b.sug*b.p.cost-a.sug*a.p.cost||b.f.next-a.f.next);
+ const wp=all.filter(r=>r.f.wape!==null),acc=wp.length?1-wp.reduce((a,r)=>a+r.f.wape,0)/wp.length:null;
+ const pct=x=>x===null||x===undefined?'':Math.round(x*100)+'%';
+ return `<h2>Forecast and replenishment</h2>${ro()}<p class="mu">Demand is the units sold per complete month. Each product uses the better of a 3-month moving average and exponential smoothing, judged on the last 3 months. A seasonal factor is used only when there are two or more years of sales. Safety stock covers ${Math.round(D.z>2?99:D.z>1.5?95:90)}% of lead-time swings. Order size (EOQ) uses ${money(D.S_)} per order and ${Math.round(D.h*100)}% yearly holding cost.</p>
+ <div class="cards"><div class="card"><small>Products forecast</small><b>${all.length}</b></div><div class="card"><small>Need an order now</small><b>${all.filter(r=>r.sug>0).length}</b></div><div class="card"><small>Forecast accuracy (last 3 months)</small><b>${acc===null?'n/a':pct(Math.max(0,acc))}</b></div></div>
+ <div class="tb"><button class="b2" onclick="fcFilter=fcFilter==='order'?'all':'order';render()">Showing: ${fcFilter==='order'?'products to order':'all products'}</button>${B('settings','<button class="b2" onclick="fcSet()">Forecast settings</button>')}${B('po.create',`<button onclick="fcMakePO()">Create draft purchase orders</button>`)}</div>
+ <div class="tw pn"><table><tr><th>Product</th><th class="ra">Avg / month</th><th class="ra">Next month</th><th>Method</th><th class="ra">Error</th><th class="ra">Lead days</th><th class="ra">Safety</th><th class="ra">Reorder at</th><th class="ra">On hand + on order</th><th class="ra">Order size</th><th class="ra">Order now</th></tr>${R.slice(0,300).map(r=>`<tr><td>${esc(r.p.name)}${r.f.seasonal?' <span class="tag partial">seasonal ×'+r2(r.f.si)+'</span>':''}${r.f.n<4?' <span class="tag">short history</span>':''}</td><td class="ra">${r2(r.f.avg)}</td><td class="ra">${Math.round(r.f.next)}</td><td>${r.f.best}</td><td class="ra">${pct(r.f.wape)}</td><td class="ra">${r.L}</td><td class="ra">${r.ss}</td><td class="ra">${r.rop}</td><td class="ra">${r.pos}</td><td class="ra">${r.eoq}</td><td class="ra"><b>${r.sug||''}</b></td></tr>`).join('')||'<tr><td colspan="11" class="mu">Nothing to order. Forecasts need at least two complete months of sales.</td></tr>'}</table></div>`}
+window.fcSet=()=>{if(!need('settings'))return;openForm('Forecast settings',[{k:'al',label:'Smoothing weight (0.05 to 0.9; higher follows recent months more)',val:String(fcNum('fcAlpha',0.3))},{k:'sv',label:'Service level',type:'select',opts:[['90','90%'],['95','95%'],['99','99%']],val:String(S.settings.fcService||95)},{k:'oc',label:'Cost of placing one order',val:String(fcNum('orderCost',2000))},{k:'hp',label:'Yearly holding cost, % of stock value',val:String(fcNum('holdPct',20))},{k:'ld',label:'Default lead time in days',val:String(opsNum('leadDays',7))}],o=>{
+  const al=+o.al,oc=+o.oc,hp=+o.hp,ld=+o.ld;if(!(al>=0.05&&al<=0.9))throw new Error('Smoothing weight must be between 0.05 and 0.9.');if(!(oc>=0)||!(hp>0&&hp<=100)||!(ld>0))throw new Error('Check the order cost, holding cost and lead time.');
+  S.settings.fcAlpha=al;S.settings.fcService=+o.sv;S.settings.orderCost=oc;S.settings.holdPct=hp;S.settings.leadDays=ld;save();if(CLOUD)pushNow();render()},'Save')};
+window.fcMakePO=()=>{if(!need('po.create'))return;const R=fcData().rows.filter(r=>r.sug>0);if(!R.length)return alert('Nothing to order.');
+ if(!confirm('Create draft purchase orders for '+R.length+' product(s)? They stay as drafts until you confirm them.'))return;
+ const res=postReorder(R.map(r=>({p:r.p.id,q:r.sug})));save();if(CLOUD)pushNow();alert((res.made.length?'Created: '+res.made.join(', ')+'. ':'')+(res.skip.length?'No vendor set for: '+res.skip.slice(0,8).join(', ')+(res.skip.length>8?'…':'')+'.':''));render()};
 
 /* ============ barcode labels ============ */
 const C128=["11011001100", "11001101100", "11001100110", "10010011000", "10010001100", "10001001100", "10011001000", "10011000100", "10001100100", "11001001000", "11001000100", "11000100100", "10110011100", "10011011100", "10011001110", "10111001100", "10011101100", "10011100110", "11001110010", "11001011100", "11001001110", "11011100100", "11001110100", "11101101110", "11101001100", "11100101100", "11100100110", "11101100100", "11100110100", "11100110010", "11011011000", "11011000110", "11000110110", "10100011000", "10001011000", "10001000110", "10110001000", "10001101000", "10001100010", "11010001000", "11000101000", "11000100010", "10110111000", "10110001110", "10001101110", "10111011000", "10111000110", "10001110110", "11101110110", "11010001110", "11000101110", "11011101000", "11011100010", "11011101110", "11101011000", "11101000110", "11100010110", "11101101000", "11101100010", "11100011010", "11101111010", "11001000010", "11110001010", "10100110000", "10100001100", "10010110000", "10010000110", "10000101100", "10000100110", "10110010000", "10110000100", "10011010000", "10011000010", "10000110100", "10000110010", "11000010010", "11001010000", "11110111010", "11000010100", "10001111010", "10100111100", "10010111100", "10010011110", "10111100100", "10011110100", "10011110010", "11110100100", "11110010100", "11110010010", "11011011110", "11011110110", "11110110110", "10101111000", "10100011110", "10001011110", "10111101000", "10111100010", "11110101000", "11110100010", "10111011110", "10111101110", "11101011110", "11110101110", "11010000100", "11010010000", "11010011100"];
