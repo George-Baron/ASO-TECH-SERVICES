@@ -61,3 +61,9 @@
 - Damage reports: stock leaves the shelf into quarantine; a second person approves the write-off (Dr 5100 / Cr 1200) or sends it back. Own-approval limit in `dmgLimit`.
 - Not done: supplier credit-note and replacement tracking.
 - Tests: `tests/transfers_returns_test.py` (35 checks). Regression suites unchanged.
+
+## Inventory phase 7: valuation
+- Inventory → Valuation tab: stock value by weighted average (what the books use), FIFO layers (newest purchases remain) and last purchase cost, with the ledger's account 1200 beside it and the difference. Per-product layer view. Consignment excluded. Stock with no purchase layer is flagged and valued at average.
+- Unbilled receipts (GRNI) report by purchase order with age, checked against account 2110. The GRNI posting already existed (receipt Dr 1200 / Cr 2110, bill clears it).
+- Read-only: no posting changed. Switching the books themselves to FIFO is not done.
+- Tests: `tests/valuation_test.py`.

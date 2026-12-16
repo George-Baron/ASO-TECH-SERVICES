@@ -50,7 +50,7 @@ Date: 2026-12-15. Method: read the code (`index.html`, `supabase_*.sql`) and ran
 4. **Receiving (DONE Dec 15: GRN documents, supplier delivery note/driver/vehicle, reject quantity with reason that never enters stock, over-delivery tolerance, close short, receiving report by supplier; open: advance shipping notices, GRN photos/attachments, expected-date lateness):** GRN, over/under-delivery rules, discrepancy report.
 5. **Counting (DONE Dec 15: count sessions with frozen quantities, blind counts, ABC schedule and due list, random sample, recount requests, mandatory reasons, second-person posting above a limit, unlisted items, accuracy KPI; open: scheduled recurring sessions, mobile scanning of counts, attachments/evidence):** blind and ABC counts, recount, second approval above a value limit, accuracy KPI.
 6. **Transfers and returns:** request/approve/reserve stages, return authorisation, damage report.
-7. **Valuation:** FIFO layers, GRNI account, valuation by method.
+7. **Valuation (DONE):** FIFO layers, GRNI account, valuation by method.
 8. **Expiry and recall:** configurable thresholds, recall workflow, expiry discount rule.
 9. **Replenishment and forecasting:** EOQ, exponential smoothing, seasonality, accuracy tracking.
 10. **Reports:** aging, turnover, fill rate, stockout rate, scheduled and custom reports.
