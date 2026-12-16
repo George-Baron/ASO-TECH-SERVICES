@@ -52,3 +52,12 @@
 - Accuracy KPI (lines exact and value accuracy, last 365 days, completed counts only) on the Counts tab and the dashboard.
 - ABC = items ranked by 90-day sales value at cost: A top 80%, B next 15%, C rest.
 - tests/count_sessions_test.py, 20 checks. The older quick count of one location remains.
+
+## Inventory phase 6: transfers and returns
+- Transfers: a branch can request stock from another. The sending branch approves (per-line quantity, checked against free stock) or declines. Approved stock is reserved: POS and manual transfers cannot take it. Dispatch posts the moves (earliest expiry first, never from quarantine) and puts the value in Inventory in Transit.
+- Receiving a transfer: per-line received quantity, over-receipt refused. A shortage is either written off (Dr 5100 / Cr 1250, reason required) or left in transit to follow. Classic send and receive unchanged.
+- Return authorisation (RMA): request, approve (expiry days), reject. Optional setting makes it mandatory before a customer return. Used once.
+- Customer returns: new condition "Inspect first" puts the goods in quarantine with a pending QC.
+- Damage reports: stock leaves the shelf into quarantine; a second person approves the write-off (Dr 5100 / Cr 1200) or sends it back. Own-approval limit in `dmgLimit`.
+- Not done: supplier credit-note and replacement tracking.
+- Tests: `tests/transfers_returns_test.py` (35 checks). Regression suites unchanged.
