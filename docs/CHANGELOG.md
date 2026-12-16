@@ -67,3 +67,8 @@
 - Unbilled receipts (GRNI) report by purchase order with age, checked against account 2110. The GRNI posting already existed (receipt Dr 1200 / Cr 2110, bill clears it).
 - Read-only: no posting changed. Switching the books themselves to FIFO is not done.
 - Tests: `tests/valuation_test.py`.
+
+## Supplier claims (credit notes and replacements)
+- Returns → Supplier claims: every return to a vendor is tracked as a claim. Record the supplier's credit note (number, date, amount; difference from the return value shown; duplicate numbers refused), or switch to "replacement instead" and record quantities as they arrive (cannot exceed what is owed). Dispute and close-with-reason, with history; claims older than `claimDays` (default 14) show their age.
+- Tracking only: no new postings (the return already reduced payables). Receive replacements through a normal purchase order.
+- Tests: `tests/supplier_claims_test.py`.
