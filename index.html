@@ -105,7 +105,7 @@ const _nf=new Intl.NumberFormat(undefined,{minimumFractionDigits:2,maximumFracti
 const money=n=>(S.settings.currency||'')+_nf.format(+n||0);
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const now=()=>Date.now();
-let S=null,U=null,page='dash',acct='journal',rtab='cust',cart=[],disc=0,cust='',redeem=0,apprU=null,q='';
+let S=null,U=null,page='dash',acct='journal',rtab='cust',cart=[],disc=0,cust='',redeem=0,apprU=null,q='',coupon='';
 const cur=()=>S.settings.branchId;
 const scope=()=>can('scope.all')?(S.settings.scope||cur()):cur();
 const inSc=(bid,s)=>s==='ALL'||bid===s||(typeof s==='string'&&s.startsWith('CO:')&&((getById('branches',bid)||{}).companyId||'~')===s.slice(3));
@@ -225,7 +225,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 addEventListener('pagehide',()=>{if(S)persist(true)});
 
 /* ============ seed & migration ============ */
-const ACCTS=[['1000','Cash','asset'],['1010','Bank','asset'],['1100','Accounts Receivable','asset'],['1200','Inventory','asset'],['1250','Inventory in Transit','asset'],['1300','VAT Input (recoverable)','asset'],['2100','Accounts Payable','liability'],['2110','Goods Received Not Invoiced','liability'],['2200','VAT Output (payable)','liability'],['3000','Owner Equity','equity'],['4000','Sales Revenue','income'],['4010','Sales Discounts','income'],['4020','Sales Returns & Refunds','income'],['5000','Cost of Goods Sold','expense'],['5100','Inventory Adjustments','expense'],['5200','Purchase Price Variance','expense'],['5300','Cash Over / Short','expense'],['6000','General Expenses','expense'],['1500','Fixed Assets (cost)','asset'],['1510','Accumulated Depreciation','asset'],['3100','Retained Earnings','equity'],['5400','FX Gain / Loss','expense'],['6100','Depreciation Expense','expense'],['6200','Gain / Loss on Asset Disposal','expense'],['6300','Bank Charges','expense'],['6010','Rent','expense'],['6020','Salaries & Wages','expense'],['6030','Utilities (power, water, internet)','expense'],['6040','Transport & Fuel','expense'],['6050','Repairs & Maintenance','expense'],['6060','Marketing & Advertising','expense'],['6070','Office & Supplies','expense']];
+const ACCTS=[['1000','Cash','asset'],['1010','Bank','asset'],['1100','Accounts Receivable','asset'],['1200','Inventory','asset'],['1250','Inventory in Transit','asset'],['1300','VAT Input (recoverable)','asset'],['2100','Accounts Payable','liability'],['2110','Goods Received Not Invoiced','liability'],['2200','VAT Output (payable)','liability'],['2300','Gift Card Liability','liability'],['4030','Delivery Fees','income'],['3000','Owner Equity','equity'],['4000','Sales Revenue','income'],['4010','Sales Discounts','income'],['4020','Sales Returns & Refunds','income'],['5000','Cost of Goods Sold','expense'],['5100','Inventory Adjustments','expense'],['5200','Purchase Price Variance','expense'],['5300','Cash Over / Short','expense'],['6000','General Expenses','expense'],['1500','Fixed Assets (cost)','asset'],['1510','Accumulated Depreciation','asset'],['3100','Retained Earnings','equity'],['5400','FX Gain / Loss','expense'],['6100','Depreciation Expense','expense'],['6200','Gain / Loss on Asset Disposal','expense'],['6300','Bank Charges','expense'],['6010','Rent','expense'],['6020','Salaries & Wages','expense'],['6030','Utilities (power, water, internet)','expense'],['6040','Transport & Fuel','expense'],['6050','Repairs & Maintenance','expense'],['6060','Marketing & Advertising','expense'],['6070','Office & Supplies','expense']];
 const DEFS={loyOn:true,loyPer:1,loyAmt:100,loyVal:1,loyMin:50,loyMax:50,maxDisc:10,refundAbove:20000,lockMin:15,poApprove:0,matchTol:2,posSess:true,termsDays:30,fyStart:1,baseCode:'NGN'};
 function addLoc(L,b,name,type){const id='L_'+b+'_'+name.replace(/\W/g,'');if(!L.find(x=>x.id===id))L.push({id,branchId:b,name,type,u:now()})}
 function seed(){const b='B1',L=[];
@@ -240,7 +240,7 @@ function migrate(){COLL.forEach(c=>S[c]=S[c]||[]);S.seq=S.seq||{};S.settings=Obj
  S.accounts.forEach(a=>{if(a.bank===undefined&&(a.id==='1000'||a.id==='1010'))a.bank=true})}
 
 /* ============ shell ============ */
-const NAV=[['dash','Dashboard'],['ops','Operations'],['pos','POS'],['sales','Sales'],['po','Purchases'],['stock','Inventory'],['web','Online store'],['work','Worker mode'],['mfg','Manufacturing'],['qm','Quality'],['wms','Warehouse tasks'],['proj','Projects'],['bi','Insights'],['crm','CRM'],['hr','HR & Payroll'],['dos','Deliveries'],['quotes','Quotations'],['ret','Returns'],['prods','Products'],['partners','Contacts'],['acct','Accounting'],['studio','Studio'],['set','Settings']];
+const NAV=[['dash','Dashboard'],['ops','Operations'],['pos','POS'],['sales','Sales'],['po','Purchases'],['stock','Inventory'],['web','Online store'],['work','Worker mode'],['vouch','Coupons & gifts'],['mfg','Manufacturing'],['qm','Quality'],['wms','Warehouse tasks'],['proj','Projects'],['bi','Insights'],['crm','CRM'],['hr','HR & Payroll'],['dos','Deliveries'],['quotes','Quotations'],['ret','Returns'],['prods','Products'],['partners','Contacts'],['acct','Accounting'],['studio','Studio'],['set','Settings']];
 const IC={
 wms:'<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',proj:'<rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="12" height="4" rx="1"/><rect x="3" y="16" width="16" height="4" rx="1"/>',bi:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',crm:'<circle cx="9" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M17 3a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-3-4"/>',hr:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 10h8M8 14h5"/>',
 mfg:'<path d="M2 20h20V10l-6 4V10l-6 4V4H6v16"/>',qm:'<path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/>',
@@ -248,6 +248,7 @@ ops:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
 dash:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
 pos:'<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/>',
 po:'<path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+vouch:'<path d="M3 8h18v4H3zM12 8v13M5 12v9h14v-9M8 8a2.5 2.5 0 1 1 4-2 2.5 2.5 0 1 1 4 2"/>',
 work:'<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
 web:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
 stock:'<path d="M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7z"/><path d="M3.3 7L12 12l8.7-5M12 22V12"/>',
@@ -285,7 +286,7 @@ function render(){
  if(!S.users.length){shell();$('#main').innerHTML=setupPage();return}
  if(!U){shell();$('#main').innerHTML=loginPage();return}
  if(!can('v:'+page))page=homePage();
- shell();$('#main').innerHTML=({dash,pos:posPage,po:poPage,stock:stockPage,web:webPage,work:workPage,dos:dosPage,quotes:quotesPage,sales:salesPage,ops:opsPage,mfg:mfgPage,qm:qmPage,crm:crmPage,hr:hrPage,wms:wmsPage,proj:projPage,bi:biPage,ret:retPage,prods:prodsPage,partners:partnersPage,acct:acctPage,studio:studioPage,set:settingsPage})[page]()}
+ shell();$('#main').innerHTML=({dash,pos:posPage,po:poPage,stock:stockPage,web:webPage,work:workPage,vouch:vouchPage,dos:dosPage,quotes:quotesPage,sales:salesPage,ops:opsPage,mfg:mfgPage,qm:qmPage,crm:crmPage,hr:hrPage,wms:wmsPage,proj:projPage,bi:biPage,ret:retPage,prods:prodsPage,partners:partnersPage,acct:acctPage,studio:studioPage,set:settingsPage})[page]()}
 const ro=()=>scope()==='ALL'||scope().startsWith('CO:')?'<p class="mu">Viewing '+(scope()==='ALL'?'all branches':'a whole company')+'. Actions are recorded for this device\'s branch.</p>':'';
 const search=ph=>`<input id="q" placeholder="${ph||'Search…'}" value="${esc(q)}" oninput="setQ(this.value)">`;
 const firstN=(arr,f,n)=>{const o=[];for(let i=0;i<arr.length&&o.length<n;i++)if(f(arr[i]))o.push(arr[i]);return o};
@@ -696,17 +697,18 @@ function cancelDO(id){const d=getById('dos',id);if(!d||!['draft','picked','loade
  d.picks=[];d.status='cancelled';touch(d);log('delivery cancelled',d.no);save();render()}
 function printInv(id){const i=getById('invoices',id),d=getById('dos',i.doId),L=i.lines||(d&&d.lines)||[],c=getById('partners',i.custId)||{};
  printDoc(docHTML('Invoice '+i.no,`${esc(br(i.branchId).name)}<br>Customer: ${esc(pn(i.custId))}${c.phone?' · '+esc(c.phone):''}<br>Date: ${i.date}${d?' · Delivery '+d.no:''}`,['Item','Qty','Unit price','Disc %','Tax %','Amount (excl. tax)'],
-  L.map(l=>[esc(prod(l.p).name),l.q,money(l.price),l.d||0,l.tr??'',money(l.q*l.price*(1-(l.d||0)/100))]),`<p>Net: ${money(i.net)}<br>Tax: ${money(i.tax)}</p><h3>Total ${money(i.total)}</h3>`))}
+  L.map(l=>[esc(prod(l.p).name),l.q,money(l.price),l.d||0,l.tr??'',money(l.q*l.price*(1-(l.d||0)/100))]),`<p>Net: ${money(i.net)}<br>Tax: ${money(i.tax)}${i.fee?'<br>Delivery fee: '+money(i.fee):''}</p><h3>Total ${money(i.total)}</h3>`))}
 function pickList(id){if(!need('do.pick'))return;const d=getById('dos',id);try{const pk=allocate(d);printDoc(docHTML('Pick List '+d.no,`Customer: ${esc(pn(d.custId))} · ${d.date}`,['Location','Item','Lot / expiry','Qty','Picked'],pk.sort((a,b)=>locName(a.loc).localeCompare(locName(b.loc),undefined,{numeric:true})).map(x=>[esc(locName(x.loc)),esc(prod(x.p).name),lotLabel(x.p,x.lot),x.q,'☐'])))}catch(e){alert(e.message)}}
 function loadCheck(id){if(!need('do.load'))return;const d=getById('dos',id);
  window._okLoad=()=>{if($$('#lc input:not(:checked)').length)return alert('Tick every item to confirm it is on the vehicle.');const iss=locOf('issuing'),dis=locOf('dispatch');if(!dis)return alert('No DISPATCH location.');
   d.picks.forEach(x=>{mv(x.p,iss.id,-x.q,'load',d.no,0,x.lot);mv(x.p,dis.id,x.q,'load',d.no,0,x.lot)});d.status='loaded';touch(d);closeM();save();render()};
  modal(`<h3>Load check ${d.no}</h3><table id="lc">${d.picks.map(x=>`<tr><td><input type="checkbox" style="width:auto"></td><td>${esc(prod(x.p).name)}</td><td>${x.q}</td><td class="mu">from ${esc(locName(x.loc))}${x.lot?' · lot '+esc(x.lot):''}</td></tr>`).join('')}</table><div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="_okLoad()">Confirm loaded</button></div>`)}
 function deliver(id){if(!need('do.deliver'))return;const d=getById('dos',id),dis=locOf('dispatch');let net=0,tax=0,cogs=0;
- d.lines.forEach(l=>{const p=prod(l.p);l.cost=p.cost;l.tr=tx(p);const n=l.q*l.price*(1-(l.d||0)/100);net+=n;tax+=n*tx(p)/100;cogs+=l.q*p.cost});net=r2(net);tax=r2(tax);const total=r2(net+tax);
+ d.lines.forEach(l=>{const p=prod(l.p);l.cost=p.cost;l.tr=tx(p);const n=l.q*l.price*(1-(l.d||0)/100);net+=n;tax+=n*tx(p)/100;cogs+=l.q*p.cost});net=r2(net);tax=r2(tax);const fee=r2(+d.webFee||0),total=r2(net+tax+fee);
  d.picks.forEach(x=>mv(x.p,dis.id,-x.q,'delivery',d.no,prod(x.p).cost,x.lot));
- const inv={id:nid('IN'),no:nextNo('INV'),branchId:cur(),doId:d.id,custId:d.custId,date:today(),t:now(),net,tax,total,lines:d.lines.map(l=>({p:l.p,q:l.q,price:l.price,d:l.d||0,tr:l.tr})),u:now()};S.invoices.push(inv);
- je(inv.no,'Delivery '+d.no,[{acc:'1100',dr:total},{acc:'4000',cr:net},{acc:'2200',cr:tax},{acc:'5000',dr:cogs},{acc:'1200',cr:cogs}]);
+ const inv={id:nid('IN'),no:nextNo('INV'),branchId:cur(),doId:d.id,custId:d.custId,date:today(),t:now(),net,tax,total,fee,lines:d.lines.map(l=>({p:l.p,q:l.q,price:l.price,d:l.d||0,tr:l.tr})),u:now()};S.invoices.push(inv);
+ je(inv.no,'Delivery '+d.no,[{acc:'1100',dr:total},{acc:'4000',cr:net},{acc:'4030',cr:fee},{acc:'2200',cr:tax},{acc:'5000',dr:cogs},{acc:'1200',cr:cogs}]);
+ if(d.webPaid){const pa=Math.min(total,d.webAmt>0?r2(d.webAmt):total);if(pa>0){S.payments.push({id:nid('PY'),kind:'inv',doc:inv.id,amt:pa,acc:'1010',date:today(),t:now(),branchId:cur(),by:U.id,ref:d.webPaid,web:true});je(inv.no,'Card payment (online) '+d.webNo,[{acc:'1010',dr:pa},{acc:'1100',cr:pa}])}}
  d.status='delivered';d.invoiceId=inv.id;touch(d);fire('do.delivered',d);save();render();alert('Delivered. Invoice '+inv.no+' for '+money(total)+' created (see Accounting → Receivables).')}
 function printDN(id){const d=getById('dos',id);printDoc(docHTML('Delivery Note '+d.no,`Customer: ${esc(pn(d.custId))} · ${d.date}`,['Item','Qty'],d.lines.map(l=>[esc(prod(l.p).name),l.q]),'<br><br><p>Received by: ______________________ &nbsp; Date: __________ &nbsp; Signature: __________</p>'))}
 
@@ -716,10 +718,10 @@ function calc(){
  const sub=r2(L.reduce((s,l)=>s+l.a,0)),isC=cust&&cust!=='P_walkin'&&S.settings.loyOn;
  let rv=0;
  if(isC&&redeem>0){let pts=Math.min(Math.floor(redeem),Math.max(0,ptBal(cust)));const cap=r2(sub*S.settings.loyMax/100);let v=r2(pts*S.settings.loyVal);if(v>cap){pts=Math.floor(cap/S.settings.loyVal);v=r2(pts*S.settings.loyVal)}rv=pts>=S.settings.loyMin?v:0}
- let left=rv;L.forEach((l,i)=>{const share=i===L.length-1?left:r2(rv*(sub?l.a/sub:0));l.rv=Math.min(share,l.a);left=r2(left-l.rv);l.net=r2(l.a-l.rv);l.tax=r2(l.net*l.tr/100)});
- const gross=r2(L.reduce((s,l)=>s+l.g,0)),net=r2(L.reduce((s,l)=>s+l.net,0)),tax=r2(L.reduce((s,l)=>s+l.tax,0)),rvT=r2(L.reduce((s,l)=>s+l.rv,0));
- return{lines:L,gross,disc:r2(gross-net),net,tax,total:r2(net+tax),rv:rvT,pts:S.settings.loyVal?Math.round(rvT/S.settings.loyVal):0,earn:isC?Math.floor(net/S.settings.loyAmt*S.settings.loyPer):0,maxD:Math.max(0,...(cart.length?cart.map(l=>r2(100-(100-(l.d||0))*(100-disc)/100)):[disc]))}}
-function clearCart(){cart=[];disc=0;redeem=0;cust='';apprU=null;render()}
+ let left=rv;const cpv=coupon?couponValue(coupon,r2(sub-rv)):0;let cl=cpv;L.forEach((l,i)=>{const share=i===L.length-1?left:r2(rv*(sub?l.a/sub:0));l.rv=Math.min(share,l.a);left=r2(left-l.rv);l.cp=Math.min(i===L.length-1?cl:r2(cpv*(sub?l.a/sub:0)),r2(l.a-l.rv));cl=r2(cl-l.cp);l.net=r2(l.a-l.rv-l.cp);l.tax=r2(l.net*l.tr/100)});
+ const gross=r2(L.reduce((s,l)=>s+l.g,0)),net=r2(L.reduce((s,l)=>s+l.net,0)),tax=r2(L.reduce((s,l)=>s+l.tax,0)),rvT=r2(L.reduce((s,l)=>s+l.rv,0)),cpT=r2(L.reduce((s,l)=>s+l.cp,0));
+ return{lines:L,gross,disc:r2(gross-net),net,tax,total:r2(net+tax),rv:rvT,cp:cpT,pts:S.settings.loyVal?Math.round(rvT/S.settings.loyVal):0,earn:isC?Math.floor(net/S.settings.loyAmt*S.settings.loyPer):0,maxD:Math.max(0,...(cart.length?cart.map(l=>r2(100-(100-(l.d||0))*(100-disc)/100)):[disc]))}}
+function clearCart(){coupon='';cart=[];disc=0;redeem=0;cust='';apprU=null;render()}
 function setCust(v){cust=v;redeem=0;const p=getById('partners',v);if(p&&p.disc>0&&can('pos.disc'))disc=p.disc;render()}
 function addCart(id,n){const l=cart.find(x=>x.p===id&&(x.n||0)===(n||0));if(l)l.q++;else cart.push(n?{p:id,q:1,d:0,n}:{p:id,q:1,d:0});render()}
 function setQty(i,v){const n=r3(+v||0);if(n<=0)cart.splice(i,1);else if(cart[i].n&&n%1)alert('Packs must be whole numbers.');else if(prod(cart[i].p).track==='serial'&&n%1)alert('Serial-tracked items must be whole numbers.');else cart[i].q=n;render()}
@@ -1210,6 +1212,7 @@ function posAlloc(av,p,q){const parts=[];let n=q;const t0=today();
 
 /* receiving */
 function postReceipt(o,plan){const rec=locOf('receiving');if(!rec)throw new Error('No RECEIVING BAY location. Add one in Settings.');let val=0;
+ for(const {l,parts} of plan)for(const x of parts){const rc=recallHit(l.p,x.lot||'');if(rc)throw new Error(prod(l.p).name+(x.lot?' lot '+x.lot:'')+' is under an open recall ('+(rc.no||'recall')+') and cannot be received. Close the recall first, or receive a different lot.')}
  plan.forEach(({l,n,parts})=>{const p=prod(l.p),T=Math.max(totalQty(l.p),0),c=lc(l);p.cost=r2((T*p.cost+n*c)/(T+n));p.u=now();
   parts.forEach(x=>{if(x.lot&&!S.lots.some(z=>z.p===l.p&&z.no===x.lot))S.lots.push({id:nid('LT'),p:l.p,no:x.lot,exp:x.exp||'',recv:today(),po:o.no,u:now()});mv(l.p,rec.id,x.q,'receipt',o.no,c,x.lot);if(p.qc)qcHold(l.p,x.q,x.lot,o.no,o.vendorId,rec.id,c)});
   l.recLots=(l.recLots||[]).concat(parts.map(x=>({lot:x.lot,q:x.q})));l.rec+=n;val+=n*c});
@@ -2781,9 +2784,9 @@ window.webConfirm=async id=>{if(!need('do.create'))return;const o=webRows.find(x
  for(const i of o.items)if(!getById('products',i.p))return alert('Product '+i.name+' no longer exists in the ERP.');
  if(o.pay_method==='paystack'&&o.pay_status!=='paid'&&!confirm('This card order has NOT been paid yet. Confirm anyway?'))return;
  webBusy=true;const n0=S.partners.length;let d=null;
- try{const c=webCust(o);d={id:nid('DO'),no:nextNo('DO'),branchId:cur(),date:today(),t:now(),custId:c.id,x:{},lines:o.items.map(i=>({p:i.p,q:+i.q,price:+i.price,d:0})),picks:[],status:'draft',u:now(),by:U.id,webNo:o.order_no,webId:o.id,webPaid:o.pay_status==='paid'?o.pay_ref||'paid':'',webFee:+o.delivery_fee||0,webAddr:o.address+(o.city?', '+o.city:'')};
+ try{const c=webCust(o);d={id:nid('DO'),no:nextNo('DO'),branchId:cur(),date:today(),t:now(),custId:c.id,x:{},lines:o.items.map(i=>({p:i.p,q:+i.q,price:+i.price,d:0})),picks:[],status:'draft',u:now(),by:U.id,webNo:o.order_no,webId:o.id,webPaid:o.pay_status==='paid'?o.pay_ref||'paid':'',webFee:+o.delivery_fee||0,webAddr:o.address+(o.city?', '+o.city:''),webAmt:+o.total||0};
   S.dos.push(d);webErr(await webSB().rpc('web_set_status',{oid:o.id,st:'confirmed',do_no:d.no,cust:c.id}));
-  log('web order confirmed',o.order_no+' → '+d.no);fire('do.created',d);save();alert(o.order_no+' confirmed as delivery order '+d.no+'.'+(o.delivery_fee>0?' Delivery fee '+money(o.delivery_fee)+' is not on the delivery order; add it when invoicing.':'')+(d.webPaid?' It was paid by card ('+d.webPaid+'): do not collect payment again.':''))}
+  log('web order confirmed',o.order_no+' → '+d.no);fire('do.created',d);save();alert(o.order_no+' confirmed as delivery order '+d.no+'.'+(o.delivery_fee>0?' Delivery fee '+money(o.delivery_fee)+' will be added to the invoice when it is delivered.':'')+(d.webPaid?' It was paid by card ('+d.webPaid+'): do not collect payment again.':''))}
  catch(e){if(d){const i=S.dos.indexOf(d);if(i>=0)S.dos.splice(i,1)}S.partners.length=n0;alert(e.message)}
  finally{webBusy=false}await webLoad()};
 window.webCancel=async id=>{if(!need('do.create'))return;const o=webRows.find(x=>x.id===id);if(!o||o.status!=='new')return;if(!confirm('Cancel '+o.order_no+'? The stock goes back on the web shelf.'))return;
@@ -2796,7 +2799,7 @@ window.webSync=async()=>{if(!need('do.create'))return;let n=0;
 /* ---- catalogue ---- */
 function webCat(){const q=webQ.toLowerCase(),av=webAvail(S.settings.webBranch||cur());
  const L=S.products.filter(p=>!pHidden(p)&&(!q||(p.name+' '+(p.sku||'')+' '+(p.category||'')).toLowerCase().includes(q)));const shown=S.products.filter(p=>!pHidden(p)&&p.webShow).length;
- return `<p class="mu">Tick the products to sell online, then press <b>Publish to web</b>. Customers see the name, picture, price and what is left. ${shown} product(s) ticked. Stock is counted at the web branch (${esc(brName(S.settings.webBranch||cur()))}) after delivery orders, transfers and unconfirmed web orders. Prices are the normal selling price; price rules and promotions are not applied online.</p>
+ return `<p class="mu">Tick the products to sell online, then press <b>Publish to web</b>. Customers see the name, picture, price and what is left. ${shown} product(s) ticked. Stock is counted at the web branch (${esc(brName(S.settings.webBranch||cur()))}) after delivery orders, transfers and unconfirmed web orders. Prices are the selling price after price rules that need no customer and no minimum quantity (such as category offers and expiry markdowns). Press Publish again after a rule changes.</p>
  <div class="tb"><input placeholder="Search products" value="${esc(webQ)}" onchange="webQ=this.value;render()">${B('prod.edit',`<button class="b2" onclick="webTickAll(true)">Tick all shown</button><button class="b2" onclick="webTickAll(false)">Untick all shown</button>`)}${B('prod.edit','<button onclick="webPublish()">Publish to web</button>')}</div>
  <div class="tw pn"><table><tr><th>Online</th><th>Product</th><th>Category</th><th class="ra">Price</th><th class="ra">Available</th><th>Picture</th></tr>${L.slice(0,200).map(p=>`<tr><td><input type="checkbox" ${p.webShow?'checked':''} onchange="webTick('${p.id}',this.checked)"></td><td>${esc(p.name)}</td><td>${esc(p.category||'')}</td><td class="ra">${money(p.price)}</td><td class="ra">${Math.max(0,av[p.id]||0)}</td><td>${/^https:\/\//.test(p.img||'')?'yes':'<span class="mu">none</span>'}</td></tr>`).join('')||'<tr><td colspan="6" class="mu">No products.</td></tr>'}</table></div>${L.length>200?'<p class="mu">First 200 shown. Search to narrow.</p>':''}`}
 window.webTick=(id,v)=>{if(!can('prod.edit'))return;const p=getById('products',id);if(!p)return;p.webShow=!!v;touch(p);save()};
@@ -2804,7 +2807,7 @@ window.webTickAll=v=>{if(!need('prod.edit'))return;const q=webQ.toLowerCase();co
 window.webPublish=async()=>{if(!need('prod.edit'))return;if(webBusy)return;const b=S.settings.webBranch||cur();if(b!==cur())return alert('Publish from the web branch: '+brName(b));
  webBusy=true;try{const sb=webSB(),open={};const oq=webErr(await sb.rpc('web_open_qty'))||[];oq.forEach(r=>open[r.p]=+r.q);
   const av=webAvail(b),rows=[],hide=[];
-  for(const p of S.products){if(p.webShow&&!pHidden(p)){rows.push({id:p.id,sku:p.sku||'',name:p.name,category:p.category||'',subcategory:p.sub||'',price:r2(+p.price||0),stock:Math.max(0,Math.floor((av[p.id]||0)-(open[p.id]||0))),descr:String(p.descr||'').slice(0,500),img:/^https:\/\//.test(p.img||'')?p.img:'',visible:true,updated_at:new Date().toISOString()});p.webPub=true}
+  for(const p of S.products){if(p.webShow&&!pHidden(p)){rows.push({id:p.id,sku:p.sku||'',name:p.name,category:p.category||'',subcategory:p.sub||'',price:r2(+(plPrice(p,1,'').price)||0),stock:Math.max(0,Math.floor((av[p.id]||0)-(open[p.id]||0))),descr:String(p.descr||'').slice(0,500),img:/^https:\/\//.test(p.img||'')?p.img:'',visible:true,updated_at:new Date().toISOString()});p.webPub=true}
    else if(p.webPub){hide.push({id:p.id,sku:p.sku||'',name:p.name,price:r2(+p.price||0),stock:0,visible:false,updated_at:new Date().toISOString()});p.webPub=false}}
   const all=rows.concat(hide);for(let i=0;i<all.length;i+=400)webErr(await sb.from('web_products').upsert(all.slice(i,i+400),{onConflict:'id'}));
   all.forEach(r=>{const p=getById('products',r.id);if(p)touch(p)});log('web catalogue published',rows.length+' shown, '+hide.length+' hidden');save();webMsg='Published '+rows.length+' product(s), hid '+hide.length+'.'}
@@ -3023,6 +3026,43 @@ function askPanel(){const ex=['What is low?','What expires in 30 days?','Best se
 window.askGo=v=>{askQ=String(v||'');askA=askStock(askQ);render()};
 function askPage(){return `<h2>Ask about stock</h2>${ro()}<div class="pn">${askPanel()}</div>`}
 
+/* ============ coupons and gift cards ============ */
+if(!COLL.includes('vouchers'))COLL.push('vouchers');
+Object.keys(ROLES).forEach(k=>{const p=ROLES[k].p;if((p.includes('*')||p.includes('v:prods')||p.includes('pos.disc.high'))&&!p.includes('v:vouch'))p.push('v:vouch')});
+const vList=()=>(S.vouchers||[]).filter(v=>!v.del);
+const vFind=(code,kind)=>{code=String(code||'').trim().toUpperCase();return code?vList().find(v=>v.code===code&&(!kind||v.kind===kind)):null};
+const vUses=code=>S.sales.filter(s=>!s.del&&s.coupon===code).length;
+const gGiftUsed=code=>r2(S.sales.filter(s=>!s.del).reduce((a,s)=>a+(s.gifts||[]).filter(g=>g.code===code).reduce((b,g)=>b+g.amt,0),0));
+const gBal=v=>r2((v.amt||0)-gGiftUsed(v.code));
+const vWhen=(v,d)=>(!v.from||d>=v.from)&&(!v.to||d<=v.to);
+function couponValue(code,base){const v=vFind(code,'coupon');if(!v||!v.on||!vWhen(v,today())||base<=0)return 0;if(v.minSpend>0&&base<v.minSpend)return 0;if(v.max>0&&vUses(v.code)>=v.max)return 0;
+ return v.mode==='pct'?r2(base*Math.min(100,v.val)/100):Math.min(r2(v.val),r2(base))}
+function couponWhy(code,base){const v=vFind(code,'coupon');if(!v)return 'No such coupon.';if(!v.on)return 'This coupon is switched off.';if(!vWhen(v,today()))return 'This coupon is not valid today.';
+ if(v.minSpend>0&&base<v.minSpend)return 'Spend at least '+money(v.minSpend)+' to use this coupon.';if(v.max>0&&vUses(v.code)>=v.max)return 'This coupon has been used up.';return ''}
+function giftWhy(code){const v=vFind(code,'gift');if(!v)return 'No such gift card.';if(!v.on)return 'This gift card is switched off.';if(v.to&&today()>v.to)return 'This gift card expired on '+v.to+'.';if(gBal(v)<=0)return 'This gift card has no balance.';return ''}
+window.couponApply=()=>{if(pays.length)return alert('Apply the coupon before adding payments. Remove the payments first.');const code=String($('#cp_c').value||'').trim().toUpperCase();if(!code)return;
+ const c=calc(),base=r2(c.net+c.cp);const w=couponWhy(code,base);if(w)return alert(w);coupon=code;payModal()};
+window.couponOff=()=>{if(pays.length)return alert('Remove the payments first.');coupon='';payModal()};
+window.vouchNew=()=>{if(!need('prod.edit'))return;openForm('New coupon',[{k:'code',label:'Code (customers type or scan this)'},{k:'mode',label:'Type',type:'select',opts:[['pct','Percent off the sale'],['amt','Fixed amount off']]},{k:'val',label:'Value (percent or amount)',type:'number',val:10},{k:'minSpend',label:'Minimum spend (0 = none)',type:'number',val:0},{k:'max',label:'Total uses allowed (0 = unlimited)',type:'number',val:0},{k:'from',label:'Valid from',type:'date'},{k:'to',label:'Valid until',type:'date'},{k:'note',label:'Note'}],o=>{
+  const code=String(o.code||'').trim().toUpperCase();if(!/^[A-Z0-9_-]{3,20}$/.test(code))throw new Error('Code: 3 to 20 letters, digits, - or _.');if(vFind(code))throw new Error('That code already exists.');
+  if(!(o.val>0)||(o.mode==='pct'&&o.val>100))throw new Error('Enter a value above 0 (percent up to 100).');if(o.from&&o.to&&o.to<o.from)throw new Error('The end date is before the start date.');
+  S.vouchers.push({id:nid('VC'),kind:'coupon',code,mode:o.mode,val:+o.val,minSpend:+o.minSpend||0,max:Math.max(0,Math.round(o.max||0)),from:o.from||'',to:o.to||'',note:o.note||'',on:true,branchId:'',by:U.id,t:now(),u:now()});log('coupon created',code);save();render()},'Create')};
+const gCode=()=>{const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let c;do{c='GC-';for(let i=0;i<8;i++)c+=A[Math.floor(Math.random()*A.length)]}while(vFind(c));return c};
+window.giftNew=()=>{if(!need('pos.sell'))return;openForm('Sell a gift card',[{k:'amt',label:'Amount',type:'number',val:5000},{k:'pay',label:'Customer pays by',type:'select',opts:[['1000','Cash'],['1010','Card or bank transfer']]},{k:'to',label:'Expires (optional)',type:'date'},{k:'note',label:'For (name, optional)'}],o=>{
+  if(!(o.amt>0))throw new Error('Enter an amount above 0.');const a=r2(o.amt),code=gCode();
+  S.vouchers.push({id:nid('VC'),kind:'gift',code,amt:a,to:o.to||'',note:o.note||'',on:true,branchId:cur(),by:U.id,byName:U.name,date:today(),t:now(),u:now()});
+  je(code,'Gift card sold',[{acc:o.pay,dr:a},{acc:'2300',cr:a}]);log('gift card sold',code+' '+a);save();render();
+  modal(`<h3>Gift card</h3><p style="font-size:26px;text-align:center"><b>${code}</b></p><p style="text-align:center">Value ${money(a)}</p><p class="mu">Give the customer this code. Anyone with the code can spend it.</p><div class="ac"><button onclick="closeM()">Done</button></div>`)},'Sell')};
+window.vouchToggle=id=>{if(!need('prod.edit'))return;const v=getById('vouchers',id);if(!v)return;v.on=!v.on;touch(v);log('voucher '+(v.on?'on':'off'),v.code);save();render()};
+window.vouchView=id=>{const v=getById('vouchers',id);if(!v)return;const L=S.sales.filter(s=>!s.del&&(v.kind==='coupon'?s.coupon===v.code:(s.gifts||[]).some(g=>g.code===v.code))).sort((a,b)=>b.t-a.t);
+ modal(`<h3>${esc(v.code)}</h3><p>${v.kind==='gift'?'Gift card: issued '+money(v.amt)+', balance <b>'+money(gBal(v))+'</b>':'Coupon: used '+vUses(v.code)+(v.max?' of '+v.max:'')+' time(s)'}</p><div class="tw"><table><tr><th>Sale</th><th>Date</th><th class="ra">Amount</th></tr>${L.map(s=>`<tr><td>${esc(s.no)}</td><td>${s.date}</td><td class="ra">${money(v.kind==='gift'?s.gifts.filter(g=>g.code===v.code).reduce((a,g)=>a+g.amt,0):s.couponAmt||0)}</td></tr>`).join('')||'<tr><td colspan="3" class="mu">Not used yet.</td></tr>'}</table></div><div class="ac"><button onclick="closeM()">Close</button></div>`)};
+function vouchPage(){if(!can('v:vouch'))return '<p class="mu">No permission.</p>';
+ const L=vList().sort((a,b)=>b.t-a.t),liab=r2(L.filter(v=>v.kind==='gift').reduce((a,v)=>a+gBal(v),0));
+ return `<h2>Coupons and gift cards</h2>${ro()}<div class="tb">${B('prod.edit','<button onclick="vouchNew()">+ Coupon</button>')}${B('pos.sell','<button class="b2" onclick="giftNew()">Sell gift card</button>')}</div>
+ <p class="mu">Coupons take money off a sale. Gift cards are prepaid: the money is kept as a liability (account 2300) until the card is spent. Enter a coupon code or pay with a gift card on the POS payment screen. Balances are worked out from the sales, so they stay right if several tills use the same card. If two tills spend the same last balance while offline, the card can go below zero: check Gift card liability in the books.</p>
+ <p>Gift card balance outstanding: <b>${money(liab)}</b></p>
+ <div class="tw pn"><table><tr><th>Code</th><th>Type</th><th>Value</th><th>Left / used</th><th>Valid</th><th>Status</th><th></th></tr>${L.map(v=>`<tr><td><b>${esc(v.code)}</b></td><td>${v.kind==='gift'?'Gift card':'Coupon'}</td><td>${v.kind==='gift'?money(v.amt):v.mode==='pct'?v.val+'%':money(v.val)}${v.minSpend>0?'<br><span class="mu">min '+money(v.minSpend)+'</span>':''}</td><td>${v.kind==='gift'?money(gBal(v))+' left':vUses(v.code)+(v.max?' / '+v.max:'')+' used'}</td><td>${esc(v.from||'')}${v.from||v.to?' to ':''}${esc(v.to||'')}</td><td>${v.on?'On':'<span class="low">Off</span>'}</td><td class="ra"><button class="b2 sm" onclick="vouchView('${v.id}')">History</button>${B('prod.edit',`<button class="b2 sm" onclick="vouchToggle('${v.id}')">${v.on?'Switch off':'Switch on'}</button>`)}</td></tr>`).join('')||'<tr><td colspan="7" class="mu">None yet.</td></tr>'}</table></div>`}
+
 /* ============ barcode labels ============ */
 const C128=["11011001100", "11001101100", "11001100110", "10010011000", "10010001100", "10001001100", "10011001000", "10011000100", "10001100100", "11001001000", "11001000100", "11000100100", "10110011100", "10011011100", "10011001110", "10111001100", "10011101100", "10011100110", "11001110010", "11001011100", "11001001110", "11011100100", "11001110100", "11101101110", "11101001100", "11100101100", "11100100110", "11101100100", "11100110100", "11100110010", "11011011000", "11011000110", "11000110110", "10100011000", "10001011000", "10001000110", "10110001000", "10001101000", "10001100010", "11010001000", "11000101000", "11000100010", "10110111000", "10110001110", "10001101110", "10111011000", "10111000110", "10001110110", "11101110110", "11010001110", "11000101110", "11011101000", "11011100010", "11011101110", "11101011000", "11101000110", "11100010110", "11101101000", "11101100010", "11100011010", "11101111010", "11001000010", "11110001010", "10100110000", "10100001100", "10010110000", "10010000110", "10000101100", "10000100110", "10110010000", "10110000100", "10011010000", "10011000010", "10000110100", "10000110010", "11000010010", "11001010000", "11110111010", "11000010100", "10001111010", "10100111100", "10010111100", "10010011110", "10111100100", "10011110100", "10011110010", "11110100100", "11110010100", "11110010010", "11011011110", "11011110110", "11110110110", "10101111000", "10100011110", "10001011110", "10111101000", "10111100010", "11110101000", "11110100010", "10111011110", "10111101110", "11101011110", "11110101110", "11010000100", "11010010000", "11010011100"];
 function code128(txt){const s=String(txt==null?'':txt).replace(/[^\x20-\x7e]/g,'');if(!s)return '';
@@ -3164,7 +3204,7 @@ function mkBill(id){if(!need('bill.create'))return;const o=getById('po',id),tol=
  modal(`<h3>Bill for ${o.no}</h3><div class="fg"><label>Vendor invoice number<input id="bvr"></label></div><p class="mu">Enter what the vendor invoiced. Quantities are limited to what you received and have not yet billed.</p><div class="tw"><table><tr><th>Product</th><th>Ordered</th><th>Received</th><th>Billed</th><th>Bill qty</th><th>Unit price (order: price)</th></tr>${ls.map(x=>`<tr><td>${esc(prod(x.l.p).name)}</td><td>${x.l.q}</td><td>${x.l.rec}</td><td>${x.l.billed}</td><td><input id="bq${x.i}" type="number" step="any" min="0" max="${x.open}" value="${x.open}"></td><td><input id="bp${x.i}" type="number" step="any" value="${r2(lc(x.l))}"></td></tr>`).join('')}</table></div><p class="mu">Tolerance for price differences: ${tol}%. VAT is added at each product's own tax rate.</p><div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="_okBill()">Create bill</button></div>`,true)}
 
 /* ============ POS: sessions, cash control, split payments, held orders ============ */
-const MLAB={cash:'Cash',card:'Card',transfer:'Bank transfer',credit:'On account'};
+const MLAB={cash:'Cash',card:'Card',transfer:'Bank transfer',credit:'On account',gift:'Gift card'};
 const curSess=()=>S.sessions.find(s=>s.branchId===cur()&&s.status==='open');
 function sessStats(s){const end=s.closeT||Infinity,sales=S.sales.filter(x=>x.sessId===s.id),by={cash:0,card:0,transfer:0};
  sales.forEach(x=>(x.pays||[{m:x.method,amt:x.total}]).forEach(p=>{by[p.m]=r2((by[p.m]||0)+p.amt)}));
@@ -3243,24 +3283,29 @@ function payPOS(){if(!need('pos.sell')||!cart.length)return;const c=calc();
  apprU=null;if(c.maxD>S.settings.maxDisc&&!can('pos.disc.high'))approve('pos.disc.high',u=>{apprU=u;go()});else go()}
 function payModal(){const c=calc(),paid=r2(pays.reduce((a,x)=>a+x.amt,0)),rem=r2(c.total-paid);
  window._addPay=()=>{const m=$('#pm').value,a=+$('#pt').value;if(!(a>0))return alert('Enter an amount.');if(rem<=0.001)return alert('The sale is already fully paid.');
-  if(m!=='cash'&&a>rem+0.001)return alert('A card or transfer payment cannot be more than the amount due ('+money(rem)+').');pays.push({m,amt:r2(a)});payModal()};
- modal(`<h3>Payment · ${money(c.total)}</h3>${pays.length?`<table>${pays.map((x,i)=>`<tr><td>${MLAB[x.m]}</td><td class="ra">${money(x.amt)}</td><td class="ra"><button class="b2 sm" onclick="pays.splice(${i},1);payModal()">✕</button></td></tr>`).join('')}</table>`:''}
- <div class="fg"><label>Method<select id="pm"><option value="cash">Cash</option><option value="card">Card</option><option value="transfer">Bank transfer</option>${cust&&cust!=='P_walkin'?'<option value="credit">On account (pay later)</option>':''}</select></label><label>Amount<input id="pt" type="number" step="any" value="${rem>0?rem:''}" oninput="$('#chg').textContent=money(Math.max(0,${paid}+(+this.value||0)-${c.total}))"></label></div>
- <p class="mu">Paying with more than one method? Enter the first amount, press Add payment, then the next. For a single payment just press Complete sale.</p>
+  if(m!=='cash'&&a>rem+0.001)return alert('A card, transfer or gift card payment cannot be more than the amount due ('+money(rem)+').');
+  if(m==='gift'){const code=String($('#pg').value||'').trim().toUpperCase(),w=giftWhy(code);if(w)return alert(w);const v=vFind(code,'gift'),used=pays.filter(x=>x.m==='gift'&&x.code===code).reduce((t,x)=>t+x.amt,0);if(r2(a+used)>gBal(v)+0.001)return alert('This card has only '+money(r2(gBal(v)-used))+' left.');pays.push({m,amt:r2(a),code});return payModal()}
+  pays.push({m,amt:r2(a)});payModal()};
+ modal(`<h3>Payment · ${money(c.total)}</h3>${coupon&&c.cp>0?`<p class="ok">Coupon <b>${esc(coupon)}</b>: −${money(c.cp)} <button class="b2 sm" onclick="couponOff()">Remove</button></p>`:`<div class="tb"><input id="cp_c" placeholder="Coupon code" style="max-width:160px"><button class="b2 sm" onclick="couponApply()">Apply coupon</button></div>`}${pays.length?`<table>${pays.map((x,i)=>`<tr><td>${MLAB[x.m]}${x.code?' '+esc(x.code):''}</td><td class="ra">${money(x.amt)}</td><td class="ra"><button class="b2 sm" onclick="pays.splice(${i},1);payModal()">✕</button></td></tr>`).join('')}</table>`:''}
+ <div class="fg"><label>Method<select id="pm" onchange="$('#pgw').style.display=this.value==='gift'?'':'none'"><option value="cash">Cash</option><option value="card">Card</option><option value="transfer">Bank transfer</option><option value="gift">Gift card</option>${cust&&cust!=='P_walkin'?'<option value="credit">On account (pay later)</option>':''}</select></label><label>Amount<input id="pt" type="number" step="any" value="${rem>0?rem:''}" oninput="$('#chg').textContent=money(Math.max(0,${paid}+(+this.value||0)-${c.total}))"></label></div>
+ <div id="pgw" class="tb" style="display:none"><input id="pg" placeholder="Gift card code"></div><p class="mu">Paying with more than one method? Enter the first amount, press Add payment, then the next. For a single payment just press Complete sale.</p>
  <p>${rem>0.001?'Still to pay: <b>'+money(rem)+'</b> · ':''}Change: <b id="chg">${money(Math.max(0,-rem))}</b></p>
  <div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button class="b2" onclick="_addPay()" ${rem>0.001?'':'disabled'}>Add payment</button><button onclick="finishPOS()">Complete sale</button></div>`)}
 function finishPOS(){if(!need('pos.sell'))return;const c=calc(),shop=locOf('shop');
  if(S.settings.posSess&&!curSess())return alert('Open a POS session first.');
  if(!shop)return alert('Add a SHOP FLOOR location in Settings.');
  const sum=()=>r2(pays.reduce((a,x)=>a+x.amt,0)),pm=$('#pm'),pend=pm?+$('#pt').value:0;
- if(r2(c.total-sum())>0.001&&pend>0){if(pm.value!=='cash'&&pend>r2(c.total-sum())+0.001)return alert('A card or transfer payment cannot be more than the amount due.');pays.push({m:pm.value,amt:r2(pend)})}
+ if(r2(c.total-sum())>0.001&&pend>0){if(pm.value==='gift')return alert('Press Add payment to use a gift card.');if(pm.value!=='cash'&&pend>r2(c.total-sum())+0.001)return alert('A card or transfer payment cannot be more than the amount due.');pays.push({m:pm.value,amt:r2(pend)})}
  const rem=r2(c.total-sum());if(rem>0.001)return alert('Still '+money(rem)+' to pay. Add a payment first.');
  const given=sum(),change=r2(Math.max(0,given-c.total)),cashGiven=r2(pays.filter(x=>x.m==='cash').reduce((a,x)=>a+x.amt,0));
  if(change>cashGiven+0.001)return alert('Change can only be given back from cash.');
  let ch=change;const by={};
  for(let i=pays.length-1;i>=0;i--){let a=pays[i].amt;if(pays[i].m==='cash'&&ch>0){const t=Math.min(a,ch);a=r2(a-t);ch=r2(ch-t)}if(a>0)by[pays[i].m]=r2((by[pays[i].m]||0)+a)}
- const pl=Object.keys(by).map(m=>({m,amt:by[m]})),method=pl.length>1?'split':(pl[0]?pl[0].m:'cash'),cashAmt=by.cash||0,bankAmt=r2((by.card||0)+(by.transfer||0)),creditAmt=by.credit||0;
+ const pl=Object.keys(by).map(m=>({m,amt:by[m]})),method=pl.length>1?'split':(pl[0]?pl[0].m:'cash'),cashAmt=by.cash||0,bankAmt=r2((by.card||0)+(by.transfer||0)),creditAmt=by.credit||0,giftAmt=by.gift||0;
  if(creditAmt>0){if(!cust||cust==='P_walkin')return alert('Choose a customer before selling on account.');const cp=getById('partners',cust);if(cp&&cp.limit>0){const owed=S.invoices.filter(i=>i.custId===cust).reduce((a,i)=>a+Math.max(0,invDue(i)),0);if(r2(owed+creditAmt)>cp.limit+0.001)return alert(cp.name+' would owe '+money(owed+creditAmt)+', above the credit limit of '+money(cp.limit)+'.')}}
+ const giftUse=[];for(const x of pays.filter(x=>x.m==='gift')){const e=giftUse.find(g=>g.code===x.code);if(e)e.amt=r2(e.amt+x.amt);else giftUse.push({code:x.code,amt:x.amt})}
+ for(const g of giftUse){const w=giftWhy(g.code);if(w)return alert(g.code+': '+w);const v=vFind(g.code,'gift');if(g.amt>gBal(v)+0.001)return alert(g.code+' has only '+money(gBal(v))+' left.')}
+ if(c.cp>0&&couponWhy(coupon,r2(c.net+c.cp)))return alert(couponWhy(coupon,r2(c.net+c.cp)));
  const idx=stockIdx(cur()),need_={};cart.forEach(l=>need_[l.p]=(need_[l.p]||0)+cartUnits(l));
  const short=Object.keys(need_).filter(id=>(idx[shop.id+'|'+id]||0)<need_[id]).map(p=>({p}));
  if(short.length&&!confirm('Not enough shop-floor stock for: '+short.map(l=>prod(l.p).name).join(', ')+'. Continue anyway?'))return;
@@ -3268,13 +3313,13 @@ function finishPOS(){if(!need('pos.sell'))return;const c=calc(),shop=locOf('shop
  const av=availList(cur(),'shop'),lotsBy=c.lines.map(l=>posAlloc(av,l.p,l.q)),nolot=c.lines.filter((l,i)=>tracked(l.p)&&lotsBy[i].some(x=>!x.lot));
  if(nolot.length&&!confirm('No valid (unexpired) lot on the shop floor for: '+nolot.map(l=>prod(l.p).name).join(', ')+'. Sell anyway?'))return;
  const ss=curSess();
- const s={id:nid('S'),no:nextNo('POS'),branchId:cur(),sessId:ss?ss.id:'',date:today(),t:now(),custId:isC||cust?cust:'',lines:c.lines.map((l,i)=>({p:l.p,q:l.q,pk:l.pk,price:l.price,d:l.d,g:l.g,net:l.net,tax:l.tax,tr:l.tr,rv:l.rv,cost:l.cost,lots:lotsBy[i]})),orderDisc:disc,gross:c.gross,disc:c.disc,net:c.net,tax:c.tax,total:c.total,method,pays:pl,tendered:given,change,redeemPts:c.pts,earned:c.earn,by:U.id,byName:U.name,apprBy:apprU?apprU.name:'',...(ovInfo?{ov:ovInfo}:{})};
+ const s={id:nid('S'),no:nextNo('POS'),branchId:cur(),sessId:ss?ss.id:'',date:today(),t:now(),custId:isC||cust?cust:'',lines:c.lines.map((l,i)=>({p:l.p,q:l.q,pk:l.pk,price:l.price,d:l.d,g:l.g,net:l.net,tax:l.tax,tr:l.tr,rv:l.rv,cp:l.cp||0,cost:l.cost,lots:lotsBy[i]})),orderDisc:disc,gross:c.gross,disc:c.disc,net:c.net,tax:c.tax,total:c.total,method,pays:pl,tendered:given,change,redeemPts:c.pts,earned:c.earn,coupon:c.cp>0?coupon:'',couponAmt:c.cp||0,gifts:giftUse,by:U.id,byName:U.name,apprBy:apprU?apprU.name:'',...(ovInfo?{ov:ovInfo}:{})};
  let cogs=0;c.lines.forEach((l,i)=>{cogs+=l.q*l.cost;lotsBy[i].forEach(x=>mv(l.p,shop.id,-x.q,'sale',s.no,l.cost,x.lot))});S.sales.push(s);
- je(s.no,'POS sale',[{acc:'1000',dr:cashAmt},{acc:'1010',dr:bankAmt},{acc:'1100',dr:creditAmt},{acc:'4010',dr:c.disc},{acc:'4000',cr:c.gross},{acc:'2200',cr:c.tax},{acc:'5000',dr:r2(cogs)},{acc:'1200',cr:r2(cogs)}]);
+ je(s.no,'POS sale',[{acc:'1000',dr:cashAmt},{acc:'1010',dr:bankAmt},{acc:'1100',dr:creditAmt},{acc:'2300',dr:giftAmt},{acc:'4010',dr:c.disc},{acc:'4000',cr:c.gross},{acc:'2200',cr:c.tax},{acc:'5000',dr:r2(cogs)},{acc:'1200',cr:r2(cogs)}]);
  if(creditAmt>0){const iv={id:nid('IN'),no:nextNo('INV'),branchId:cur(),doId:'',custId:cust,date:today(),t:now(),net:creditAmt,tax:0,total:creditAmt,saleId:s.id,saleNo:s.no,pos:true,u:now()};S.invoices.push(iv);s.invId=iv.id}
  if(isC){if(c.pts)S.points.push({id:nid('LP'),t:now(),branchId:cur(),cust:cust,pts:-c.pts,type:'redeem',ref:s.no});if(c.earn)S.points.push({id:nid('LP'),t:now(),branchId:cur(),cust:cust,pts:c.earn,type:'earn',ref:s.no})}
  if(apprU)log('discount approved',s.no+' max '+c.maxD+'% by '+apprU.name);
- fire('sale.completed',s);pays=[];cart=[];disc=0;redeem=0;cust='';apprU=null;ovInfo=null;save();closeM();render();receipt(s.id)}
+ fire('sale.completed',s);pays=[];cart=[];coupon='';disc=0;redeem=0;cust='';apprU=null;ovInfo=null;save();closeM();render();receipt(s.id)}
 
 /* ============ pricing: cost + markup for pieces and any number of pack sizes ============ */
 let invTab='stock',prF='',prT='';

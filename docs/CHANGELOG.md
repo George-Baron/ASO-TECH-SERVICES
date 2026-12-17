@@ -110,3 +110,11 @@
 - **Ask about stock** (Worker mode and Inventory, tab "Ask"): fixed question types answered from your own records (how many, where is, low, out of stock, expiring in N days, best sellers, slow stock, stock value, price, last received/sold). Not an AI model; it says when it does not understand. Costs and stock value are hidden from roles without cost access.
 - Refactor: `adjForm` and `dmgNew` callbacks moved into `adjSubmit` and `dmgPost`.
 - Tests: `tests/worker_mode_test.py`.
+
+## Coupons and gift cards, small gaps closed
+- **Coupons** (percent or fixed amount, minimum spend, use limit, dates) and **gift cards** (prepaid; money held in new account 2300 Gift Card Liability) on the POS payment screen; new page Coupons & gifts. Balances and use counts are worked out from sales, so cashiers (who cannot write new collections) still work and several tills stay consistent. Known limit: two offline tills can spend the same last balance. Returns do not refund to a gift card or restore a coupon use.
+- A recalled lot (open recall) can no longer be received on a purchase order.
+- Web orders: the delivery fee is added to the invoice when delivered (new account 4030 Delivery Fees) and the card payment is recorded against the invoice (bank 1010).
+- Online prices now use price rules that need no customer and no minimum quantity (press Publish again after changing a rule).
+- Added `docs/REAL_SYSTEM_TEST_CHECKLIST.md`.
+- Tests: `tests/coupons_giftcards_test.py`, `tests/small_gaps_test.py`.

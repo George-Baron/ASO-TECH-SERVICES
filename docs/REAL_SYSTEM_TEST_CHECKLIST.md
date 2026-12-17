@@ -1,0 +1,49 @@
+# Real-system test checklist
+
+Everything here has passed automated tests on a laptop with no internet. These steps are the ones only you can do, on your real accounts. Tick each one. If a step fails, write down the exact message and send it to me.
+
+Rules: never paste the Supabase **service_role** key or the Paystack **secret** key into the app, `config.js`, GitHub or chat. Use a Paystack **test** key first.
+
+## A. Upload and open
+1. In VS Code, copy these into the repo and push: `index.html`, `store.html`, `supabase_ecommerce.sql`, the `docs/`, `tests/` and `supabase/functions/` folders.
+2. Wait about one minute, then open the GitHub Pages link. Press Ctrl+Shift+R (hard refresh).
+3. Sign in as the administrator. Expected: the menu shows Worker mode, Coupons & gifts and Online store.
+
+## B. Database (Supabase)
+1. Open the SQL editor and run `supabase_ecommerce.sql` once. Expected: success, no red error.
+2. Table editor: confirm `web_config`, `web_products`, `web_orders` exist.
+3. Make a test user for each of these roles: cashier, storekeeper (warehouse), manager. Sign in as each on a second browser.
+   - Manager creates a coupon and a gift card. Expected: saved, and visible after refresh.
+   - Cashier opens POS and applies the coupon, pays part with the gift card. Expected: the sale completes and the gift balance drops on the manager's screen after sync.
+   - Storekeeper opens Worker mode, scans a product, counts it. Expected: works; the cashier has no Worker mode.
+4. Reminder: cashier cannot write new collections to the database. Coupons and gift card balances are therefore worked out from sales, which cashiers can write. Confirm the balance is right on the manager screen.
+
+## C. Two devices at once
+1. Open the app on two phones or laptops, same branch, different users.
+2. Sell the same product on both within a minute. Expected: after sync both show the right stock.
+3. Turn one device offline (airplane mode), sell, turn it back on. Expected: the sale appears on the other device.
+4. Try to spend the same gift card on both devices while offline. Expected: the balance can go below zero. This is a known limit; the Coupons page shows it.
+
+## D. Online store and Paystack (test mode)
+1. Online store → Settings: switch the store open, set the delivery fee.
+2. Catalogue: tick two products, press Publish to web.
+3. Set secrets (in a terminal, not in code): `supabase secrets set PAYSTACK_SECRET_KEY=sk_test_...` then deploy `paystack-init` and `paystack-webhook` (steps in `docs/ECOMMERCE_SETUP.md`). In the Paystack dashboard set the webhook URL to the `paystack-webhook` function URL.
+4. Open `store.html` on your phone. Add to cart, check out with the Paystack test card.
+5. Expected: order shows as paid in Online store. Confirm it. A draft delivery order appears.
+6. Pick, load and deliver it. Expected: the invoice has goods plus the delivery fee, and is already paid (bank 1010 up, receivable 0).
+7. Place a second order and cancel it. Expected: stock returns to the web shelf.
+8. Check the track link `?track=...` shows the order status.
+
+## E. Phone
+1. Open the app on a phone (Chrome on Android if you can). Add to home screen.
+2. Worker mode: type a barcode and press Find. Then try Use camera to scan. If the camera does not open, your browser lacks `BarcodeDetector`; a Bluetooth scanner still works.
+3. Count something above the approval limit (set in Inventory → Approvals). Expected: it becomes a request for the manager.
+
+## F. Render server
+1. Follow `render-server/` README, deploy on your Render account.
+2. Sign in from the app through it. Expected: sync works the same as direct.
+
+## G. Money sanity (do this once before showing the buyer)
+1. Accounting → Trial balance: debits equal credits.
+2. 2300 Gift Card Liability equals the unspent gift card balance.
+3. Inventory → Valuation: weighted average value matches account 1200.
