@@ -87,3 +87,7 @@
 - "Create draft purchase orders" reuses the existing reorder routine (drafts per vendor, products with no vendor are listed).
 - Read-only apart from draft POs. Not done: promotions or stock-outs adjusting the history, multi-step lead-time distributions.
 - Tests: `tests/forecast_test.py` (16 checks).
+
+## Inventory phase 9 and online store
+- Phase 9: see the forecast entry above.
+- Online store (stages 1-3): `supabase_ecommerce.sql`, ERP "Online store" page (orders, catalogue publish, store settings, confirm to delivery order, status sync), `store.html`, Paystack Edge Functions, `docs/ECOMMERCE_SETUP.md`. Tests: `tests/ecommerce_sql_test.sh` (44), `tests/web_orders_erp_test.py` (24), `tests/storefront_test.py` (23), `supabase/functions/_shared/paystack.test.mjs`.
