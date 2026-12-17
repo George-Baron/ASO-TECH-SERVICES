@@ -55,4 +55,4 @@ Date: 2026-12-15. Method: read the code (`index.html`, `supabase_*.sql`) and ran
 9. **(DONE) Replenishment and forecasting:** EOQ, exponential smoothing, seasonality, accuracy tracking.
 10. **(DONE) Reports:** aging, turnover, fill rate, stockout rate, scheduled and custom reports.
 11. **(DONE) Roles and workflow:** inventory roles, adjustment approval limits, rule builder.
-12. **Mobile worker mode and AI Q&A.**
+12. **(DONE) Mobile worker mode and stock questions:** scan, count, move, damage; fixed-question stock Q&A (not an AI model).

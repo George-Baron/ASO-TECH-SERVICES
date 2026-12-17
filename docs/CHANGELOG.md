@@ -103,3 +103,10 @@
 - Inventory → Rules: simple rule builder. When: stock is low (reorder point or a number), stock expires within N days, stock below zero, stock not selling in N days (optional minimum value), large adjustment in the last 7 days (minimum value). Then: show an alert, or (low stock only) create draft purchase orders once a day per rule for products with a vendor. Rules run when the Rules page is opened or "Check now" is pressed; there is no background server.
 - Approval is enforced by the app. The database does not yet refuse a hand-made write to the approval records (the database role list is unchanged).
 - Tests: `tests/adjustment_rules_test.py` (28 checks).
+
+## Inventory Phase 12: worker mode and stock questions
+- New **Worker mode** page (phone friendly, for anyone with stock access): scan or type a barcode, SKU or name, see stock per place and lot, then Count/correct, Move, or Report damaged. These reuse the normal code, so the Phase 11 approval limit and the damage approval still apply.
+- Camera scanning works only in browsers that support `BarcodeDetector` (Chrome on Android). Not tested on a real phone. Hardware and Bluetooth scanners that type into the box work everywhere.
+- **Ask about stock** (Worker mode and Inventory, tab "Ask"): fixed question types answered from your own records (how many, where is, low, out of stock, expiring in N days, best sellers, slow stock, stock value, price, last received/sold). Not an AI model; it says when it does not understand. Costs and stock value are hidden from roles without cost access.
+- Refactor: `adjForm` and `dmgNew` callbacks moved into `adjSubmit` and `dmgPost`.
+- Tests: `tests/worker_mode_test.py`.
