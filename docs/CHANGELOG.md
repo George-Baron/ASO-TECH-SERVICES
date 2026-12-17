@@ -96,3 +96,10 @@
 - Inventory → Reports: stock aging (FIFO layer age in 6 buckets plus unknown age), turnover (units sold ÷ average stock, annualised, days of stock, overall turns), fill rate (units and lines on delivered delivery orders, short deliveries listed), stockout rate (share of days a selling product had nothing, counted only after its first stock). Period 30/90/180/365 days. CSV download on each.
 - My reports: saved custom stock lists (columns, category, on-hand range, sort), CSV download, soft delete, schedule (daily, weekly, monthly) that shows "due" when the app is opened. Not emailed (needs the Render server).
 - Read-only. Tests: `tests/inventory_reports_test.py`.
+
+## Inventory phase 11: approvals and rules
+- New permission `stock.approve` (Manager, Inventory Manager, Administrator). The existing Warehouse and Inventory roles are kept; no new database role names, so no SQL change.
+- Manual stock adjustments now need a reason (7 choices plus a note). A setting (Inventory → Approvals → Set approval limit, default 0 = none) sends adjustments worth more than the limit to an approval queue when the person cannot approve. Nothing moves until an approver confirms; approver cannot approve their own request; if stock changed meanwhile the approver is warned and the counted quantity is posted; requester can withdraw; reject needs a reason.
+- Inventory → Rules: simple rule builder. When: stock is low (reorder point or a number), stock expires within N days, stock below zero, stock not selling in N days (optional minimum value), large adjustment in the last 7 days (minimum value). Then: show an alert, or (low stock only) create draft purchase orders once a day per rule for products with a vendor. Rules run when the Rules page is opened or "Check now" is pressed; there is no background server.
+- Approval is enforced by the app. The database does not yet refuse a hand-made write to the approval records (the database role list is unchanged).
+- Tests: `tests/adjustment_rules_test.py` (28 checks).
