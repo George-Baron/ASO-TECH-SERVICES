@@ -176,7 +176,7 @@ function mkUser(name,username,role,branchId,pw){const salt=Math.random().toStrin
 /* ============ roles & permissions ============ */
 const ROLES={
  admin:{label:'Administrator',p:['*']},
- manager:{label:'Manager',p:['v:dash','v:pos','v:po','v:stock','v:dos','v:ret','v:prods','v:partners','v:acct','v:set','scope.all','sync','audit','pos.sell','pos.disc','pos.disc.high','po.create','po.receive','bill.create','pay','stock.move','xfer','stock.adjust','v:quotes','v:sales','do.create','do.pick','do.load','do.deliver','prod.edit','partner.edit','return.make','return.approve','return.vendor','je.manual','loyalty.adjust','putaway.edit','landed.cost','po.approve','vendor.price','bill.override','pos.session','period.close']},
+ manager:{label:'Manager',p:['v:dash','v:web','v:pos','v:po','v:stock','v:dos','v:ret','v:prods','v:partners','v:acct','v:set','scope.all','sync','audit','pos.sell','pos.disc','pos.disc.high','po.create','po.receive','bill.create','pay','stock.move','xfer','stock.adjust','v:quotes','v:sales','do.create','do.pick','do.load','do.deliver','prod.edit','partner.edit','return.make','return.approve','return.vendor','je.manual','loyalty.adjust','putaway.edit','landed.cost','po.approve','vendor.price','bill.override','pos.session','period.close']},
  purchasing:{label:'Purchasing',p:['v:dash','v:po','v:stock','v:prods','v:partners','v:ret','po.create','bill.create','landed.cost','vendor.price','prod.edit','partner.edit','return.vendor']},
  warehouse:{label:'Warehouse / Logistics',p:['v:dash','v:stock','v:po','v:dos','v:ret','v:prods','po.receive','stock.move','xfer','stock.adjust','putaway.edit','do.pick','do.load','do.deliver','return.vendor']},
  sales:{label:'Sales / POS',p:['v:dash','v:pos','v:dos','v:ret','v:prods','v:partners','pos.sell','pos.disc','pos.session','v:quotes','v:sales','do.create','partner.edit','return.make']},
@@ -240,7 +240,7 @@ function migrate(){COLL.forEach(c=>S[c]=S[c]||[]);S.seq=S.seq||{};S.settings=Obj
  S.accounts.forEach(a=>{if(a.bank===undefined&&(a.id==='1000'||a.id==='1010'))a.bank=true})}
 
 /* ============ shell ============ */
-const NAV=[['dash','Dashboard'],['ops','Operations'],['pos','POS'],['sales','Sales'],['po','Purchases'],['stock','Inventory'],['mfg','Manufacturing'],['qm','Quality'],['wms','Warehouse tasks'],['proj','Projects'],['bi','Insights'],['crm','CRM'],['hr','HR & Payroll'],['dos','Deliveries'],['quotes','Quotations'],['ret','Returns'],['prods','Products'],['partners','Contacts'],['acct','Accounting'],['studio','Studio'],['set','Settings']];
+const NAV=[['dash','Dashboard'],['ops','Operations'],['pos','POS'],['sales','Sales'],['po','Purchases'],['stock','Inventory'],['web','Online store'],['mfg','Manufacturing'],['qm','Quality'],['wms','Warehouse tasks'],['proj','Projects'],['bi','Insights'],['crm','CRM'],['hr','HR & Payroll'],['dos','Deliveries'],['quotes','Quotations'],['ret','Returns'],['prods','Products'],['partners','Contacts'],['acct','Accounting'],['studio','Studio'],['set','Settings']];
 const IC={
 wms:'<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',proj:'<rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="12" height="4" rx="1"/><rect x="3" y="16" width="16" height="4" rx="1"/>',bi:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',crm:'<circle cx="9" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M17 3a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-3-4"/>',hr:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 10h8M8 14h5"/>',
 mfg:'<path d="M2 20h20V10l-6 4V10l-6 4V4H6v16"/>',qm:'<path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/>',
@@ -248,6 +248,7 @@ ops:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
 dash:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
 pos:'<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/>',
 po:'<path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+web:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
 stock:'<path d="M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7z"/><path d="M3.3 7L12 12l8.7-5M12 22V12"/>',
 dos:'<rect x="1" y="3" width="15" height="13"/><path d="M16 8h4l3 3v5h-7z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>',
 ret:'<path d="M1 4v6h6"/><path d="M3.5 15a9 9 0 1 0 2.1-9.4L1 10"/>',
@@ -283,7 +284,7 @@ function render(){
  if(!S.users.length){shell();$('#main').innerHTML=setupPage();return}
  if(!U){shell();$('#main').innerHTML=loginPage();return}
  if(!can('v:'+page))page=homePage();
- shell();$('#main').innerHTML=({dash,pos:posPage,po:poPage,stock:stockPage,dos:dosPage,quotes:quotesPage,sales:salesPage,ops:opsPage,mfg:mfgPage,qm:qmPage,crm:crmPage,hr:hrPage,wms:wmsPage,proj:projPage,bi:biPage,ret:retPage,prods:prodsPage,partners:partnersPage,acct:acctPage,studio:studioPage,set:settingsPage})[page]()}
+ shell();$('#main').innerHTML=({dash,pos:posPage,po:poPage,stock:stockPage,web:webPage,dos:dosPage,quotes:quotesPage,sales:salesPage,ops:opsPage,mfg:mfgPage,qm:qmPage,crm:crmPage,hr:hrPage,wms:wmsPage,proj:projPage,bi:biPage,ret:retPage,prods:prodsPage,partners:partnersPage,acct:acctPage,studio:studioPage,set:settingsPage})[page]()}
 const ro=()=>scope()==='ALL'||scope().startsWith('CO:')?'<p class="mu">Viewing '+(scope()==='ALL'?'all branches':'a whole company')+'. Actions are recorded for this device\'s branch.</p>':'';
 const search=ph=>`<input id="q" placeholder="${ph||'Search…'}" value="${esc(q)}" oninput="setQ(this.value)">`;
 const firstN=(arr,f,n)=>{const o=[];for(let i=0;i<arr.length&&o.length<n;i++)if(f(arr[i]))o.push(arr[i]);return o};
@@ -2069,7 +2070,7 @@ Object.assign(ROLES,{
  supervisor:{label:'POS Supervisor',p:['v:pos','v:sales','v:ret','pos.sell','pos.disc','pos.session','pos.oversell','return.make','return.approve','loyalty.adjust']},
  inventory:{label:'Inventory Manager',p:['v:dash','v:stock','v:prods','v:po','v:dos','v:ret','v:wms','v:cost','wms.work','po.receive','stock.move','xfer','stock.adjust','putaway.edit','do.pick','do.load','do.deliver','prod.edit','return.vendor','v:ops']},
  purchasing_mgr:{label:'Purchasing Manager',p:['v:dash','v:po','v:stock','v:prods','v:partners','v:ret','v:bi','v:proj','v:cost','v:ops','po.create','po.approve','bill.create','bill.override','landed.cost','vendor.price','prod.edit','partner.edit','return.vendor']},
- sales_mgr:{label:'Sales Manager',p:['v:dash','v:pos','v:sales','v:quotes','v:dos','v:ret','v:prods','v:partners','v:crm','v:bi','v:proj','v:ops','scope.all','pos.sell','pos.disc','pos.disc.high','pos.session','do.create','partner.edit','return.make','return.approve','loyalty.adjust','crm.edit']},
+ sales_mgr:{label:'Sales Manager',p:['v:dash','v:web','v:pos','v:sales','v:quotes','v:dos','v:ret','v:prods','v:partners','v:crm','v:bi','v:proj','v:ops','scope.all','pos.sell','pos.disc','pos.disc.high','pos.session','do.create','partner.edit','return.make','return.approve','loyalty.adjust','crm.edit']},
  production:{label:'Production & Quality',p:['v:mfg','v:qm','v:stock','v:prods','v:wms','v:cost','v:ops','mfg.manage','qm.manage','wms.work']},
  hr:{label:'HR Officer',p:['v:hr','hr.manage']},
  driver:{label:'Delivery Driver',p:['v:dos','do.deliver']},
@@ -2750,6 +2751,72 @@ window.fcSet=()=>{if(!need('settings'))return;openForm('Forecast settings',[{k:'
 window.fcMakePO=()=>{if(!need('po.create'))return;const R=fcData().rows.filter(r=>r.sug>0);if(!R.length)return alert('Nothing to order.');
  if(!confirm('Create draft purchase orders for '+R.length+' product(s)? They stay as drafts until you confirm them.'))return;
  const res=postReorder(R.map(r=>({p:r.p.id,q:r.sug})));save();if(CLOUD)pushNow();alert((res.made.length?'Created: '+res.made.join(', ')+'. ':'')+(res.skip.length?'No vendor set for: '+res.skip.slice(0,8).join(', ')+(res.skip.length>8?'…':'')+'.':''));render()};
+
+/* ============ online store: ERP side. Catalogue publishing, web orders -> delivery orders, status sync ============ */
+const WEBX=new Set(['quarantine','issuing','dispatch','receiving']);
+function webAvail(b){const m=lotStock(b),cons=consLoc(),by={};
+ for(const k in m){const q=m[k];if(q<=0)continue;const [l,p]=k.split('|');const L=getById('locations',l);if(!L||cons.has(l)||WEBX.has(L.type)||CONT.has(L.type))continue;by[p]=r3((by[p]||0)+q)}
+ for(const d of S.dos)if(d.branchId===b&&d.status==='draft')for(const l of d.lines||[])if(by[l.p])by[l.p]=r3(by[l.p]-(l.q||0));
+ const rs=xfReserved(b);for(const p in rs)if(by[p])by[p]=r3(by[p]-rs[p]);return by}
+let webLoaded=false,webTab='orders',webRows=[],webFilter='open',webMsg='',webQ='',webBusy=false;
+function webSB(){if(!CLOUD)throw new Error('The online store needs the cloud connection. Sign in with internet.');return SB}
+const webErr=r=>{if(r.error)throw new Error(r.error.message||String(r.error));return r.data};
+async function webLoad(){try{webBusy=true;const d=webErr(await webSB().from('web_orders').select('*').order('created_at',{ascending:false}).limit(300));webRows=d||[];webMsg=''}catch(e){webMsg=e.message}finally{webBusy=false;if(page==='web')render()}}
+function webPage(){if(!can('v:web'))return '<p class="mu">You do not have permission for web orders.</p>';
+ const tabs=`<div class="tb"><button class="${webTab==='orders'?'':'b2'}" onclick="webTab='orders';webLoad()">Orders</button><button class="${webTab==='cat'?'':'b2'}" onclick="webTab='cat';render()">Catalogue</button><button class="${webTab==='set'?'':'b2'}" onclick="webTab='set';render()">Store settings</button></div>`;
+ return `<h2>Online store</h2>${ro()}${tabs}${webMsg?`<p class="mu"><b>${esc(webMsg)}</b></p>`:''}${webTab==='cat'?webCat():webTab==='set'?webSet():webOrders()}`}
+function webOrders(){if(!webLoaded&&CLOUD&&!webBusy){webLoaded=true;setTimeout(webLoad,0)}const L=webRows.filter(o=>webFilter==='all'||(webFilter==='open'?['new','confirmed','packed','out'].includes(o.status):o.status===webFilter));
+ const T={new:'new',confirmed:'confirmed',packed:'packing',out:'out for delivery',delivered:'delivered',cancelled:'cancelled'};
+ return `<div class="tb"><select onchange="webFilter=this.value;render()">${['open','new','delivered','cancelled','all'].map(x=>`<option value="${x}" ${webFilter===x?'selected':''}>${x==='open'?'Open orders':x[0].toUpperCase()+x.slice(1)}</option>`).join('')}</select><button class="b2" onclick="webLoad()">${webBusy?'Loading…':'Refresh'}</button>${B('do.create','<button class="b2" onclick="webSync()">Update statuses from deliveries</button>')}</div>
+ <div class="tw pn"><table><tr><th>Order</th><th>Placed</th><th>Customer</th><th>Items</th><th class="ra">Total</th><th>Payment</th><th>Status</th><th></th></tr>${L.map(o=>`<tr><td>${esc(o.order_no)}${o.erp_do?'<br><small class="mu">'+esc(o.erp_do)+'</small>':''}</td><td>${esc(String(o.created_at).slice(0,16).replace('T',' '))}</td><td>${esc(o.customer_name)}<br><small class="mu">${esc(o.phone)}</small></td><td>${o.items.map(i=>esc(i.name)+' × '+i.q).join(', ')}</td><td class="ra">${money(o.total)}</td><td>${o.pay_method==='cod'?'Pay on delivery':'Card'} <span class="tag">${o.pay_status}</span></td><td><span class="tag">${T[o.status]||o.status}</span></td><td class="ra"><button class="b2 sm" onclick="webView('${o.id}')">Open</button>${o.status==='new'?B('do.create',` <button class="sm" onclick="webConfirm('${o.id}')">Confirm</button> <button class="b2 sm" onclick="webCancel('${o.id}')">Cancel</button>`):''}</td></tr>`).join('')||`<tr><td colspan="8" class="mu">${webRows.length?'No orders in this group.':'No orders loaded yet. Press Refresh.'}</td></tr>`}</table></div>`}
+window.webView=id=>{const o=webRows.find(x=>x.id===id);if(!o)return;modal(`<h3>${esc(o.order_no)}</h3><p><b>${esc(o.customer_name)}</b> · ${esc(o.phone)}${o.email?' · '+esc(o.email):''}<br>${esc(o.address)}${o.city?', '+esc(o.city):''}</p>${o.note?`<p class="mu">Note: ${esc(o.note)}</p>`:''}<div class="tw"><table><tr><th>Item</th><th class="ra">Qty</th><th class="ra">Price</th></tr>${o.items.map(i=>`<tr><td>${esc(i.name)}</td><td class="ra">${i.q}</td><td class="ra">${money(i.price)}</td></tr>`).join('')}<tr><td colspan="2">Delivery</td><td class="ra">${money(o.delivery_fee)}</td></tr><tr><td colspan="2"><b>Total</b></td><td class="ra"><b>${money(o.total)}</b></td></tr></table></div><p class="mu">${o.pay_method==='cod'?'Pay on delivery':'Card payment'} · ${o.pay_status}${o.pay_ref?' · ref '+esc(o.pay_ref):''}</p><div class="ac"><button onclick="closeM()">Close</button></div>`,true)};
+function webCust(o){const ph=o.phone.replace(/\D/g,'').slice(-9);let c=S.partners.find(p=>!p.del&&p.type!=='vendor'&&(p.phone||'').replace(/\D/g,'').slice(-9)===ph&&ph.length>=7);
+ if(!c){c={id:nid('C'),name:o.customer_name,type:'customer',phone:o.phone,email:o.email||'',disc:0,terms:0,u:now()};S.partners.push(c)}return c}
+window.webConfirm=async id=>{if(!need('do.create'))return;const o=webRows.find(x=>x.id===id);if(!o||o.status!=='new')return;if(webBusy)return;
+ if((S.settings.webBranch||cur())!==cur())return alert('Confirm web orders at the web branch: '+brName(S.settings.webBranch));
+ for(const i of o.items)if(!getById('products',i.p))return alert('Product '+i.name+' no longer exists in the ERP.');
+ if(o.pay_method==='paystack'&&o.pay_status!=='paid'&&!confirm('This card order has NOT been paid yet. Confirm anyway?'))return;
+ webBusy=true;const n0=S.partners.length;let d=null;
+ try{const c=webCust(o);d={id:nid('DO'),no:nextNo('DO'),branchId:cur(),date:today(),t:now(),custId:c.id,x:{},lines:o.items.map(i=>({p:i.p,q:+i.q,price:+i.price,d:0})),picks:[],status:'draft',u:now(),by:U.id,webNo:o.order_no,webId:o.id,webPaid:o.pay_status==='paid'?o.pay_ref||'paid':'',webFee:+o.delivery_fee||0,webAddr:o.address+(o.city?', '+o.city:'')};
+  S.dos.push(d);webErr(await webSB().rpc('web_set_status',{oid:o.id,st:'confirmed',do_no:d.no,cust:c.id}));
+  log('web order confirmed',o.order_no+' → '+d.no);fire('do.created',d);save();alert(o.order_no+' confirmed as delivery order '+d.no+'.'+(o.delivery_fee>0?' Delivery fee '+money(o.delivery_fee)+' is not on the delivery order; add it when invoicing.':'')+(d.webPaid?' It was paid by card ('+d.webPaid+'): do not collect payment again.':''))}
+ catch(e){if(d){const i=S.dos.indexOf(d);if(i>=0)S.dos.splice(i,1)}S.partners.length=n0;alert(e.message)}
+ finally{webBusy=false}await webLoad()};
+window.webCancel=async id=>{if(!need('do.create'))return;const o=webRows.find(x=>x.id===id);if(!o||o.status!=='new')return;if(!confirm('Cancel '+o.order_no+'? The stock goes back on the web shelf.'))return;
+ try{webErr(await webSB().rpc('web_set_status',{oid:id,st:'cancelled'}));log('web order cancelled',o.order_no)}catch(e){alert(e.message)}await webLoad()};
+window.webSync=async()=>{if(!need('do.create'))return;let n=0;
+ try{for(const o of webRows.filter(x=>['confirmed','packed','out'].includes(x.status)&&x.erp_do)){const d=S.dos.find(z=>z.no===o.erp_do);if(!d)continue;
+  const want=d.status==='cancelled'?'cancelled':d.status==='delivered'?'delivered':d.status==='loaded'?'out':d.status==='picked'?'packed':'confirmed';if(want===o.status)continue;
+  try{webErr(await webSB().rpc('web_set_status',{oid:o.id,st:want}));n++}catch(e){/* a step that is not allowed is skipped; the next press retries */}}
+  webMsg=n+' order(s) updated.'}catch(e){webMsg=e.message}await webLoad()};
+/* ---- catalogue ---- */
+function webCat(){const q=webQ.toLowerCase(),av=webAvail(S.settings.webBranch||cur());
+ const L=S.products.filter(p=>!pHidden(p)&&(!q||(p.name+' '+(p.sku||'')+' '+(p.category||'')).toLowerCase().includes(q)));const shown=S.products.filter(p=>!pHidden(p)&&p.webShow).length;
+ return `<p class="mu">Tick the products to sell online, then press <b>Publish to web</b>. Customers see the name, picture, price and what is left. ${shown} product(s) ticked. Stock is counted at the web branch (${esc(brName(S.settings.webBranch||cur()))}) after delivery orders, transfers and unconfirmed web orders. Prices are the normal selling price; price rules and promotions are not applied online.</p>
+ <div class="tb"><input placeholder="Search products" value="${esc(webQ)}" onchange="webQ=this.value;render()">${B('prod.edit',`<button class="b2" onclick="webTickAll(true)">Tick all shown</button><button class="b2" onclick="webTickAll(false)">Untick all shown</button>`)}${B('prod.edit','<button onclick="webPublish()">Publish to web</button>')}</div>
+ <div class="tw pn"><table><tr><th>Online</th><th>Product</th><th>Category</th><th class="ra">Price</th><th class="ra">Available</th><th>Picture</th></tr>${L.slice(0,200).map(p=>`<tr><td><input type="checkbox" ${p.webShow?'checked':''} onchange="webTick('${p.id}',this.checked)"></td><td>${esc(p.name)}</td><td>${esc(p.category||'')}</td><td class="ra">${money(p.price)}</td><td class="ra">${Math.max(0,av[p.id]||0)}</td><td>${/^https:\/\//.test(p.img||'')?'yes':'<span class="mu">none</span>'}</td></tr>`).join('')||'<tr><td colspan="6" class="mu">No products.</td></tr>'}</table></div>${L.length>200?'<p class="mu">First 200 shown. Search to narrow.</p>':''}`}
+window.webTick=(id,v)=>{if(!can('prod.edit'))return;const p=getById('products',id);if(!p)return;p.webShow=!!v;touch(p);save()};
+window.webTickAll=v=>{if(!need('prod.edit'))return;const q=webQ.toLowerCase();const L=S.products.filter(p=>!pHidden(p)&&(!q||(p.name+' '+(p.sku||'')+' '+(p.category||'')).toLowerCase().includes(q)));if(!confirm((v?'Tick ':'Untick ')+L.length+' product(s)?'))return;L.forEach(p=>{if(!!p.webShow!==v){p.webShow=v;touch(p)}});save();render()};
+window.webPublish=async()=>{if(!need('prod.edit'))return;if(webBusy)return;const b=S.settings.webBranch||cur();if(b!==cur())return alert('Publish from the web branch: '+brName(b));
+ webBusy=true;try{const sb=webSB(),open={};const oq=webErr(await sb.rpc('web_open_qty'))||[];oq.forEach(r=>open[r.p]=+r.q);
+  const av=webAvail(b),rows=[],hide=[];
+  for(const p of S.products){if(p.webShow&&!pHidden(p)){rows.push({id:p.id,sku:p.sku||'',name:p.name,category:p.category||'',subcategory:p.sub||'',price:r2(+p.price||0),stock:Math.max(0,Math.floor((av[p.id]||0)-(open[p.id]||0))),descr:String(p.descr||'').slice(0,500),img:/^https:\/\//.test(p.img||'')?p.img:'',visible:true,updated_at:new Date().toISOString()});p.webPub=true}
+   else if(p.webPub){hide.push({id:p.id,sku:p.sku||'',name:p.name,price:r2(+p.price||0),stock:0,visible:false,updated_at:new Date().toISOString()});p.webPub=false}}
+  const all=rows.concat(hide);for(let i=0;i<all.length;i+=400)webErr(await sb.from('web_products').upsert(all.slice(i,i+400),{onConflict:'id'}));
+  all.forEach(r=>{const p=getById('products',r.id);if(p)touch(p)});log('web catalogue published',rows.length+' shown, '+hide.length+' hidden');save();webMsg='Published '+rows.length+' product(s), hid '+hide.length+'.'}
+ catch(e){webMsg=e.message}finally{webBusy=false;render()}};
+/* ---- settings ---- */
+let webCfgRow=null;
+function webSet(){if(!webCfgRow&&CLOUD&&!webBusy)webCfgLoad();const c=webCfgRow;
+ return `<p class="mu">The store stays <b>closed</b> until you open it here. Orders are checked and priced by the database, not by the customer's browser.</p>
+ ${c?`<div class="pn"><p>Store: <b>${c.enabled?'OPEN':'closed'}</b> · Delivery fee ${money(c.delivery_fee)} · Free delivery over ${c.free_over>0?money(c.free_over):'never'} · Limit ${c.max_per_hour} orders per hour</p><div class="tb">${B('settings','<button onclick="webCfgEdit()">Change store settings</button>')}</div></div>`:'<p class="mu">Loading… (needs internet and supabase_ecommerce.sql run in Supabase)</p>'}
+ <div class="pn"><p>Web branch (the branch that fills web orders): <b>${esc(brName(S.settings.webBranch||cur()))}</b></p><div class="tb">${B('settings','<button class="b2" onclick="webBranchHere()">Use this branch</button>')}</div></div>
+ <div class="pn"><p>Store address for customers: <code>store.html</code> next to the ERP (for example https://your-site/store.html).</p></div>`}
+async function webCfgLoad(){try{webBusy=true;const d=webErr(await webSB().from('web_config').select('*').eq('id',1).single());webCfgRow=d}catch(e){webMsg=e.message}finally{webBusy=false;if(page==='web')render()}}
+window.webCfgEdit=()=>{if(!need('settings')||!webCfgRow)return;const c=webCfgRow;openForm('Store settings',[{k:'en',label:'Store',type:'select',opts:[['0','Closed'],['1','Open']],val:c.enabled?'1':'0'},{k:'fee',label:'Delivery fee',val:String(c.delivery_fee)},{k:'free',label:'Free delivery over (0 = never)',val:String(c.free_over)},{k:'max',label:'Most orders per hour (whole store)',val:String(c.max_per_hour)}],async o=>{
+  const fee=+o.fee,fr=+o.free,mx=Math.floor(+o.max);if(!(fee>=0)||!(fr>=0)||!(mx>0))throw new Error('Check the numbers.');
+  webErr(await webSB().from('web_config').update({enabled:o.en==='1',delivery_fee:fee,free_over:fr,max_per_hour:mx}).eq('id',1));log('web store settings',o.en==='1'?'opened':'closed');webCfgRow=null;render()},'Save')};
+window.webBranchHere=()=>{if(!need('settings'))return;S.settings.webBranch=cur();save();if(CLOUD)pushNow();render()};
 
 /* ============ barcode labels ============ */
 const C128=["11011001100", "11001101100", "11001100110", "10010011000", "10010001100", "10001001100", "10011001000", "10011000100", "10001100100", "11001001000", "11001000100", "11000100100", "10110011100", "10011011100", "10011001110", "10111001100", "10011101100", "10011100110", "11001110010", "11001011100", "11001001110", "11011100100", "11001110100", "11101101110", "11101001100", "11100101100", "11100100110", "11101100100", "11100110100", "11100110010", "11011011000", "11011000110", "11000110110", "10100011000", "10001011000", "10001000110", "10110001000", "10001101000", "10001100010", "11010001000", "11000101000", "11000100010", "10110111000", "10110001110", "10001101110", "10111011000", "10111000110", "10001110110", "11101110110", "11010001110", "11000101110", "11011101000", "11011100010", "11011101110", "11101011000", "11101000110", "11100010110", "11101101000", "11101100010", "11100011010", "11101111010", "11001000010", "11110001010", "10100110000", "10100001100", "10010110000", "10010000110", "10000101100", "10000100110", "10110010000", "10110000100", "10011010000", "10011000010", "10000110100", "10000110010", "11000010010", "11001010000", "11110111010", "11000010100", "10001111010", "10100111100", "10010111100", "10010011110", "10111100100", "10011110100", "10011110010", "11110100100", "11110010100", "11110010010", "11011011110", "11011110110", "11110110110", "10101111000", "10100011110", "10001011110", "10111101000", "10111100010", "11110101000", "11110100010", "10111011110", "10111101110", "11101011110", "11110101110", "11010000100", "11010010000", "11010011100"];
