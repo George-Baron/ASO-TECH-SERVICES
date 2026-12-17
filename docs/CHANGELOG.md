@@ -91,3 +91,8 @@
 ## Inventory phase 9 and online store
 - Phase 9: see the forecast entry above.
 - Online store (stages 1-3): `supabase_ecommerce.sql`, ERP "Online store" page (orders, catalogue publish, store settings, confirm to delivery order, status sync), `store.html`, Paystack Edge Functions, `docs/ECOMMERCE_SETUP.md`. Tests: `tests/ecommerce_sql_test.sh` (44), `tests/web_orders_erp_test.py` (24), `tests/storefront_test.py` (23), `supabase/functions/_shared/paystack.test.mjs`.
+
+## Inventory phase 10: reports
+- Inventory → Reports: stock aging (FIFO layer age in 6 buckets plus unknown age), turnover (units sold ÷ average stock, annualised, days of stock, overall turns), fill rate (units and lines on delivered delivery orders, short deliveries listed), stockout rate (share of days a selling product had nothing, counted only after its first stock). Period 30/90/180/365 days. CSV download on each.
+- My reports: saved custom stock lists (columns, category, on-hand range, sort), CSV download, soft delete, schedule (daily, weekly, monthly) that shows "due" when the app is opened. Not emailed (needs the Render server).
+- Read-only. Tests: `tests/inventory_reports_test.py`.

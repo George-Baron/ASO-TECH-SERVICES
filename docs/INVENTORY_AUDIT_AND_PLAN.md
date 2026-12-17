@@ -53,6 +53,6 @@ Date: 2026-12-15. Method: read the code (`index.html`, `supabase_*.sql`) and ran
 7. **Valuation (DONE):** FIFO layers, GRNI account, valuation by method.
 8. **Expiry and recall (DONE):** configurable thresholds, recall workflow, expiry discount rule.
 9. **(DONE) Replenishment and forecasting:** EOQ, exponential smoothing, seasonality, accuracy tracking.
-10. **Reports:** aging, turnover, fill rate, stockout rate, scheduled and custom reports.
+10. **(DONE) Reports:** aging, turnover, fill rate, stockout rate, scheduled and custom reports.
 11. **Roles and workflow:** inventory roles, adjustment approval limits, rule builder.
 12. **Mobile worker mode and AI Q&A.**

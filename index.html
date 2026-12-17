@@ -1418,11 +1418,12 @@ function vrTake(l,q){let n=q;const a=l.recLots||[];for(let i=a.length-1;i>=0&&n>
 let stockLim=200;
 const lastN=(arr,f,n)=>{const o=[];for(let i=arr.length-1;i>=0&&o.length<n*4;i--)if(f(arr[i]))o.push(arr[i]);return o.sort((a,b)=>b.t-a.t).slice(0,n)};
 function stockPage(){if((invTab==='price'&&!can('prod.edit'))||(invTab==='xfer'&&!can('xfer')))invTab='stock';
- const tabs=`<div class="tabs"><button class="${invTab==='dash'?'on':''}" onclick="invTab='dash';q='';render()">Dashboard</button><button class="${invTab==='stock'?'on':''}" onclick="invTab='stock';q='';render()">Stock</button>${can('stock.adjust')?`<button class="${invTab==='count'?'on':''}" onclick="invTab='count';q='';render()">Counts</button>`:''}${can('xfer')?`<button class="${invTab==='xfer'?'on':''}" onclick="invTab='xfer';q='';render()">Branch transfers</button>`:''}${can('v:stock')?`<button class="${invTab==='fc'?'on':''}" onclick="invTab='fc';q='';render()">Forecast</button>`:''}${can('v:stock')?`<button class="${invTab==='exp'?'on':''}" onclick="invTab='exp';q='';render()">Expiry &amp; recalls</button>`:''}${can('v:cost')?`<button class="${invTab==='val'?'on':''}" onclick="invTab='val';q='';render()">Valuation</button>`:''}${can('prod.edit')?`<button class="${invTab==='price'?'on':''}" onclick="invTab='price';q='';render()">Pricing</button>`:''}</div>`;
+ const tabs=`<div class="tabs"><button class="${invTab==='dash'?'on':''}" onclick="invTab='dash';q='';render()">Dashboard</button><button class="${invTab==='stock'?'on':''}" onclick="invTab='stock';q='';render()">Stock</button>${can('stock.adjust')?`<button class="${invTab==='count'?'on':''}" onclick="invTab='count';q='';render()">Counts</button>`:''}${can('xfer')?`<button class="${invTab==='xfer'?'on':''}" onclick="invTab='xfer';q='';render()">Branch transfers</button>`:''}${can('v:stock')?`<button class="${invTab==='rep'?'on':''}" onclick="invTab='rep';q='';render()">Reports</button>`:''}${can('v:stock')?`<button class="${invTab==='fc'?'on':''}" onclick="invTab='fc';q='';render()">Forecast</button>`:''}${can('v:stock')?`<button class="${invTab==='exp'?'on':''}" onclick="invTab='exp';q='';render()">Expiry &amp; recalls</button>`:''}${can('v:cost')?`<button class="${invTab==='val'?'on':''}" onclick="invTab='val';q='';render()">Valuation</button>`:''}${can('prod.edit')?`<button class="${invTab==='price'?'on':''}" onclick="invTab='price';q='';render()">Pricing</button>`:''}</div>`;
  if(invTab==='dash')return `${tabs}${invDashPage()}`;
  if(invTab==='val')return `${tabs}${valPage()}`;
  if(invTab==='exp')return `${tabs}${expPage()}`;
  if(invTab==='fc')return `${tabs}${fcPage()}`;
+ if(invTab==='rep')return `${tabs}${repPage()}`;
  if(invTab==='xfer')return `<h2>Inventory</h2>${ro()}${tabs}${xferPage()}`;
  if(invTab==='count')return countPage().replace('<h2>Inventory</h2>',`<h2>Inventory</h2>${tabs}`);
  if(invTab==='price')return `<h2>Inventory</h2>${ro()}${tabs}${pricingPage()}`;
@@ -2817,6 +2818,89 @@ window.webCfgEdit=()=>{if(!need('settings')||!webCfgRow)return;const c=webCfgRow
   const fee=+o.fee,fr=+o.free,mx=Math.floor(+o.max);if(!(fee>=0)||!(fr>=0)||!(mx>0))throw new Error('Check the numbers.');
   webErr(await webSB().from('web_config').update({enabled:o.en==='1',delivery_fee:fee,free_over:fr,max_per_hour:mx}).eq('id',1));log('web store settings',o.en==='1'?'opened':'closed');webCfgRow=null;render()},'Save')};
 window.webBranchHere=()=>{if(!need('settings'))return;S.settings.webBranch=cur();save();if(CLOUD)pushNow();render()};
+
+/* ============ phase 10: inventory reports (aging, turnover, fill rate, stockout rate, saved reports) ============ */
+if(!COLL.includes('sreps'))COLL.push('sreps');
+const csvText=rows=>'\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
+window.repCsv=(name,head,rows)=>dl(name+'-'+today()+'.csv',csvText([head].concat(rows)),'text/csv');
+let repTab='age',repDays=90,_repLast=null;
+const AGE_B=[[30,'0-30'],[60,'31-60'],[90,'61-90'],[180,'91-180'],[365,'181-365'],[1e9,'Over 365']];
+/* quantity on hand per product, own stock only (consignment left out) */
+function repOwn(){const cons=consLoc(),by={};for(const m of S.moves){if(!inSc(m.branchId,scope())||cons.has(m.loc))continue;by[m.p]=r3((by[m.p]||0)+m.q)}return by}
+/* aging: remaining stock is the newest purchases (FIFO); age counted from each layer's date */
+function agingData(){const own=repOwn(),ml={};for(const m of S.moves)if(inSc(m.branchId,scope()))(ml[m.p]=ml[m.p]||[]).push(m);
+ const rows=[],tot=Array(AGE_B.length+1).fill(0);
+ for(const p of S.products){if(pHidden(p))continue;const q=own[p.id]||0;if(q<=0)continue;const lay=valLayers(p.id,q,ml[p.id]||[]),b=Array(AGE_B.length+1).fill(0);
+  for(const l of lay){const i=l.est||!l.date?AGE_B.length:AGE_B.findIndex(x=>dayDiff(l.date,today())<=x[0]);b[i]=r2(b[i]+l.q*l.cost)}
+  b.forEach((v,i)=>tot[i]=r2(tot[i]+v));rows.push({p,q,b,v:r2(b.reduce((a,x)=>a+x,0)),old:r2(b[3]+b[4]+b[5])})}
+ return{rows:rows.sort((a,b)=>b.old-a.old||b.v-a.v),tot}}
+/* sales and stock history for turnover and stockouts, one pass */
+function repAgg(days){const from=addDays(today(),-days),sold={},net={},lastSale={},lastRec={},ml={},cons=consLoc();
+ for(const m of S.moves){if(!inSc(m.branchId,scope())||cons.has(m.loc))continue;const d=m.date||'';(ml[m.p]=ml[m.p]||[]).push(m);
+  if((m.type==='sale'||m.type==='delivery')&&m.q<0){if(d>=from)sold[m.p]=r3((sold[m.p]||0)-m.q);if(d>(lastSale[m.p]||''))lastSale[m.p]=d}
+  if(m.type==='return'&&m.q>0&&d>=from)sold[m.p]=r3((sold[m.p]||0)-m.q);
+  if(m.type==='receipt'&&d>(lastRec[m.p]||''))lastRec[m.p]=d;
+  if(d>=from)net[m.p]=r3((net[m.p]||0)+m.q)}
+ return{from,sold,net,lastSale,lastRec,ml}}
+function turnData(days){const A=repAgg(days),own=repOwn(),rows=[];
+ for(const p of S.products){if(pHidden(p))continue;const close=own[p.id]||0,s=A.sold[p.id]||0;if(close<=0&&s<=0)continue;const open=r3(close-(A.net[p.id]||0)),avg=Math.max(0,(open+close)/2);
+  const turns=avg>0&&s>0?s/avg*(365/days):null,cover=s>0?Math.round(close/(s/days)):null;
+  rows.push({p,open,close,sold:s,avg:r3(avg),turns,dio:turns?Math.round(365/turns):null,cover,cost:r2(s*(p.cost||0)),val:r2(Math.max(0,close)*(p.cost||0))})}
+ const cogs=rows.reduce((a,r)=>a+r.cost,0),inv=rows.reduce((a,r)=>a+r.val,0);
+ return{rows:rows.sort((a,b)=>(b.val)-(a.val)),cogs:r2(cogs),inv:r2(inv),turns:inv>0?cogs/inv*(365/days):null}}
+/* stockout: for products that sold in the period, the share of days they were at zero or below */
+function stockoutData(days){const A=repAgg(days),from=A.from,rows=[];
+ for(const p of S.products){if(pHidden(p)||!(A.sold[p.id]>0))continue;const ms=(A.ml[p.id]||[]).slice().sort((a,b)=>(a.date||'').localeCompare(b.date||'')||a.t-b.t);
+  let q=ms.reduce((a,m)=>a+m.q,0)-ms.filter(m=>(m.date||'')>=from).reduce((a,m)=>a+m.q,0);
+  const first=ms.length?ms[0].date||from:from;let day=from,oos=0;const byDay={};ms.filter(m=>(m.date||'')>=from).forEach(m=>(byDay[m.date]=byDay[m.date]||[]).push(m));
+  for(let i=0;i<days;i++){const d=addDays(from,i);(byDay[d]||[]).forEach(m=>q=r3(q+m.q));if(q<=0&&d>=first)oos++}
+  rows.push({p,oos,rate:oos/days,now:q})}
+ const n=rows.length,days_=rows.reduce((a,r)=>a+r.oos,0);return{rows:rows.filter(r=>r.oos>0).sort((a,b)=>b.oos-a.oos),n,rate:n?days_/(n*days):0,nowOut:rows.filter(r=>r.now<=0).length}}
+/* fill rate: units actually picked for delivery orders delivered in the period, against units ordered */
+function fillData(days){const from=addDays(today(),-days),rows=[];let ord=0,fil=0,full=0,lines=0;
+ for(const d of S.dos){if(!inS(d)||d.status!=='delivered'||(d.date||'')<from)continue;const pk={};(d.picks||[]).forEach(x=>pk[x.p]=r3((pk[x.p]||0)+x.q));
+  for(const l of d.lines||[]){const o=+l.q||0,f=d.picks&&d.picks.length?Math.min(o,pk[l.p]||0):o;ord+=o;fil+=f;lines++;if(f>=o)full++;if(f<o)rows.push({d,p:l.p,o,f})}}
+ return{ord:r3(ord),fil:r3(fil),rate:ord>0?fil/ord:null,lineRate:lines?full/lines:null,lines,short:rows}}
+const rpct=x=>x===null||x===undefined?'n/a':(Math.round(x*1000)/10)+'%';
+function repPage(){if(!can('v:stock'))return '<p class="mu">No permission.</p>';const cv=can('v:cost');
+ const tabs=[['age','Stock aging'],['turn','Turnover'],['svc','Fill rate and stockouts'],['mine','My reports']];
+ const bar=`<div class="tb">${tabs.map(t=>`<button class="${repTab===t[0]?'':'b2'}" onclick="repTab='${t[0]}';render()">${t[1]}${t[0]==='mine'&&repDue().length?' ('+repDue().length+' due)':''}</button>`).join('')}${repTab==='turn'||repTab==='svc'?`<select onchange="repDays=+this.value;render()">${[30,90,180,365].map(d=>`<option value="${d}" ${repDays===d?'selected':''}>Last ${d} days</option>`).join('')}</select>`:''}</div>`;
+ let body='';
+ if(!cv&&repTab!=='svc'&&repTab!=='mine')body='<p class="mu">These reports show stock values, which your role cannot see.</p>';
+ else if(repTab==='age'){const D=agingData(),H=['Product','Qty'].concat(AGE_B.map(x=>x[1]+' days')).concat(['Unknown age','Total']);_repLast={n:'stock-aging',h:H,r:D.rows.map(r=>[r.p.name,r.q].concat(r.b).concat([r.v]))};
+  body=`<p class="mu">Value at cost, grouped by how long the stock has been here. The newest purchases are assumed to be what is left (FIFO). Stock with no purchase record is shown as unknown age.</p><div class="cards">${AGE_B.map((x,i)=>`<div class="card"><small>${x[1]} days</small><b>${money(D.tot[i])}</b></div>`).join('')}</div><div class="tb"><button class="b2" onclick="repCsv(_repLast.n,_repLast.h,_repLast.r)">Download CSV</button></div><div class="tw pn"><table><tr>${H.map((h,i)=>`<th class="${i?'ra':''}">${h}</th>`).join('')}</tr>${D.rows.slice(0,300).map(r=>`<tr><td>${esc(r.p.name)}</td><td class="ra">${r.q}</td>${r.b.map(v=>`<td class="ra">${v?money(v):''}</td>`).join('')}<td class="ra"><b>${money(r.v)}</b></td></tr>`).join('')||'<tr><td colspan="10" class="mu">No stock.</td></tr>'}</table></div>`}
+ else if(repTab==='turn'){const D=turnData(repDays),H=['Product','Opening qty','Closing qty','Sold','Turns per year','Days of stock','Cost of goods sold','Stock value'];_repLast={n:'turnover',h:H,r:D.rows.map(r=>[r.p.name,r.open,r.close,r.sold,r.turns===null?'':r2(r.turns),r.dio===null?'':r.dio,r.cost,r.val])};
+  body=`<p class="mu">Turns per year = units sold ÷ average stock, scaled to a year. Days of stock = 365 ÷ turns. Stock with no sales in the period has no turnover figure.</p><div class="cards"><div class="card"><small>Cost of goods sold</small><b>${money(D.cogs)}</b></div><div class="card"><small>Stock value now</small><b>${money(D.inv)}</b></div><div class="card"><small>Overall turns per year</small><b>${D.turns===null?'n/a':r2(D.turns)}</b></div></div><div class="tb"><button class="b2" onclick="repCsv(_repLast.n,_repLast.h,_repLast.r)">Download CSV</button></div><div class="tw pn"><table><tr>${H.map((h,i)=>`<th class="${i?'ra':''}">${h}</th>`).join('')}</tr>${D.rows.slice(0,300).map(r=>`<tr><td>${esc(r.p.name)}</td><td class="ra">${r.open}</td><td class="ra">${r.close}</td><td class="ra">${r.sold}</td><td class="ra">${r.turns===null?'':r2(r.turns)}</td><td class="ra">${r.dio===null?'':r.dio}</td><td class="ra">${money(r.cost)}</td><td class="ra">${money(r.val)}</td></tr>`).join('')}</table></div>`}
+ else if(repTab==='svc'){const F=fillData(repDays),O=stockoutData(repDays),H=['Product','Days at zero','Share of period','Out now'];_repLast={n:'stockouts',h:H,r:O.rows.map(r=>[r.p.name,r.oos,rpct(r.rate),r.now<=0?'yes':''])};
+  body=`<p class="mu">Fill rate: units delivered against units ordered on delivery orders delivered in the period. Stockout rate: for products that sold in the period, the share of days they had nothing on the shelf.</p><div class="cards"><div class="card"><small>Fill rate (units)</small><b>${rpct(F.rate)}</b></div><div class="card"><small>Orders lines filled in full</small><b>${rpct(F.lineRate)}</b></div><div class="card"><small>Stockout rate</small><b>${rpct(O.rate)}</b></div><div class="card"><small>Selling products out now</small><b>${O.nowOut}</b></div></div>
+  ${F.short.length?`<h3>Short deliveries</h3><div class="tw pn"><table><tr><th>Order</th><th>Product</th><th class="ra">Ordered</th><th class="ra">Delivered</th></tr>${F.short.slice(0,100).map(s=>`<tr><td>${esc(s.d.no)}</td><td>${esc(prod(s.p).name)}</td><td class="ra">${s.o}</td><td class="ra">${s.f}</td></tr>`).join('')}</table></div>`:''}
+  <h3>Products that ran out</h3><div class="tb"><button class="b2" onclick="repCsv(_repLast.n,_repLast.h,_repLast.r)">Download CSV</button></div><div class="tw pn"><table><tr>${H.map((h,i)=>`<th class="${i?'ra':''}">${h}</th>`).join('')}</tr>${O.rows.slice(0,200).map(r=>`<tr><td>${esc(r.p.name)}</td><td class="ra">${r.oos}</td><td class="ra">${rpct(r.rate)}</td><td class="ra">${r.now<=0?'yes':''}</td></tr>`).join('')||'<tr><td colspan="4" class="mu">No selling product ran out.</td></tr>'}</table></div>`}
+ else body=minePanel();
+ return `<h2>Inventory reports</h2>${ro()}${bar}${body}`}
+/* ---- custom saved reports ---- */
+const RCOLS={sku:['SKU',(p,c)=>p.sku||''],name:['Product',(p)=>p.name],cat:['Category',(p)=>p.category||''],brand:['Brand',(p)=>p.brand||''],onhand:['On hand',(p,c)=>c.own[p.id]||0],value:['Stock value',(p,c)=>r2((c.own[p.id]||0)*(p.cost||0))],cost:['Cost',(p)=>p.cost||0],price:['Price',(p)=>p.price||0],sold:['Sold (90 days)',(p,c)=>c.A.sold[p.id]||0],cover:['Days of cover',(p,c)=>{const s=c.A.sold[p.id]||0;return s>0?Math.round((c.own[p.id]||0)/(s/90)):''}],reorder:['Reorder point',(p)=>p.reorder||0],lastsale:['Last sale',(p,c)=>c.A.lastSale[p.id]||''],lastrec:['Last receipt',(p,c)=>c.A.lastRec[p.id]||'']};
+function runRep(r){const c={own:repOwn(),A:repAgg(90)},cv=can('v:cost');const cols=r.cols.filter(k=>RCOLS[k]&&(cv||!['value','cost'].includes(k)));
+ let L=S.products.filter(p=>!pHidden(p)&&(!r.cat||p.category===r.cat));
+ if(r.minQ!==''&&r.minQ!==null&&r.minQ!==undefined)L=L.filter(p=>(c.own[p.id]||0)>=+r.minQ);if(r.maxQ!==''&&r.maxQ!==null&&r.maxQ!==undefined)L=L.filter(p=>(c.own[p.id]||0)<=+r.maxQ);
+ const rows=L.map(p=>cols.map(k=>RCOLS[k][1](p,c)));const si=Math.max(0,cols.indexOf(r.sort||''));rows.sort((a,b)=>typeof a[si]==='number'&&typeof b[si]==='number'?(r.desc?b[si]-a[si]:a[si]-b[si]):(r.desc?-1:1)*String(a[si]).localeCompare(String(b[si]),undefined,{numeric:true}));
+ return{head:cols.map(k=>RCOLS[k][0]),rows}}
+const EV={'':'Not scheduled',daily:'Every day',weekly:'Every week',monthly:'Every month'};
+function repDue(){const t=today();return(S.sreps||[]).filter(r=>!r.del&&r.every&&(!r.last||(r.every==='daily'?r.last<t:r.every==='weekly'?r.last<=addDays(t,-7):r.last<=addDays(t,-30))))}
+function minePanel(){const L=S.sreps.filter(r=>!r.del).sort((a,b)=>a.name.localeCompare(b.name)),due=repDue();
+ return `<p class="mu">Build a stock list with the columns and filters you want, save it, and download it as a CSV any time. A report with a schedule shows as <b>due</b> when its time comes and you open the app; it is not emailed (that needs the Render server).</p>${due.length?`<p><b>Due now:</b> ${due.map(r=>`<button class="sm" onclick="repRun('${r.id}')">${esc(r.name)}</button>`).join(' ')}</p>`:''}<div class="tb">${B('v:stock','<button onclick="repEdit()">+ New report</button>')}</div>
+ <div class="tw pn"><table><tr><th>Name</th><th>Columns</th><th>Schedule</th><th>Last run</th><th></th></tr>${L.map(r=>`<tr><td>${esc(r.name)}</td><td>${r.cols.map(k=>RCOLS[k]?RCOLS[k][0]:k).join(', ')}</td><td>${EV[r.every||'']}</td><td>${r.last||''}</td><td class="ra"><button class="sm" onclick="repRun('${r.id}')">Download</button> <button class="b2 sm" onclick="repShow('${r.id}')">View</button> <button class="b2 sm" onclick="repEdit('${r.id}')">Edit</button> <button class="b2 sm" onclick="repDel('${r.id}')">Delete</button></td></tr>`).join('')||'<tr><td colspan="5" class="mu">No saved reports.</td></tr>'}</table></div>`}
+window.repEdit=id=>{const r=id?getById('sreps',id):null;
+ modal(`<h3>${r?'Edit':'New'} report</h3><label>Name<input id="re_n" value="${esc(r?r.name:'')}"></label><label>Columns</label><div id="re_c" style="display:grid;grid-template-columns:1fr 1fr;gap:4px">${Object.keys(RCOLS).map(k=>`<label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" style="width:auto" value="${k}" ${(r?r.cols:['sku','name','onhand','value']).includes(k)?'checked':''}> ${RCOLS[k][0]}</label>`).join('')}</div>
+ <div class="fg"><label>Category<select id="re_cat"><option value="">All</option>${catNames().map(c=>`<option ${r&&r.cat===c?'selected':''}>${esc(c)}</option>`).join('')}</select></label><label>On hand at least<input id="re_min" type="number" value="${r&&r.minQ!==''&&r.minQ!=null?r.minQ:''}"></label><label>On hand at most<input id="re_max" type="number" value="${r&&r.maxQ!==''&&r.maxQ!=null?r.maxQ:''}"></label></div>
+ <div class="fg"><label>Sort by<select id="re_s">${Object.keys(RCOLS).map(k=>`<option value="${k}" ${r&&r.sort===k?'selected':''}>${RCOLS[k][0]}</option>`).join('')}</select></label><label>Order<select id="re_d"><option value="0">Smallest first</option><option value="1" ${r&&r.desc?'selected':''}>Largest first</option></select></label><label>Schedule<select id="re_e">${Object.keys(EV).map(k=>`<option value="${k}" ${r&&(r.every||'')===k?'selected':''}>${EV[k]}</option>`).join('')}</select></label></div>
+ <div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="repSave('${id||''}')">Save</button></div>`,true)};
+window.repSave=id=>{const name=$('#re_n').value.trim(),cols=[...document.querySelectorAll('#re_c input:checked')].map(x=>x.value);if(!name)return alert('Give the report a name.');if(!cols.length)return alert('Choose at least one column.');
+ if(S.sreps.some(x=>!x.del&&x.id!==id&&x.name.toLowerCase()===name.toLowerCase()))return alert('A report with this name exists.');
+ const o={name,cols,cat:$('#re_cat').value,minQ:$('#re_min').value,maxQ:$('#re_max').value,sort:$('#re_s').value,desc:$('#re_d').value==='1',every:$('#re_e').value};
+ if(id){Object.assign(getById('sreps',id),o);touch(getById('sreps',id))}else S.sreps.push({id:nid('SR'),...o,last:'',by:U.id,u:now()});log('report saved',name);closeM();save();if(CLOUD)pushNow();render()};
+window.repRun=id=>{const r=getById('sreps',id);if(!r)return;const x=runRep(r);repCsv(r.name.replace(/[^\w -]/g,'').replace(/ +/g,'-'),x.head,x.rows);r.last=today();touch(r);save();render()};
+window.repShow=id=>{const r=getById('sreps',id);if(!r)return;const x=runRep(r);modal(`<h3>${esc(r.name)}</h3><div class="tw"><table><tr>${x.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr>${x.rows.slice(0,200).map(row=>`<tr>${row.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')||'<tr><td class="mu">No rows.</td></tr>'}</table></div><p class="mu">${x.rows.length} row(s)${x.rows.length>200?', first 200 shown. The CSV has all.':''}</p><div class="ac"><button onclick="closeM()">Close</button></div>`,true)};
+window.repDel=id=>{const r=getById('sreps',id);if(!r||!confirm('Delete the report "'+r.name+'"?'))return;r.del=true;touch(r);save();if(CLOUD)pushNow();render()};
 
 /* ============ barcode labels ============ */
 const C128=["11011001100", "11001101100", "11001100110", "10010011000", "10010001100", "10001001100", "10011001000", "10011000100", "10001100100", "11001001000", "11001000100", "11000100100", "10110011100", "10011011100", "10011001110", "10111001100", "10011101100", "10011100110", "11001110010", "11001011100", "11001001110", "11011100100", "11001110100", "11101101110", "11101001100", "11100101100", "11100100110", "11101100100", "11100110100", "11100110010", "11011011000", "11011000110", "11000110110", "10100011000", "10001011000", "10001000110", "10110001000", "10001101000", "10001100010", "11010001000", "11000101000", "11000100010", "10110111000", "10110001110", "10001101110", "10111011000", "10111000110", "10001110110", "11101110110", "11010001110", "11000101110", "11011101000", "11011100010", "11011101110", "11101011000", "11101000110", "11100010110", "11101101000", "11101100010", "11100011010", "11101111010", "11001000010", "11110001010", "10100110000", "10100001100", "10010110000", "10010000110", "10000101100", "10000100110", "10110010000", "10110000100", "10011010000", "10011000010", "10000110100", "10000110010", "11000010010", "11001010000", "11110111010", "11000010100", "10001111010", "10100111100", "10010111100", "10010011110", "10111100100", "10011110100", "10011110010", "11110100100", "11110010100", "11110010010", "11011011110", "11011110110", "11110110110", "10101111000", "10100011110", "10001011110", "10111101000", "10111100010", "11110101000", "11110100010", "10111011110", "10111101110", "11101011110", "11110101110", "11010000100", "11010010000", "11010011100"];
