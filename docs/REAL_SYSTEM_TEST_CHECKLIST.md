@@ -11,12 +11,13 @@ Rules: never paste the Supabase **service_role** key or the Paystack **secret** 
 
 ## B. Database (Supabase)
 1. Open the SQL editor and run `supabase_ecommerce.sql` once. Expected: success, no red error.
-2. Table editor: confirm `web_config`, `web_products`, `web_orders` exist.
-3. Make a test user for each of these roles: cashier, storekeeper (warehouse), manager. Sign in as each on a second browser.
+2. Then paste and run `supabase_modules2.sql` (permissions for restaurant, recruitment and helpdesk data, and the portal). If you ever run `supabase_roles.sql` again, run this file again after it.
+3. Table editor: confirm `web_config`, `web_products`, `web_orders` exist.
+4. Make a test user for each of these roles: cashier, storekeeper (warehouse), manager. Sign in as each on a second browser.
    - Manager creates a coupon and a gift card. Expected: saved, and visible after refresh.
    - Cashier opens POS and applies the coupon, pays part with the gift card. Expected: the sale completes and the gift balance drops on the manager's screen after sync.
    - Storekeeper opens Worker mode, scans a product, counts it. Expected: works; the cashier has no Worker mode.
-4. Reminder: cashier cannot write new collections to the database. Coupons and gift card balances are therefore worked out from sales, which cashiers can write. Confirm the balance is right on the manager screen.
+5. Reminder: cashier cannot write most new collections to the database. Coupons and gift card balances are therefore worked out from sales, which cashiers can write. Confirm the balance is right on the manager screen.
 
 ## C. Two devices at once
 1. Open the app on two phones or laptops, same branch, different users.
@@ -47,3 +48,11 @@ Rules: never paste the Supabase **service_role** key or the Paystack **secret** 
 1. Accounting → Trial balance: debits equal credits.
 2. 2300 Gift Card Liability equals the unspent gift card balance.
 3. Inventory → Valuation: weighted average value matches account 1200.
+
+## H. New modules (ten minutes)
+1. **Portal:** Contacts → pick a customer who has invoices → Portal → Create link. Open the link in a private browser window (not signed in). Expected: that customer's invoices and amount owed only. Press Turn off, reload the link: it says the link is no longer active. Wait a few seconds after creating a link, so the contact has synced to Supabase.
+2. **Restaurant:** add two tables (Restaurant page). Sign in as a cashier on a phone: open a table, add items, Send to kitchen. On another device open the Kitchen tab: the ticket appears. Bill and pay with a tip; check the tip shows under Tips and not in sales.
+3. **Recruitment:** sign in as the HR officer: add a job, an applicant, move through the stages and Hire. Expected: a new employee appears. A cashier or storekeeper must not see Recruitment data.
+4. **Variants:** Inventory → Variants → create a product with Size and Colour, sell one variant at the POS.
+5. **Analytic:** record an expense tagged to a new analytic account, then open Accounting → Analytic.
+6. **Helpdesk:** open a ticket as a sales user, change status, check the deadline colours.
