@@ -118,3 +118,15 @@
 - Online prices now use price rules that need no customer and no minimum quantity (press Publish again after changing a rule).
 - Added `docs/REAL_SYSTEM_TEST_CHECKLIST.md`.
 - Tests: `tests/coupons_giftcards_test.py`, `tests/small_gaps_test.py`.
+
+## Variants, analytic accounts, helpdesk, recruitment, restaurant mode, portal, refunds to gift cards
+- **Variants** (Inventory → Variants): one product in sizes, colours and so on. Each variant is an ordinary product with its own SKU, barcode, stock and price. Generator makes every combination (up to 200 at a time), "Add variants" adds only new combinations, and a size x colour stock grid shows what is on hand.
+- **Analytic accounts** (Accounting → Analytic): tag expenses and manual journal lines with a project or department, see income, expenses and profit per tag for any dates, drill down to the lines. Optional branch default tag for income and expense lines. Account 4030 and 2300/2400 added to the chart.
+- **Helpdesk** (new page): tickets with priority, status, assignee, notes and a response deadline per priority (editable). Overdue tab. Roles: manager, sales, sales manager, supervisor.
+- **Recruitment** (HR → Recruitment): jobs, applicants in a pipeline (New, Screening, Interview, Offer, Hired, Rejected), duplicate-applicant check, "Hire" creates the employee record and closes the job when all positions are filled.
+- **Restaurant** (new page): tables, order per table, kitchen tickets (new, cooking, ready, served, with age and a late warning), bill and pay through the normal POS payment screen, tips held in 2400 Tips Payable and paid out by a supervisor.
+- **Customer and vendor portal**: Contacts → Portal makes a private read-only link (`portal.html?t=...`) showing that contact's invoices and deliveries, or purchase orders and bills. Needs `supabase_modules2.sql`.
+- **Refund to a gift card**: a sales return can be refunded as store credit (a new gift card). A full return gives a coupon use back.
+- `supabase_modules2.sql`: write rules for the new record types (applicants and jobs are limited to admin, manager and HR for both reading and writing; cashiers may write restaurant orders), and the portal function.
+- Tests: `variants_test.py`, `analytic_accounts_test.py`, `helpdesk_recruitment_test.py`, `restaurant_test.py`, `portal_erp_test.py`, `portal_page_test.py`, `refund_giftcard_test.py`, `modules2_sql_test.sh` (87 database checks).
+- Limits: restaurant has no split bill, table merge or recipes/ingredient deduction; helpdesk deadlines do not pause while waiting for the customer; portal has no payments or login (the link is the credential); recruitment has no CV upload or email sending.
