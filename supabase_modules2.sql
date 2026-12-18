@@ -18,7 +18,7 @@ end $$;
 create or replace function public.role_may_write(c text) returns boolean
 language sql stable security definer set search_path = public as $$
   select case
-    when c = any (array['jobs','applicants']) then public.my_role() in ('admin','manager','hr')
+    when c = any (array['jobs','applicants','rlinks']) then public.my_role() in ('admin','manager','hr')
     when c = any (array['torders','ktickets']) and public.my_role() = 'cashier' then true
     else public.role_may_write_base(c)
   end
@@ -30,7 +30,7 @@ drop policy if exists records_read on public.records;
 create policy records_read on public.records for select to authenticated
   using (public.is_active()
     and (branch_id is null or public.my_branch() = 'ALL' or branch_id = public.my_branch())
-    and (coll <> all (array['employees','attend','leaves','payruns','jobs','applicants']) or public.my_role() in ('admin','manager','hr')));
+    and (coll <> all (array['employees','attend','leaves','payruns','jobs','applicants','rlinks']) or public.my_role() in ('admin','manager','hr')));
 
 drop policy if exists records_insert on public.records;
 create policy records_insert on public.records for insert to authenticated
@@ -41,7 +41,7 @@ create policy records_insert on public.records for insert to authenticated
 drop policy if exists records_update on public.records;
 create policy records_update on public.records for update to authenticated
   using (public.is_active() and (branch_id is null or public.my_branch() = 'ALL' or branch_id = public.my_branch())
-    and (coll <> all (array['employees','attend','leaves','payruns','jobs','applicants']) or public.my_role() in ('admin','manager','hr')))
+    and (coll <> all (array['employees','attend','leaves','payruns','jobs','applicants','rlinks']) or public.my_role() in ('admin','manager','hr')))
   with check (public.is_active() and public.role_may_write(coll)
     and (coll not in ('_settings','branches','companies') or public.is_admin())
     and (nullif(data ->> 'branchId','') is null or public.my_branch() = 'ALL' or data ->> 'branchId' = public.my_branch()));

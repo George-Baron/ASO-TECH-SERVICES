@@ -130,3 +130,12 @@
 - `supabase_modules2.sql`: write rules for the new record types (applicants and jobs are limited to admin, manager and HR for both reading and writing; cashiers may write restaurant orders), and the portal function.
 - Tests: `variants_test.py`, `analytic_accounts_test.py`, `helpdesk_recruitment_test.py`, `restaurant_test.py`, `portal_erp_test.py`, `portal_page_test.py`, `refund_giftcard_test.py`, `modules2_sql_test.sh` (87 database checks).
 - Limits: restaurant has no split bill, table merge or recipes/ingredient deduction; helpdesk deadlines do not pause while waiting for the customer; portal has no payments or login (the link is the credential); recruitment has no CV upload or email sending.
+
+## Recruitment links (Dec 18)
+- **Application link**: HR → Recruitment → job → Application links. Each link can be for everyone or for one person (applications allowed = 1), with an optional end date and a Turn off button. Candidates open `apply.html?t=...`, fill the form and upload a CV and up to 5 other documents (PDF, image, Word, 5 MB each). They arrive in the New column with an "online" tag.
+- **New stage**: New, Screening, Interview, Offer, **Final documents**, Hired, Rejected.
+- **Final documents link**: on a candidate at Offer, press "Final documents link", choose which documents to request (ID, photo, guarantor form, certificate by default). The candidate fills in address, next of kin, bank details and uploads each document. One use only; making a new link switches the old one off. The card shows "documents received".
+- Open any uploaded file from the candidate card (a 5-minute private link). Hiring pre-fills the employee record from the submitted details and asks before hiring someone who sent no final documents.
+- Files are in a private storage bucket `recruit`; only admin, manager and HR can read them.
+- New files: `apply.html`, `supabase_recruit.sql`; `supabase_modules2.sql` updated (run it again first). Tests: `recruit_sql_test.sh` (45), `apply_page_test.py` (23), `recruit_links_test.py` (28).
+- Limits: no email sending (copy the link and send it yourself), no CV reading, links need internet.

@@ -56,3 +56,14 @@ Rules: never paste the Supabase **service_role** key or the Paystack **secret** 
 4. **Variants:** Inventory → Variants → create a product with Size and Colour, sell one variant at the POS.
 5. **Analytic:** record an expense tagged to a new analytic account, then open Accounting → Analytic.
 6. **Helpdesk:** open a ticket as a sales user, change status, check the deadline colours.
+
+## I. Recruitment links
+1. Supabase SQL Editor: run `supabase_modules2.sql` again, then `supabase_recruit.sql`.
+2. Upload `index.html`, `apply.html`, `config.js` to GitHub.
+3. HR → Recruitment → create a job → Application links → New link → copy the link.
+4. Open the link on your phone (private tab). Apply with a small PDF CV. Expect "Application received".
+5. In the app the person appears under New with the "online" tag. Open the card, press Open on the CV. It must open.
+6. Move to Offer. Press "Final documents link", copy it, open it on the phone, fill the details, upload every document. Expect a success message.
+7. Open the same link again. Expect "already used".
+8. Card shows "documents received" with the details and files. Hire: salary and start date are asked, the employee has the address, next of kin and bank filled.
+9. Turn an application link off, open it, expect a closed message.
