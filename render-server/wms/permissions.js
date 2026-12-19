@@ -1,5 +1,5 @@
 // Server-side permission map. Must equal the app's ROLES for these keys (tests/wms compares them with index.html).
-export const WMS_PERMS = ['stock.move', 'stock.adjust', 'po.receive', 'do.pick', 'putaway.edit', 'xfer'];
+export const WMS_PERMS = ['stock.move', 'stock.adjust', 'po.receive', 'do.pick', 'putaway.edit', 'xfer', 'settings.edit'];
 export const ROLE_PERMS = {
   admin: ['*'],
   manager: ['stock.move', 'stock.adjust', 'po.receive', 'do.pick', 'putaway.edit', 'xfer'],

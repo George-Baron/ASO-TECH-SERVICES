@@ -34,8 +34,18 @@ Errors: `{error, code}` with codes such as `WMS_NEGATIVE` (409), `WMS_CONTAINER`
 ## Switching on, and off
 Apply `supabase_wms_001_foundation.sql` after files 01-10. All flags start OFF and the app behaves exactly as before. Turning `ledger` ON stops browsers inserting receipt, transfer, adjust, pick, delivery, load, return and vreturn moves; the old screens for these must be switched to the API first (a later phase does this screen by screen). To go back: set the flag OFF (instant), or run the down file (ledger rows already written remain).
 
+## Phase 2: warehouse and location management
+Files: `supabase_wms_002_locations.sql` (+ down), tests `render-server/test/wms_locations.test.mjs` (10 tests). Run 002 after 001 and never re-run 001 afterwards (it would replace the posting function with the older one).
+- Locations stay in the existing `locations` records, so every old screen keeps reading them.
+- Server functions `wms_location_save` and `wms_location_retire` enforce: name 1-60 chars, known type, parent must be a zone/aisle/rack/shelf in the same branch, a level may only sit deeper than its parent, no loops, no duplicate name under one parent (any letter case), unique barcode, capacity not below current stock, type frozen once stock history exists. Retire (soft delete) is refused while stock is present, live children exist, or the location is a system one (receiving, dispatch, issuing, quarantine, shop).
+- Blocking: a blocked bin accepts no stock in but can still be emptied. Capacity: posting that would exceed it is refused (units, whole location).
+- Who: structure (create, edit, retire) needs `settings.edit` (administrator, as in the app today); block/unblock needs `putaway.edit` (manager, warehouse).
+- Head office users (profile branch `ALL`) send an `x-branch` header with the branch id; the server checks it is a real branch. Branch users are fixed to their own branch.
+- Endpoints: `GET /wms/v1/locations` (with on-hand and item count), `POST /wms/v1/locations`, `POST /wms/v1/locations/<id>`, `POST .../<id>/block` `{blocked, reason}`, `POST .../<id>/retire`, `GET /wms/v1/locations/by-code/<barcode, id or name>`.
+- Flag `locations`: when ON, browsers can no longer create or edit zones, racks and bins directly (system locations and unchanged re-syncs stay allowed). Turn it ON only after the location screen uses the API.
+
 ## Known limits after Phase 1
 - No screens use the API yet; the existing warehouse screens still post in the browser while the flag is OFF.
-- Profiles with branch `ALL` (head office) cannot post through the API yet: the branch must match the location's branch exactly.
+- Head-office users must send `x-branch`; there is no multi-branch view in the API yet.
 - Reservations return 0 reserved until Phase 5; the available figure is on hand.
 - Tested on a local Postgres only, with a stubbed Supabase login. Not tested on the live project or on Render.

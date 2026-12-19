@@ -1,10 +1,10 @@
 #!/bin/bash
-# Builds a fresh local Postgres database "asor_wms" with the project's SQL files (needs Postgres on port 5444, user pgt).
+# Builds a fresh local Postgres database "${DBN:-asor_wms}" with the project's SQL files (needs Postgres on port 5444, user pgt).
 set -e
 P="psql -h /tmp -p 5444 -U pgt -v ON_ERROR_STOP=1 -q -X"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-$P postgres -c "drop database if exists asor_wms" -c "create database asor_wms"
-P="$P -d asor_wms"
+$P postgres -c "drop database if exists ${DBN:-asor_wms}" -c "create database ${DBN:-asor_wms}"
+P="$P -d ${DBN:-asor_wms}"
 $P <<'SQL'
 do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
 do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
@@ -16,3 +16,4 @@ grant usage on schema auth, public to anon, authenticated; grant execute on func
 SQL
 $P -f "$ROOT/supabase_setup.sql"; $P -f "$ROOT/supabase_batch3.sql"; $P -f "$ROOT/supabase_phase3.sql"
 $P -f "$ROOT/supabase_wms_001_foundation.sql"
+$P -f "$ROOT/supabase_wms_002_locations.sql"

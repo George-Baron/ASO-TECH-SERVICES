@@ -6,6 +6,7 @@ import { classify } from './barcode.js';
 const PERM_FOR_TYPE = { receipt: 'po.receive', transfer: 'xfer', adjust: 'stock.adjust', pick: 'do.pick', delivery: 'do.pick', load: 'do.pick', return: 'stock.move', vreturn: 'stock.move' };
 
 export function makeServices(repo) {
+  const inBranch = (u) => { if (!u.branch || u.branch === 'ALL') throw new WmsError('WMS_BRANCH_REQUIRED', 'Choose a branch (send the x-branch header)', 400); };
   const guard = (u, perm) => { if (!can(u.role, perm)) throw new WmsError('WMS_FORBIDDEN', 'Your role (' + u.role + ') is not allowed to do this', 403); };
   async function audited(u, action, entity, fn, detail) {
     try { const r = await fn(); return r; }
@@ -21,7 +22,7 @@ export function makeServices(repo) {
       return { module, enabled: !!enabled };
     },
     // Inventory transaction service: the single entry for warehouse stock changes.
-    async postMove(u, body, key) {
+    async postMove(u, body, key) { inBranch(u);
       const type = body.type;
       guard(u, PERM_FOR_TYPE[type] || 'stock.move');
       if (type === 'sale' || type === 'opening' || type === 'cancel' || type === 'reversal') throw new WmsError('WMS_BAD_TYPE', type + ' moves are not posted through the warehouse API', 422);
@@ -31,11 +32,28 @@ export function makeServices(repo) {
       return audited(u, 'post_move', 'move', () => repo.postMove({ key: u.id + ':' + key, actor: u.id, role: u.role, branch: u.branch, product: body.product, loc: body.loc, qty: body.qty,
         type, ref: String(body.ref || '').slice(0, 80), cost: +body.cost || 0, lot: String(body.lot || '').slice(0, 40), allowNegative: false }), { product: body.product, loc: body.loc, qty: body.qty, type });
     },
-    async stock(u, query) { if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); return repo.onHand(u.branch, query); },
-    async reconcile(u) { guard(u, 'stock.adjust'); const d = await repo.reconcile(u.branch); return { ok: d.length === 0, differences: d }; },
+    // Warehouse and location management
+    async locations(u) { inBranch(u); if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); return repo.locations(u.branch); },
+    async locationByCode(u, code) { inBranch(u);
+      if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403);
+      const l = await repo.locationByBarcode(u.branch, String(code || '').slice(0, 80)); if (!l) throw new WmsError('WMS_NO_LOCATION', 'No location matches that code', 404); return l;
+    },
+    async locationSave(u, id, body) { inBranch(u);
+      guard(u, 'settings.edit');
+      const data = {}; for (const k of ['name', 'type', 'parentId', 'capacity', 'barcode', 'pickSeq']) if (k in body) data[k] = body[k];
+      return audited(u, id ? 'location_update' : 'location_create', 'location', () => repo.locationSave(u, id, data), { id });
+    },
+    async locationBlock(u, id, body) { inBranch(u);
+      guard(u, 'putaway.edit');
+      const blocked = body.blocked === true;
+      return audited(u, 'location_block', 'location', () => repo.locationSave(u, id, { status: blocked ? 'blocked' : 'active', blockReason: blocked ? String(body.reason || '').slice(0, 120) : '' }), { id, blocked });
+    },
+    async locationRetire(u, id) { inBranch(u); guard(u, 'settings.edit'); return audited(u, 'location_retire', 'location', () => repo.locationRetire(u, id), { id }); },
+    async stock(u, query) { inBranch(u); if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); return repo.onHand(u.branch, query); },
+    async reconcile(u) { inBranch(u); guard(u, 'stock.adjust'); const d = await repo.reconcile(u.branch); return { ok: d.length === 0, differences: d }; },
     async audit(u, limit) { if (u.role !== 'admin' && u.role !== 'manager') throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); return repo.auditList(limit); },
     scan: async (u, code) => { if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); return classify(code); },
-    async available(u, product) {     // read-only available-to-promise (reservations arrive in Phase 5)
+    async available(u, product) { inBranch(u);     // read-only available-to-promise (reservations arrive in Phase 5)
       if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403);
       const rows = await repo.onHand(u.branch, { product }); return { product, on_hand: rows.reduce((a, r) => a + r.qty, 0), reserved: 0, available: rows.reduce((a, r) => a + r.qty, 0), rows };
     },

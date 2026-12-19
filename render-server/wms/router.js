@@ -3,7 +3,7 @@ import { WmsError } from './errors.js';
 export function makeRouter({ authenticate, services, readBody }) {
   const J = (res, code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
   return async function handle(req, res, parts, origin) {
-    const cors = { 'access-control-allow-origin': origin || '*', 'access-control-allow-headers': 'authorization, content-type, idempotency-key', 'access-control-allow-methods': 'GET, POST, OPTIONS', vary: 'origin' };
+    const cors = { 'access-control-allow-origin': origin || '*', 'access-control-allow-headers': 'authorization, content-type, idempotency-key, x-branch', 'access-control-allow-methods': 'GET, POST, OPTIONS', vary: 'origin' };
     for (const k in cors) res.setHeader(k, cors[k]);
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
     const url = new URL(req.url, 'http://x'); const r = parts.slice(2), m = req.method;   // parts: ['wms','v1',...]
@@ -17,6 +17,14 @@ export function makeRouter({ authenticate, services, readBody }) {
       if (r[0] === 'stock' && !r[1] && m === 'GET') return J(res, 200, await services.stock(u, { product: url.searchParams.get('product'), loc: url.searchParams.get('loc') }));
       if (r[0] === 'stock' && r[1] === 'reconcile' && m === 'GET') return J(res, 200, await services.reconcile(u));
       if (r[0] === 'available' && r[1] && m === 'GET') return J(res, 200, await services.available(u, decodeURIComponent(r[1])));
+      if (r[0] === 'locations') {
+        if (!r[1] && m === 'GET') return J(res, 200, await services.locations(u));
+        if (!r[1] && m === 'POST') return J(res, 200, await services.locationSave(u, null, await body()));
+        if (r[1] === 'by-code' && r[2] && m === 'GET') return J(res, 200, await services.locationByCode(u, decodeURIComponent(r[2])));
+        if (r[1] && !r[2] && m === 'POST') return J(res, 200, await services.locationSave(u, decodeURIComponent(r[1]), await body()));
+        if (r[1] && r[2] === 'block' && m === 'POST') return J(res, 200, await services.locationBlock(u, decodeURIComponent(r[1]), await body()));
+        if (r[1] && r[2] === 'retire' && m === 'POST') return J(res, 200, await services.locationRetire(u, decodeURIComponent(r[1])));
+      }
       if (r[0] === 'moves' && m === 'POST') return J(res, 200, await services.postMove(u, await body(), req.headers['idempotency-key']));
       if (r[0] === 'scan' && m === 'POST') return J(res, 200, await services.scan(u, (await body()).code));
       if (r[0] === 'audit' && m === 'GET') return J(res, 200, await services.audit(u, url.searchParams.get('limit')));

@@ -178,3 +178,9 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - New API at `/wms/v1` on the Render server (`render-server/wms/`): auth middleware, permissions equal to the app roles, services, repository, GS1 barcode parsing, reconciliation endpoint. See docs/WMS_ARCHITECTURE.md.
 - Tested: `render-server/test/wms.test.mjs` 13 pass against a real local Postgres (posting shape, replay, parallel last-unit race, same key at once, container/branch/deleted refusals, negative stock, audit, guard on/off, anon/authenticated denied, role map equals index.html). `index.html` is unchanged by this phase.
 - Limits: no screen uses it yet; head-office (ALL) profiles not supported by the API yet; not tested on live Supabase or Render.
+
+## WMS Phase 2: warehouse and location management (Dec 19, 2026)
+- `supabase_wms_002_locations.sql` (+ down): server-only location create/update/retire with hierarchy, duplicate, loop, capacity and stock-history rules; blocked locations and capacity enforced when posting stock; `locations` flag guard for browsers.
+- API: locations list with on-hand, create, update, block/unblock, retire, lookup by barcode/id/name. Head-office users pass `x-branch`.
+- Tested: `wms_locations.test.mjs` 10 pass and `wms.test.mjs` 13 pass on local Postgres. `index.html` unchanged; the existing location screen still works while the flag is OFF.
+- Limits: capacity is in units for the whole location (no volume or weight yet); no location screen on the API yet; not tested on live Supabase.

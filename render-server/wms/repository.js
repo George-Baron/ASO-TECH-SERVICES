@@ -3,6 +3,7 @@ export function makeRepo(pool) {
   const q = (sql, p) => pool.query(sql, p);
   return {
     async profile(id) { const { rows } = await q('select role, branch_id, active, name from public.profiles where id = $1', [id]); return rows[0] || null; },
+    async branchExists(id) { const { rows } = await q("select 1 from public.records where coll='branches' and id=$1 and not coalesce((data->>'del')::boolean,false)", [id]); return rows.length > 0; },
     async flag(module) { const { rows } = await q('select enabled, data from public.wms_flag where module = $1', [module]); return rows[0] || { enabled: false, data: {} }; },
     async flags() { const { rows } = await q('select module, enabled from public.wms_flag order by module'); return rows; },
     async setFlag(module, enabled) { const { rowCount } = await q('update public.wms_flag set enabled = $2, updated_at = now() where module = $1', [module, !!enabled]); return rowCount; },
@@ -30,6 +31,19 @@ export function makeRepo(pool) {
     },
     async auditList(limit = 100) { const { rows } = await q('select id, at, actor, role, action, entity, entity_id, ok, detail from public.wms_audit order by id desc limit $1', [Math.min(+limit || 100, 500)]); return rows; },
     async version() { const { rows } = await q('select max(version) v from public.wms_schema_version'); return rows[0].v; },
+    async locationSave(u, id, data) {
+      const { rows } = await q('select public.wms_location_save($1,$2,$3,$4,$5) as r', [u.id, u.role, u.branch, id || null, JSON.stringify(data)]); return rows[0].r; },
+    async locationRetire(u, id) { const { rows } = await q('select public.wms_location_retire($1,$2,$3,$4) as r', [u.id, u.role, u.branch, id]); return rows[0].r; },
+    async locations(branch) {
+      const { rows } = await q(`select l.data as loc, coalesce(s.qty,0)::float8 as qty, coalesce(s.skus,0)::int as skus from public.records l
+        left join (select loc, sum(qty) qty, count(distinct product) skus from public.wms_stock_on_hand where branch_id = $1 and qty <> 0 group by loc) s on s.loc = l.id
+        where l.coll = 'locations' and l.branch_id = $1 and not coalesce((l.data->>'del')::boolean,false) order by l.data->>'name'`, [branch]);
+      return rows.map((r) => ({ ...r.loc, onHand: r.qty, skus: r.skus }));
+    },
+    async locationByBarcode(branch, code) {
+      const { rows } = await q(`select data from public.records where coll='locations' and branch_id=$1 and not coalesce((data->>'del')::boolean,false) and (data->>'barcode' = $2 or id = $2 or upper(data->>'name') = upper($2)) limit 2`, [branch, code]);
+      return rows.length === 1 ? rows[0].data : null;
+    },
     async location(id) { const { rows } = await q("select data from public.records where coll='locations' and id=$1", [id]); return rows[0] ? rows[0].data : null; },
   };
 }
