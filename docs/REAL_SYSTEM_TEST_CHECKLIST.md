@@ -67,3 +67,10 @@ Rules: never paste the Supabase **service_role** key or the Paystack **secret** 
 7. Open the same link again. Expect "already used".
 8. Card shows "documents received" with the details and files. Hire: salary and start date are asked, the employee has the address, next of kin and bank filled.
 9. Turn an application link off, open it, expect a closed message.
+
+## J. Database approvals (W1)
+1. Run `supabase_approvals.sql` in the SQL Editor.
+2. Inventory, Approvals, Limit: set a limit (for example 1000) and "Also enforce in the database" to Yes.
+3. Sign in as a warehouse user and make an adjustment above the limit: it must become a request.
+4. As the same user, try approving your own request: it must be refused.
+5. As a manager, approve it: stock changes. Set enforcement back to No to return to the old behaviour.

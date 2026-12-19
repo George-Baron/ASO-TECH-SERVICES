@@ -139,3 +139,10 @@
 - Files are in a private storage bucket `recruit`; only admin, manager and HR can read them.
 - New files: `apply.html`, `supabase_recruit.sql`; `supabase_modules2.sql` updated (run it again first). Tests: `recruit_sql_test.sh` (45), `apply_page_test.py` (23), `recruit_links_test.py` (28).
 - Limits: no email sending (copy the link and send it yourself), no CV reading, links need internet.
+
+## W1: database enforcement of stock-adjustment approvals (Dec 19)
+- New file `supabase_approvals.sql` (run once, safe to repeat). Nothing happens until an administrator opens Inventory, Approvals, Limit and sets "Also enforce in the database" to Yes.
+- When on: a manual stock adjustment above the approval limit can only be saved by admin, manager or inventory; others must send a request. A request can only be approved or rejected by an approver, never by the person who made it, and cannot be created already approved by a non-approver. Stock counts, sales and other moves are not limited. Writes with no signed-in user (server key) are not checked.
+- The app behaves as before; the database now refuses the same actions if someone bypasses the screen.
+- Tests: `approvals_sql_test.sh` (23 checks), `approvals_app_test.py` (9 checks); regression runs and older suites unchanged.
+- Limits: roles are fixed in SQL as admin, manager and inventory (a custom role given the approve permission in the app is not recognised by the database). Only manual adjustments are covered, not purchase approvals or credit limits yet.
