@@ -81,3 +81,8 @@ Rules: never paste the Supabase **service_role** key or the Paystack **secret** 
 3. Place 21 test orders from one phone or network within an hour: the 21st must say "Too many orders from this connection". Delete the test orders afterwards.
 4. Set `ALLOWED_ORIGIN` for `paystack-init` and confirm the store can still start a payment from your real address.
 5. Change `emailDomain` in `config.js` to your company domain before inviting staff.
+
+## L. Setup check, backup and restore (W7)
+1. Run `supabase_version.sql`, then Settings, Check database setup. Run any file it lists as Not run.
+2. Settings, Download full backup, then Check a backup file with it: must say it matches.
+3. Do the restore drill in `docs/BACKUP_AND_RESTORE.md` on a scratch project and write down the time it took.

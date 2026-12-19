@@ -155,3 +155,11 @@
 - **New safety tests.** `hardening_sql_test.sh` (16 checks) fails if any security-definer function lacks a fixed `search_path`, or if a new function becomes callable by the public without being added to the approved list. `escape_scan_test.py` fails if typed text is written into a page without `esc()`. `portal_expiry_test.py` (11 checks).
 - Audit corrections: the store already had a per-phone limit (5 an hour), so risk 4 was only the missing per-address limit. 18 database functions are callable by the public; 4 return data by design (`place_order`, `track_order`, `portal_view`, `recruit_*`), the rest are login helpers that answer null or false for anyone not signed in, and trigger functions.
 - Not changed: `config.js` still has `emailDomain: 'gmail.com'` (a testing setting). Change it to your company domain before go-live.
+
+## W7: setup check, backup check, hosting (Dec 19)
+- **Settings, Check database setup** (administrator, online): lists which SQL files have been run and which are still missing. Needs `supabase_version.sql` run once. It only reads the database catalogue.
+- **Settings, Check a backup file**: compares a backup file with the live data by record type, changes nothing.
+- `docs/BACKUP_AND_RESTORE.md`: three layers of backup and a restore drill on a scratch Supabase project (to be run by you).
+- `docs/HOSTING.md` and `vercel.json`: recommended hosting is Vercel for the app, Supabase for data, Render only for the optional server.
+- Tests: `version_sql_test.sh` (7 checks), `backup_check_test.py` (12 checks).
+- Not done: the restore drill itself (needs your scratch project).
