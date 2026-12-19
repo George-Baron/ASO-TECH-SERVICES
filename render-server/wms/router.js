@@ -1,0 +1,29 @@
+// HTTP router for /wms/v1/*. Framework-free; mounted by server.js.
+import { WmsError } from './errors.js';
+export function makeRouter({ authenticate, services, readBody }) {
+  const J = (res, code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
+  return async function handle(req, res, parts, origin) {
+    const cors = { 'access-control-allow-origin': origin || '*', 'access-control-allow-headers': 'authorization, content-type, idempotency-key', 'access-control-allow-methods': 'GET, POST, OPTIONS', vary: 'origin' };
+    for (const k in cors) res.setHeader(k, cors[k]);
+    if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+    const url = new URL(req.url, 'http://x'); const r = parts.slice(2), m = req.method;   // parts: ['wms','v1',...]
+    try {
+      if (parts[1] !== 'v1') throw new WmsError('WMS_NOT_FOUND', 'Use /wms/v1', 404);
+      if (r[0] === 'health' && m === 'GET') return J(res, 200, await services.health());
+      const u = await authenticate(req);
+      const body = async () => { try { return JSON.parse((await readBody(req)) || '{}'); } catch { throw new WmsError('WMS_BAD_REQUEST', 'Body must be JSON', 400); } };
+      if (r[0] === 'flags' && m === 'GET') return J(res, 200, await services.flags(u));
+      if (r[0] === 'flags' && r[1] && m === 'POST') { const b = await body(); return J(res, 200, await services.setFlag(u, r[1], b.enabled === true)); }
+      if (r[0] === 'stock' && !r[1] && m === 'GET') return J(res, 200, await services.stock(u, { product: url.searchParams.get('product'), loc: url.searchParams.get('loc') }));
+      if (r[0] === 'stock' && r[1] === 'reconcile' && m === 'GET') return J(res, 200, await services.reconcile(u));
+      if (r[0] === 'available' && r[1] && m === 'GET') return J(res, 200, await services.available(u, decodeURIComponent(r[1])));
+      if (r[0] === 'moves' && m === 'POST') return J(res, 200, await services.postMove(u, await body(), req.headers['idempotency-key']));
+      if (r[0] === 'scan' && m === 'POST') return J(res, 200, await services.scan(u, (await body()).code));
+      if (r[0] === 'audit' && m === 'GET') return J(res, 200, await services.audit(u, url.searchParams.get('limit')));
+      throw new WmsError('WMS_NOT_FOUND', 'Not found', 404);
+    } catch (e) {
+      if (e instanceof WmsError) return J(res, e.status, { error: e.message, code: e.code });
+      console.error('wms error', e && e.message); return J(res, 500, { error: 'Server error', code: 'WMS_INTERNAL' });
+    }
+  };
+}

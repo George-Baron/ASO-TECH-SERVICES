@@ -172,3 +172,9 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - All three export CSV; balance sheet and cash flow can be printed.
 - Test: `accounting_reports_test.py` (32 checks with hand-calculated figures); regression runs and the older suites unchanged.
 - Limits: cash flow is by cash and bank accounts 1000 and 1010 only; any other bank account you add is not included. No indirect-method cash flow, no withholding tax and no statutory return layout for a tax authority (the current VAT return is a working report, not an official form). Those need the tax rules you want to follow.
+
+## WMS Phase 1: foundation (Dec 19, 2026)
+- New `supabase_wms_001_foundation.sql` (+ down file): flags (all OFF), idempotency keys, WMS audit, `wms_stock_on_hand` view over the single `moves` ledger, server-only `wms_post_move`, and a browser guard that only acts when flag `ledger` is ON.
+- New API at `/wms/v1` on the Render server (`render-server/wms/`): auth middleware, permissions equal to the app roles, services, repository, GS1 barcode parsing, reconciliation endpoint. See docs/WMS_ARCHITECTURE.md.
+- Tested: `render-server/test/wms.test.mjs` 13 pass against a real local Postgres (posting shape, replay, parallel last-unit race, same key at once, container/branch/deleted refusals, negative stock, audit, guard on/off, anon/authenticated denied, role map equals index.html). `index.html` is unchanged by this phase.
+- Limits: no screen uses it yet; head-office (ALL) profiles not supported by the API yet; not tested on live Supabase or Render.
