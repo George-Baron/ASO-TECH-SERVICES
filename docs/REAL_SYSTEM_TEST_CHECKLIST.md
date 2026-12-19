@@ -86,3 +86,8 @@ Rules: never paste the Supabase **service_role** key or the Paystack **secret** 
 1. Run `supabase_version.sql`, then Settings, Check database setup. Run any file it lists as Not run.
 2. Settings, Download full backup, then Check a backup file with it: must say it matches.
 3. Do the restore drill in `docs/BACKUP_AND_RESTORE.md` on a scratch project and write down the time it took.
+
+## M. Accounting reports (W4)
+1. Accounting, Balance sheet at date: pick today. Total assets must equal total liabilities plus equity, and match the old Balance sheet tab if it is not year-end adjusted.
+2. Cash flow for this month: closing cash must equal Cash plus Bank on the Trial balance for today.
+3. Compare periods: the net profit of the first column must equal Profit and loss for the same dates.

@@ -163,3 +163,12 @@
 - `docs/HOSTING.md` and `vercel.json`: recommended hosting is Vercel for the app, Supabase for data, Render only for the optional server.
 - Tests: `version_sql_test.sh` (7 checks), `backup_check_test.py` (12 checks).
 - Not done: the restore drill itself (needs your scratch project).
+
+## W4: accounting reports (Dec 19)
+Audit correction first: the app already had a VAT return (date range or period, output and input VAT, settle VAT, CSV and print), a profit and loss with a date range, ageing, a ledger and year-end closing. The audit wrongly listed "no statutory tax return reports". What was really missing is below. Three new tabs in Accounting; no existing tab, journal or calculation was changed.
+- **Balance sheet at date**: any date, with an optional second date to compare. Includes every entry up to the date. Shows "profit not yet closed to equity" and warns if assets do not equal liabilities plus equity (a one-sided entry).
+- **Cash flow**: direct method by operating, investing and financing activity for a date range, with opening cash, net change and closing cash. Each cash movement is shown against the account on the other side of the entry, so customer collections appear under Accounts Receivable. It checks that opening plus change equals closing and says so if not. Cash means accounts 1000 and 1010.
+- **Compare periods**: income and expense by account for a period against the same number of days just before it, with change and percent.
+- All three export CSV; balance sheet and cash flow can be printed.
+- Test: `accounting_reports_test.py` (32 checks with hand-calculated figures); regression runs and the older suites unchanged.
+- Limits: cash flow is by cash and bank accounts 1000 and 1010 only; any other bank account you add is not included. No indirect-method cash flow, no withholding tax and no statutory return layout for a tax authority (the current VAT return is a working report, not an official form). Those need the tax rules you want to follow.
