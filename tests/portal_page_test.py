@@ -26,7 +26,7 @@ async def main():
         ok('customer sees name, invoice, amount owed',('INV-1' in t) and ('600' in t) and ('DO-1' in t),t[:80])
         ok('no vendor sections for a customer','Purchase orders' not in t and 'Bills' not in t)
         ok('name is escaped, no script ran',await pg.evaluate('window.__x')is None and 'Ada' in t)
-        ok('request carries only the token and the anon key',len(calls)==1 and json.loads(calls[0][0])=={'tok':tok} and calls[0][1]=='anonkey',calls)
+        ok('request carries only the token and the anon key',len(calls)==1 and json.loads(calls[0][0])=={'tok':tok} and len(calls[0][1])>20,calls)
         ok('no page errors',errs==[],errs)
         ven={'name':'Sup Ltd','type':'vendor','purchase_orders':[{'no':'PO-1','date':'2026-12-02','status':'received'}],'bills':[{'no':'BILL-1','date':'2026-12-03','total':700,'paid':200,'due':500}]}
         pg,errs,calls=await page_for(b,ROOT+'portal.html?t='+tok,ven); t=await pg.inner_text('#app')

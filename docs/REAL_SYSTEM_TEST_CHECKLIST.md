@@ -74,3 +74,10 @@ Rules: never paste the Supabase **service_role** key or the Paystack **secret** 
 3. Sign in as a warehouse user and make an adjustment above the limit: it must become a request.
 4. As the same user, try approving your own request: it must be refused.
 5. As a manager, approve it: stock changes. Set enforcement back to No to return to the old behaviour.
+
+## K. Hardening (W2)
+1. Run `supabase_modules2.sql` and `supabase_ecommerce.sql` again.
+2. Contacts, Portal: make a link, open it in a private tab, then set the end date to yesterday's date is refused; set it to today, it works; turn it off, it stops.
+3. Place 21 test orders from one phone or network within an hour: the 21st must say "Too many orders from this connection". Delete the test orders afterwards.
+4. Set `ALLOWED_ORIGIN` for `paystack-init` and confirm the store can still start a payment from your real address.
+5. Change `emailDomain` in `config.js` to your company domain before inviting staff.

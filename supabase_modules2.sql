@@ -55,7 +55,8 @@ declare p record; res jsonb;
 begin
   if tok is null or tok !~ '^[0-9a-f]{32}$' then return null; end if;
   select r.id, r.data into p from public.records r
-   where r.coll = 'partners' and r.data ->> 'portalTok' = tok and coalesce((r.data ->> 'del')::boolean, false) = false limit 1;
+   where r.coll = 'partners' and r.data ->> 'portalTok' = tok and coalesce((r.data ->> 'del')::boolean, false) = false
+     and (coalesce(r.data ->> 'portalExp','') = '' or (r.data ->> 'portalExp') >= to_char(current_date, 'YYYY-MM-DD')) limit 1;
   if not found then return null; end if;
   res := jsonb_build_object('name', p.data ->> 'name', 'type', p.data ->> 'type');
   if coalesce(p.data ->> 'type','') <> 'vendor' then

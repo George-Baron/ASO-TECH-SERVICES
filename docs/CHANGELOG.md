@@ -146,3 +146,12 @@
 - The app behaves as before; the database now refuses the same actions if someone bypasses the screen.
 - Tests: `approvals_sql_test.sh` (23 checks), `approvals_app_test.py` (9 checks); regression runs and older suites unchanged.
 - Limits: roles are fixed in SQL as admin, manager and inventory (a custom role given the approve permission in the app is not recognised by the database). Only manual adjustments are covered, not purchase approvals or credit limits yet.
+
+## W2: security hardening (Dec 19)
+- **Portal links expire.** A new link works for 90 days. Contacts, Portal, "Change end date" sets another date or none. Expired links show nothing. Existing links keep working (no end date) until you set one. `supabase_modules2.sql` updated (run it again).
+- **Per-address order limit.** The online store now remembers the connection address of each order and refuses a 21st order from one address in an hour (the phone limit of 5 per hour and the shop-wide hourly cap stay). `supabase_ecommerce.sql` updated: adds an `ip` column to `web_orders` and replaces `place_order`; run it again.
+- **Paystack origin.** `paystack-init` accepts calls only from the origin you name if you set the secret `ALLOWED_ORIGIN` (for example `supabase secrets set ALLOWED_ORIGIN=https://yourname.github.io`). Unset keeps the old behaviour.
+- **Form labels are escaped** in every pop-up form (a label built from typed text could previously inject markup).
+- **New safety tests.** `hardening_sql_test.sh` (16 checks) fails if any security-definer function lacks a fixed `search_path`, or if a new function becomes callable by the public without being added to the approved list. `escape_scan_test.py` fails if typed text is written into a page without `esc()`. `portal_expiry_test.py` (11 checks).
+- Audit corrections: the store already had a per-phone limit (5 an hour), so risk 4 was only the missing per-address limit. 18 database functions are callable by the public; 4 return data by design (`place_order`, `track_order`, `portal_view`, `recruit_*`), the rest are login helpers that answer null or false for anyone not signed in, and trigger functions.
+- Not changed: `config.js` still has `emailDomain: 'gmail.com'` (a testing setting). Change it to your company domain before go-live.

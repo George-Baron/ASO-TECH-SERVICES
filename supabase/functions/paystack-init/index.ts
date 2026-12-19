@@ -7,7 +7,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { toKobo, payUrlOk } from '../_shared/paystack.js';
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
-const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, apikey, content-type', 'access-control-allow-methods': 'POST, OPTIONS' };
+// Set ALLOWED_ORIGIN (for example https://yourname.github.io) with `supabase secrets set` to accept calls from your store only. Unset keeps the old behaviour (any origin).
+const cors = { 'access-control-allow-origin': Deno.env.get('ALLOWED_ORIGIN') || '*', 'access-control-allow-headers': 'authorization, apikey, content-type', 'access-control-allow-methods': 'POST, OPTIONS' };
 const J = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, 'content-type': 'application/json' } });
 
 Deno.serve(async (req) => {

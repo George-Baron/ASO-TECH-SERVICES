@@ -86,6 +86,10 @@ grant select, insert, update on public.web_products to authenticated;
 grant select on public.web_orders to authenticated;
 grant select, update on public.web_config to authenticated;
 
+-- Hardening (W2): remember the caller's address so one address cannot flood the shop. Added only if missing.
+alter table public.web_orders add column if not exists ip text;
+create index if not exists web_orders_ip_time on public.web_orders (ip, created_at);
+
 -- Place an order. Anonymous callers allowed. Everything is checked here.
 create or replace function public.place_order(payload jsonb) returns jsonb
   language plpgsql security definer set search_path = public as
@@ -93,7 +97,7 @@ $$
 declare
   cfg public.web_config; ck text; nm text; ph text; em text; ad text; ct text; nt text; pm text;
   ex public.web_orders; it jsonb; agg jsonb := '{}'::jsonb; k text; q int; r record;
-  lines jsonb := '[]'::jsonb; sub numeric := 0; fee numeric := 0; tok text; ono text; v_price numeric; v_name text;
+  lines jsonb := '[]'::jsonb; sub numeric := 0; fee numeric := 0; tok text; ono text; v_price numeric; v_name text; v_ip text;
 begin
   select * into cfg from public.web_config where id = 1;
   if not found or not cfg.enabled then raise exception 'The store is closed right now.'; end if;
@@ -113,6 +117,10 @@ begin
   if length(ct) > 60 or length(nt) > 300 then raise exception 'Text is too long.'; end if;
   if pm not in ('cod','paystack') then raise exception 'Choose a payment method.'; end if;
   if (select count(*) from public.web_orders where phone = ph and created_at > now() - interval '1 hour') >= 5 then raise exception 'Too many orders from this phone. Try again later.'; end if;
+  -- the first address in X-Forwarded-For is the shopper's; it can be missing (then no address limit applies)
+  begin v_ip := nullif(btrim(split_part(coalesce(current_setting('request.headers', true)::jsonb ->> 'x-forwarded-for', ''), ',', 1)), ''); exception when others then v_ip := null; end;
+  if v_ip is not null and length(v_ip) > 64 then v_ip := left(v_ip, 64); end if;
+  if v_ip is not null and (select count(*) from public.web_orders where ip = v_ip and created_at > now() - interval '1 hour') >= 20 then raise exception 'Too many orders from this connection. Try again later.'; end if;
   if (select count(*) from public.web_orders where created_at > now() - interval '1 hour') >= cfg.max_per_hour then raise exception 'The store is busy. Try again in a few minutes.'; end if;
   if jsonb_typeof(payload->'items') is distinct from 'array' or jsonb_array_length(payload->'items') < 1 or jsonb_array_length(payload->'items') > 50 then raise exception 'Your cart is empty or too large.'; end if;
   for it in select * from jsonb_array_elements(payload->'items') loop
@@ -135,8 +143,8 @@ begin
   end loop;
   fee := case when cfg.free_over > 0 and sub >= cfg.free_over then 0 else cfg.delivery_fee end;
   tok := replace(gen_random_uuid()::text, '-', '');  ono := 'WEB-' || lpad(nextval('public.web_order_seq')::text, 6, '0');
-  insert into public.web_orders (order_no, token, client_key, customer_name, phone, email, address, city, note, items, subtotal, delivery_fee, total, pay_method)
-  values (ono, tok, ck, nm, ph, em, ad, ct, nt, lines, round(sub, 2), fee, round(sub + fee, 2), pm);
+  insert into public.web_orders (order_no, token, client_key, customer_name, phone, email, address, city, note, items, subtotal, delivery_fee, total, pay_method, ip)
+  values (ono, tok, ck, nm, ph, em, ad, ct, nt, lines, round(sub, 2), fee, round(sub + fee, 2), pm, v_ip);
   return jsonb_build_object('order_no', ono, 'token', tok, 'total', round(sub + fee, 2), 'pay_method', pm, 'repeat', false);
 end $$;
 revoke all on function public.place_order(jsonb) from public;
