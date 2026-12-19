@@ -25,6 +25,25 @@ export function makeRouter({ authenticate, services, readBody }) {
         if (r[1] && r[2] === 'block' && m === 'POST') return J(res, 200, await services.locationBlock(u, decodeURIComponent(r[1]), await body()));
         if (r[1] && r[2] === 'retire' && m === 'POST') return J(res, 200, await services.locationRetire(u, decodeURIComponent(r[1])));
       }
+      if (r[0] === 'docks') {
+        if (!r[1] && m === 'GET') return J(res, 200, await services.docks(u));
+        if (!r[1] && m === 'POST') return J(res, 200, await services.dockSave(u, null, await body()));
+        if (r[1] && m === 'POST') return J(res, 200, await services.dockSave(u, decodeURIComponent(r[1]), await body()));
+      }
+      if (r[0] === 'asn') {
+        if (!r[1] && m === 'GET') return J(res, 200, await services.asnList(u, url.searchParams.get('status')));
+        if (!r[1] && m === 'POST') return J(res, 200, await services.asnCreate(u, await body()));
+        if (r[1] && !r[2] && m === 'GET') return J(res, 200, await services.asnGet(u, decodeURIComponent(r[1])));
+        if (r[1] && r[2] === 'schedule' && m === 'POST') return J(res, 200, await services.asnSchedule(u, decodeURIComponent(r[1]), await body()));
+        if (r[1] && (r[2] === 'arrive' || r[2] === 'cancel') && m === 'POST') return J(res, 200, await services.asnStatus(u, decodeURIComponent(r[1]), r[2] === 'arrive' ? 'arrived' : 'cancelled'));
+      }
+      if (r[0] === 'inbound') {
+        if (r[1] === 'orders' && m === 'GET') return J(res, 200, await services.openOrders(u));
+        if (r[1] === 'receive' && m === 'POST') return J(res, 200, await services.receive(u, await body(), req.headers['idempotency-key']));
+        if (r[1] === 'waiting' && m === 'GET') return J(res, 200, await services.waiting(u));
+        if (r[1] === 'suggest' && r[2] && m === 'GET') return J(res, 200, await services.putawaySuggest(u, decodeURIComponent(r[2]), url.searchParams.get('qty')));
+        if (r[1] === 'putaway' && m === 'POST') return J(res, 200, await services.putaway(u, await body(), req.headers['idempotency-key']));
+      }
       if (r[0] === 'moves' && m === 'POST') return J(res, 200, await services.postMove(u, await body(), req.headers['idempotency-key']));
       if (r[0] === 'scan' && m === 'POST') return J(res, 200, await services.scan(u, (await body()).code));
       if (r[0] === 'audit' && m === 'GET') return J(res, 200, await services.audit(u, url.searchParams.get('limit')));

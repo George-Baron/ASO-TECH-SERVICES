@@ -44,6 +44,25 @@ export function makeRepo(pool) {
       const { rows } = await q(`select data from public.records where coll='locations' and branch_id=$1 and not coalesce((data->>'del')::boolean,false) and (data->>'barcode' = $2 or id = $2 or upper(data->>'name') = upper($2)) limit 2`, [branch, code]);
       return rows.length === 1 ? rows[0].data : null;
     },
+    async dockSave(u, id, name, active) { const { rows } = await q('select public.wms_dock_save($1,$2,$3,$4,$5,$6) as r', [u.id, u.role, u.branch, id || null, name, active === undefined ? null : !!active]); return rows[0].r; },
+    async docks(branch) { const { rows } = await q('select id, name, active from public.wms_dock where branch_id = $1 order by lower(name)', [branch]); return rows; },
+    async asnCreate(u, b) { const { rows } = await q('select public.wms_asn_create($1,$2,$3,$4,$5,$6,$7,$8,$9) as r', [u.id, u.role, u.branch, b.po, b.ref || '', b.eta || null, b.carrier || '', b.vehicle || '', JSON.stringify(b.lines || [])]); return rows[0].r; },
+    async asnSchedule(u, id, dock, start, end) { const { rows } = await q('select public.wms_asn_schedule($1,$2,$3,$4,$5,$6,$7) as r', [u.id, u.role, u.branch, id, dock, start, end]); return rows[0].r; },
+    async asnStatus(u, id, status) { const { rows } = await q('select public.wms_asn_status($1,$2,$3,$4,$5) as r', [u.id, u.role, u.branch, id, status]); return rows[0].r; },
+    async asnList(branch, status) {
+      const { rows } = await q(`select public.wms_asn_json(id) as r from public.wms_asn where branch_id = $1 and ($2::text is null or status = $2) order by created_at desc limit 200`, [branch, status || null]); return rows.map((x) => x.r); },
+    async asnGet(branch, id) { const { rows } = await q('select public.wms_asn_json(id) as r from public.wms_asn where id = $1 and branch_id = $2', [id, branch]); return rows[0] ? rows[0].r : null; },
+    async openOrders(branch) {
+      const { rows } = await q(`select id, data->>'no' as no, data->>'vendorId' as vendor, data->>'status' as status, data->'lines' as lines from public.records
+        where coll = 'po' and branch_id = $1 and data->>'status' in ('confirmed','partial') and not coalesce((data->>'del')::boolean,false) order by data->>'no' limit 200`, [branch]); return rows; },
+    async receive(u, key, b) {
+      const { rows } = await q('select public.wms_receive($1,$2,$3,$4,$5,$6,$7,$8,$9) as r', [key, u.id, u.role, u.branch, b.po, b.asn || null, b.dn || '', JSON.stringify(b.header || {}), JSON.stringify(b.lines || [])]); return rows[0].r; },
+    async putaway(u, key, b) {
+      const { rows } = await q('select public.wms_putaway($1,$2,$3,$4,$5,$6,$7,$8,$9) as r', [key, u.id, u.role, u.branch, b.product, b.lot || '', b.qty, b.from || null, b.to]); return rows[0].r; },
+    async putawaySuggest(branch, product, qty) { const { rows } = await q('select public.wms_putaway_suggest($1,$2,$3) as r', [branch, product, qty || 1]); return rows[0].r; },
+    async waiting(branch) {   // stock still in the receiving bay
+      const { rows } = await q(`select s.product, s.lot, s.qty::float8 as qty, s.loc from public.wms_stock_on_hand s join public.records l on l.coll = 'locations' and l.id = s.loc
+        where s.branch_id = $1 and l.data->>'type' = 'receiving' and s.qty > 0 order by s.product, s.lot`, [branch]); return rows; },
     async location(id) { const { rows } = await q("select data from public.records where coll='locations' and id=$1", [id]); return rows[0] ? rows[0].data : null; },
   };
 }

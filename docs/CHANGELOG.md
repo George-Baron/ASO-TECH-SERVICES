@@ -184,3 +184,9 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - API: locations list with on-hand, create, update, block/unblock, retire, lookup by barcode/id/name. Head-office users pass `x-branch`.
 - Tested: `wms_locations.test.mjs` 10 pass and `wms.test.mjs` 13 pass on local Postgres. `index.html` unchanged; the existing location screen still works while the flag is OFF.
 - Limits: capacity is in units for the whole location (no volume or weight yet); no location screen on the API yet; not tested on live Supabase.
+
+## WMS Phase 3: inbound (Dec 20, 2026)
+- `supabase_wms_003_inbound.sql` (+ down): dock doors, advance ship notices with dock appointments (no overlaps), server-side receiving against a purchase order (GRN, stock, order lines, average cost, lots, journal, recall and period checks, one transaction), put-away with bin suggestion.
+- API: `/wms/v1/docks`, `/asn`, `/inbound/*`. Permission map now includes `po.create`.
+- Tested: `wms_inbound.test.mjs` 11 pass (all-or-nothing refusals, journal Dr 1200 Cr 2110 equals GRN value, average cost, replay, race for the last quantity, overlap rules, capacity/blocked put-away, anon/authenticated denied); earlier WMS suites still pass. `index.html` unchanged.
+- Limits: serial and quality-check products still received in the app; no supplier portal for notices; no screen uses the API yet; not tested on live Supabase.

@@ -44,6 +44,16 @@ Files: `supabase_wms_002_locations.sql` (+ down), tests `render-server/test/wms_
 - Endpoints: `GET /wms/v1/locations` (with on-hand and item count), `POST /wms/v1/locations`, `POST /wms/v1/locations/<id>`, `POST .../<id>/block` `{blocked, reason}`, `POST .../<id>/retire`, `GET /wms/v1/locations/by-code/<barcode, id or name>`.
 - Flag `locations`: when ON, browsers can no longer create or edit zones, racks and bins directly (system locations and unchanged re-syncs stay allowed). Turn it ON only after the location screen uses the API.
 
+## Phase 3: inbound
+Files: `supabase_wms_003_inbound.sql` (+ down), `render-server/test/wms_inbound.test.mjs` (11 tests). Run after 002.
+- Dock doors (`wms_dock`), advance ship notices (`wms_asn` with lines) tied to a confirmed or partly received purchase order. A notice cannot expect more than the order still allows (including the over-delivery tolerance and other open notices).
+- Appointments: a notice gets a door and a time window (at most 12 hours). Two live notices cannot overlap on one door; back-to-back is fine; cancelling frees the slot. Notice states: expected, arrived, receiving, closed, cancelled.
+- Receiving (`POST /wms/v1/inbound/receive`, header `Idempotency-Key`): one database transaction that does what the app's Receive form does: checks order status, delivery-note rule, tolerance, reject reasons, lot and expiry, open recalls and closed periods; puts stock into the RECEIVING BAY; updates the order lines and status; updates the product's average cost; creates the lot record; posts Dr 1200 / Cr 2110; writes a goods received note numbered `GRN-<branch code>-W-0001` (the `W` keeps server numbers apart from the browser's numbers). Any refusal leaves no partial change. Two clerks receiving the same last quantity: one wins (order row lock).
+- Put-away (`POST /wms/v1/inbound/putaway`): moves stock from the receiving bay to a bin as two ledger rows in one transaction; refuses blocked bins, full bins, non-storage targets and moves larger than stock. `GET /wms/v1/inbound/suggest/<product>` suggests a bin: product rule, category rule, a bin already holding it, then an empty bin, skipping blocked or full ones. `GET /wms/v1/inbound/waiting` lists what is still in the receiving bay.
+- Endpoints: `GET/POST /wms/v1/docks`, `GET/POST /wms/v1/asn`, `GET /wms/v1/asn/<id>`, `POST /wms/v1/asn/<id>/schedule|arrive|cancel`, `GET /wms/v1/inbound/orders`.
+- Who: creating a notice needs `po.create` (purchasing, manager, admin); docks, scheduling, arrival, receiving need `po.receive`; put-away needs `putaway.edit`.
+- Not yet over the API (refused with `WMS_UNSUPPORTED`): serial-tracked products and products that need a quality check; they are received in the app until Phase 9. Receiving into a closed accounting period is refused.
+
 ## Known limits after Phase 1
 - No screens use the API yet; the existing warehouse screens still post in the browser while the flag is OFF.
 - Head-office users must send `x-branch`; there is no multi-branch view in the API yet.

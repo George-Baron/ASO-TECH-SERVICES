@@ -49,6 +49,29 @@ export function makeServices(repo) {
       return audited(u, 'location_block', 'location', () => repo.locationSave(u, id, { status: blocked ? 'blocked' : 'active', blockReason: blocked ? String(body.reason || '').slice(0, 120) : '' }), { id, blocked });
     },
     async locationRetire(u, id) { inBranch(u); guard(u, 'settings.edit'); return audited(u, 'location_retire', 'location', () => repo.locationRetire(u, id), { id }); },
+    // Inbound
+    async dockSave(u, id, body) { inBranch(u); guard(u, 'po.receive'); return audited(u, 'dock_save', 'dock', () => repo.dockSave(u, id, body.name, body.active), { id }); },
+    async docks(u) { inBranch(u); if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); return repo.docks(u.branch); },
+    async asnCreate(u, body) { inBranch(u); guard(u, 'po.create'); return audited(u, 'asn_create', 'asn', () => repo.asnCreate(u, body), { po: body.po }); },
+    async asnSchedule(u, id, body) { inBranch(u); guard(u, 'po.receive'); return audited(u, 'asn_schedule', 'asn', () => repo.asnSchedule(u, id, body.dock, body.start, body.end), { id }); },
+    async asnStatus(u, id, status) { inBranch(u); guard(u, 'po.receive'); return audited(u, 'asn_' + status, 'asn', () => repo.asnStatus(u, id, status), { id }); },
+    async asnList(u, status) { inBranch(u); if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); return repo.asnList(u.branch, status); },
+    async asnGet(u, id) { inBranch(u); if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); const a = await repo.asnGet(u.branch, id); if (!a) throw new WmsError('WMS_NOT_FOUND', 'No such notice', 404); return a; },
+    async openOrders(u) { inBranch(u); guard(u, 'po.receive'); return repo.openOrders(u.branch); },
+    async receive(u, body, key) {
+      inBranch(u); guard(u, 'po.receive');
+      if (!key) throw new WmsError('WMS_NO_KEY', 'Send an Idempotency-Key header so a retry cannot receive twice', 400);
+      if (typeof body.po !== 'string' || !Array.isArray(body.lines)) throw new WmsError('WMS_BAD_REQUEST', 'po (text) and lines (list) are required', 400);
+      return audited(u, 'receive', 'grn', () => repo.receive(u, u.id + ':' + key, body), { po: body.po });
+    },
+    async putawaySuggest(u, product, qty) { inBranch(u); guard(u, 'putaway.edit'); return { product, loc: await repo.putawaySuggest(u.branch, product, +qty || 1) }; },
+    async waiting(u) { inBranch(u); if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); return repo.waiting(u.branch); },
+    async putaway(u, body, key) {
+      inBranch(u); guard(u, 'putaway.edit');
+      if (!key) throw new WmsError('WMS_NO_KEY', 'Send an Idempotency-Key header', 400);
+      if (typeof body.product !== 'string' || typeof body.to !== 'string' || typeof body.qty !== 'number') throw new WmsError('WMS_BAD_REQUEST', 'product, to (text) and qty (number) are required', 400);
+      return audited(u, 'putaway', 'move', () => repo.putaway(u, u.id + ':' + key, body), { product: body.product, to: body.to, qty: body.qty });
+    },
     async stock(u, query) { inBranch(u); if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); return repo.onHand(u.branch, query); },
     async reconcile(u) { inBranch(u); guard(u, 'stock.adjust'); const d = await repo.reconcile(u.branch); return { ok: d.length === 0, differences: d }; },
     async audit(u, limit) { if (u.role !== 'admin' && u.role !== 'manager') throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); return repo.auditList(limit); },
