@@ -13,6 +13,7 @@ export function makeServices(repo) {
     catch (e) { const x = fromDb(e); try { await repo.audit({ actor: u.id, role: u.role, branch: u.branch, action, entity, ok: false, detail: { ...detail, error: x.message, code: x.code } }); } catch {} throw x; }
   }
   return {
+    me: async (u) => ({ id: u.id, role: u.role, branch: u.branch, name: u.name }),
     health: async () => ({ ok: true, schema: await repo.version() }),
     flags: async (u) => { if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); return repo.flags(); },
     async setFlag(u, module, enabled) {
@@ -57,7 +58,11 @@ export function makeServices(repo) {
     async asnStatus(u, id, status) { inBranch(u); guard(u, 'po.receive'); return audited(u, 'asn_' + status, 'asn', () => repo.asnStatus(u, id, status), { id }); },
     async asnList(u, status) { inBranch(u); if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); return repo.asnList(u.branch, status); },
     async asnGet(u, id) { inBranch(u); if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); const a = await repo.asnGet(u.branch, id); if (!a) throw new WmsError('WMS_NOT_FOUND', 'No such notice', 404); return a; },
-    async openOrders(u) { inBranch(u); guard(u, 'po.receive'); return repo.openOrders(u.branch); },
+    async openOrders(u) {
+      inBranch(u); guard(u, 'po.receive'); const os = await repo.openOrders(u.branch);
+      const names = new Map((await repo.productNames([...new Set(os.flatMap((o) => (o.lines || []).map((l) => l.p)))])).map((p) => [p.id, p]));
+      return os.map((o) => ({ ...o, items: (o.lines || []).map((l, i) => ({ line: i, p: l.p, name: (names.get(l.p) || {}).name || '?', sku: (names.get(l.p) || {}).sku || '', track: (names.get(l.p) || {}).track || '', q: l.q, rec: l.rec || 0 })) }));
+    },
     async receive(u, body, key) {
       inBranch(u); guard(u, 'po.receive');
       if (!key) throw new WmsError('WMS_NO_KEY', 'Send an Idempotency-Key header so a retry cannot receive twice', 400);
@@ -76,6 +81,42 @@ export function makeServices(repo) {
     async reconcile(u) { inBranch(u); guard(u, 'stock.adjust'); const d = await repo.reconcile(u.branch); return { ok: d.length === 0, differences: d }; },
     async audit(u, limit) { if (u.role !== 'admin' && u.role !== 'manager') throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); return repo.auditList(limit); },
     scan: async (u, code) => { if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); return classify(code); },
+    // Resolve a scan to a product (with units per scan, lot, expiry) or a location. `expect` ('product' or 'location') only decides which wins when a code matches both.
+    async resolve(u, body) {
+      inBranch(u); if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403);
+      const code = String(body.code == null ? '' : body.code).trim().slice(0, 200), expect = body.expect;
+      const c = classify(code); let out;
+      if (c.kind === 'empty') out = { kind: 'empty' };
+      else if (c.kind === 'invalid') out = { kind: 'invalid', error: c.error };
+      else {
+        const cand = new Set(); const add = (x) => { if (x) cand.add(x); };
+        if (c.kind === 'gs1') { add(c.gtin); add(c.gtin.replace(/^0+/, '')); add(c.gtin.slice(1)); } else { add(code); if (/^\d+$/.test(code)) add(code.replace(/^0+/, '')); }
+        const prods = c.kind === 'gs1' && !c.gtin ? [] : await repo.productsByCode([...cand]);
+        const loc = c.kind === 'gs1' ? null : await repo.locationByBarcode(u.branch, code);
+        if (c.kind === 'gs1' && c.sscc && !c.gtin) out = { kind: 'sscc', sscc: c.sscc };
+        else if (loc && (!prods.length || expect === 'location')) out = { kind: 'location', location: { id: loc.id, name: loc.name, type: loc.type, status: loc.status || 'active' } };
+        else if (prods.length === 1) { const p = prods[0]; out = { kind: 'product', product: { id: p.id, name: p.name, sku: p.sku, track: p.track }, units: p.units, via: p.via };
+          if (c.kind === 'gs1') { out.lot = c.lot; out.expiry = c.expiry; if (c.qty) out.units = c.qty; } }
+        else if (prods.length > 1) out = { kind: 'ambiguous', candidates: prods.slice(0, 5).map((p) => ({ id: p.id, name: p.name, sku: p.sku })) };
+        else out = { kind: 'unknown' };
+      }
+      try { await repo.scanLog({ device: body.device, user: u.id, branch: u.branch, code, kind: out.kind, ok: ['product', 'location', 'sscc'].includes(out.kind) }); } catch {}
+      return out;
+    },
+    // Replay a queue from a phone. Every item carries its own id (used as the idempotency key), so sending the same queue twice changes nothing.
+    async batch(u, body) {
+      inBranch(u);
+      if (!Array.isArray(body.items) || !body.items.length || body.items.length > 50) throw new WmsError('WMS_BAD_REQUEST', 'Send 1 to 50 items', 400);
+      const ops = { receive: (it) => this.receive(u, it.body || {}, it.id), putaway: (it) => this.putaway(u, it.body || {}, it.id), move: (it) => this.putaway(u, it.body || {}, it.id) };
+      const out = []; let ok = 0, failed = 0;
+      for (const it of body.items) {
+        if (!it || typeof it.id !== 'string' || !/^[\w.:-]{8,80}$/.test(it.id) || !ops[it.op]) { out.push({ id: it && it.id, ok: false, status: 400, code: 'WMS_BAD_REQUEST', error: 'Item needs an id (8-80 letters/digits) and op receive, putaway or move' }); failed++; continue; }
+        try { out.push({ id: it.id, ok: true, result: await ops[it.op](it) }); ok++; }
+        catch (e) { const x = fromDb(e); if (!(x instanceof WmsError)) { out.push({ id: it.id, ok: false, status: 500, code: 'WMS_INTERNAL', error: 'Server error' }); } else out.push({ id: it.id, ok: false, status: x.status, code: x.code, error: x.message }); failed++; }
+      }
+      try { await repo.deviceSeen({ id: String(body.device || 'unknown').slice(0, 60), branch: u.branch, user: u.id, name: body.deviceName, ok, failed }); } catch {}
+      return { results: out, ok, failed };
+    },
     async available(u, product) { inBranch(u);     // read-only available-to-promise (reservations arrive in Phase 5)
       if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403);
       const rows = await repo.onHand(u.branch, { product }); return { product, on_hand: rows.reduce((a, r) => a + r.qty, 0), reserved: 0, available: rows.reduce((a, r) => a + r.qty, 0), rows };

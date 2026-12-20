@@ -1,0 +1,101 @@
+# Mobile scanner page (scan.html) against a mocked warehouse server. Run: python3 tests/scan_page_test.py
+import json, os, shutil, tempfile, threading, http.server, functools, re
+from playwright.sync_api import sync_playwright
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+tmp = tempfile.mkdtemp()
+shutil.copy(os.path.join(ROOT, 'scan.html'), tmp)
+open(os.path.join(tmp, 'config.js'), 'w').write("window.ASO_CONFIG={url:'https://sb.test',key:'" + 'k' * 40 + "',wms:'https://wms.test'};")
+H = functools.partial(http.server.SimpleHTTPRequestHandler, directory=tmp)
+H.log_message = lambda *a, **k: None
+srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
+URL = 'http://127.0.0.1:%d/scan.html' % srv.server_address[1]
+fails = []
+def chk(n, c, d=''):
+    print(('PASS ' if c else 'FAIL ') + n + ('' if c else '  ' + str(d)));
+    if not c: fails.append(n)
+EVIL = '<img src=x onerror="window.__x=1">Bolt'
+PRODUCTS = {'P1CODE': {'kind': 'product', 'product': {'id': 'P1', 'name': EVIL, 'sku': 'B1', 'track': ''}, 'units': 1},
+            'MILK': {'kind': 'product', 'product': {'id': 'P2', 'name': 'Milk', 'sku': 'M', 'track': 'lot'}, 'units': 1, 'lot': 'L9', 'expiry': '2027-05-01'},
+            'LOC-A': {'kind': 'location', 'location': {'id': 'BIN1', 'name': 'A-01', 'type': 'bin', 'status': 'active'}},
+            'LOC-B': {'kind': 'location', 'location': {'id': 'BIN2', 'name': 'A-02', 'type': 'bin', 'status': 'active'}}}
+state = {'batches': [], 'offline': False, 'refuse': False, 'logins': 0}
+def wms(route):
+    req = route.request; path = req.url.split('/wms/v1')[1].split('?')[0]; hdr = req.headers
+    def js(o, code=200): route.fulfill(status=code, content_type='application/json', body=json.dumps(o), headers={'access-control-allow-origin': '*'})
+    if req.method == 'OPTIONS': return route.fulfill(status=204, headers={'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*'})
+    if path == '/batch' and state['offline']: return route.abort()
+    if hdr.get('authorization') != 'Bearer TOKEN123': return js({'error': 'Sign in first', 'code': 'WMS_UNAUTHENTICATED'}, 401)
+    body = json.loads(req.post_data) if req.post_data else {}
+    if path == '/me': return js({'id': 'u1', 'role': 'warehouse', 'branch': 'B1', 'name': 'Ada'})
+    if path == '/inbound/orders': return js([{'id': 'PO1', 'no': 'PO-1', 'items': [{'line': 0, 'p': 'P1', 'name': EVIL, 'sku': 'B1', 'track': '', 'q': 50, 'rec': 0}, {'line': 1, 'p': 'P2', 'name': 'Milk', 'sku': 'M', 'track': 'lot', 'q': 10, 'rec': 0}]}])
+    if path == '/inbound/waiting': return js([{'product': 'P1', 'pname': 'Bolt', 'lot': '', 'qty': 20, 'loc': 'RB'}])
+    if path == '/inbound/suggest/P1': return js({'product': 'P1', 'loc': 'BIN1'})
+    if path == '/locations': return js([{'id': 'BIN1', 'name': 'A-01'}, {'id': 'BIN2', 'name': 'A-02'}])
+    if path == '/stock':
+        q = req.url.split('?')[1] if '?' in req.url else ''
+        if 'loc=BIN1' in q: return js([{'product': 'P1', 'pname': EVIL, 'loc': 'BIN1', 'loc_name': 'A-01', 'lot': '', 'qty': 25}])
+        if 'product=P1' in q: return js([{'product': 'P1', 'pname': EVIL, 'loc': 'BIN1', 'loc_name': 'A-01', 'lot': '', 'qty': 25}, {'product': 'P1', 'pname': EVIL, 'loc': 'RB', 'loc_name': 'RECEIVING', 'lot': '', 'qty': 20}])
+        return js([{'product': 'P1', 'pname': 'Bolt', 'loc': 'RB', 'loc_name': 'RECEIVING', 'lot': '', 'qty': 20}])
+    if path == '/scan/resolve': return js(PRODUCTS.get(body.get('code'), {'kind': 'unknown'}))
+    if path == '/batch':
+        state['batches'].append(body)
+        res = [({'id': i['id'], 'ok': False, 'status': 409, 'code': 'WMS_OVER_RECEIPT', 'error': 'At most 5 more can be received'} if state['refuse'] else {'id': i['id'], 'ok': True, 'result': {}}) for i in body['items']]
+        return js({'results': res, 'ok': 0 if state['refuse'] else len(res), 'failed': len(res) if state['refuse'] else 0})
+    return js({'error': 'nf'}, 404)
+def sb(route):
+    req = route.request
+    if req.method == 'OPTIONS': return route.fulfill(status=204, headers={'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*'})
+    b = json.loads(req.post_data); state['logins'] += 1; state['last_email'] = b['email']
+    if b['password'] == 'good': route.fulfill(status=200, content_type='application/json', body=json.dumps({'access_token': 'TOKEN123'}), headers={'access-control-allow-origin': '*'})
+    else: route.fulfill(status=400, content_type='application/json', body='{"error":"invalid"}', headers={'access-control-allow-origin': '*'})
+with sync_playwright() as p:
+    b = p.chromium.launch(); ctx = b.new_context(viewport={'width': 390, 'height': 800}); pg = ctx.new_page()
+    errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('dialog', lambda d: d.accept('B1'))
+    ctx.route('https://wms.test/**', wms); ctx.route('https://sb.test/**', sb)
+    txt = lambda: pg.evaluate('document.body.innerText')
+    def scan(code): pg.fill('#sc', code); pg.press('#sc', 'Enter'); pg.wait_for_timeout(250)
+    def go(label): pg.click('button:has-text("%s")' % label); pg.wait_for_timeout(250)
+    pg.goto(URL); pg.wait_for_selector('#lf')
+    pg.fill('#un', 'Ada'); pg.fill('#pw', 'bad'); pg.click('button[type=submit]'); pg.wait_for_timeout(300)
+    chk('wrong password shows a message', 'Wrong username or password' in txt(), txt())
+    pg.fill('#un', ' Ada '); pg.fill('#pw', 'good'); pg.click('button[type=submit]'); pg.wait_for_selector('text=Receive a delivery')
+    chk('username becomes lowercase email on the app domain', state['last_email'] == 'ada@aso-tech.app', state.get('last_email'))
+    chk('home shows the signed-in name', 'Ada' in txt())
+    # lookup
+    go('Look up'); scan('P1CODE'); t = txt()
+    chk('lookup product shows stock by bin', 'A-01' in t and 'RECEIVING' in t and '25' in t, t)
+    chk('product name with markup is shown as text, not run', pg.evaluate('window.__x') is None and pg.locator('img[src="x"]').count() == 0)
+    scan('LOC-A'); chk('lookup bin shows its items', 'Bin A-01' in txt())
+    scan('ZZZ'); chk('unknown code says so', 'Code not recognised' in txt())
+    go('Menu')
+    # receive, with the connection down first
+    go('Receive a delivery'); pg.wait_for_selector('text=PO-1'); go('Receive this order')
+    scan('MILK'); chk('lot item asks for lot and prefilled expiry', pg.input_value('#lt') == 'L9' and pg.input_value('#ex') == '2027-05-01')
+    pg.fill('#qn', '10'); go('Add to this delivery')
+    scan('P1CODE'); pg.fill('#qn', '0'); go('Add to this delivery'); chk('zero quantity refused', 'above zero' in txt())
+    pg.fill('#qn', '40'); go('Add to this delivery')
+    state['offline'] = True; pg.fill('#dn', 'DN-5'); go('Post receipt')
+    chk('connection down: receipt waits instead of being lost', '1 waiting to send' in txt(), txt())
+    ids1 = json.loads(pg.evaluate("localStorage.getItem('asoScanQ')")); chk('queued with its own id and body', len(ids1) == 1 and ids1[0]['body']['dn'] == 'DN-5' and len(ids1[0]['body']['lines']) == 2 and ids1[0]['body']['lines'][1]['lot'] == 'L9', ids1)
+    state['offline'] = False; pg.evaluate("window.dispatchEvent(new Event('online'))"); pg.wait_for_timeout(500)
+    chk('back online: sent once and cleared', '1 waiting' not in txt() and json.loads(pg.evaluate("localStorage.getItem('asoScanQ')")) == [], txt())
+    sent = [i for bt in state['batches'] for i in bt['items']]; chk('sent item uses the queued id', sent and sent[-1]['id'] == ids1[0]['id'] and sent[-1]['op'] == 'receive')
+    chk('batch carries the device id', state['batches'][-1]['device'].startswith('q'))
+    # refused
+    state['refuse'] = True; go('Receive a delivery'); pg.wait_for_selector('text=PO-1'); go('Receive this order'); scan('P1CODE'); pg.fill('#qn', '99'); go('Add to this delivery'); pg.fill('#dn', 'D'); go('Post receipt'); pg.wait_for_timeout(400)
+    chk('refused item is kept with the reason', '1 refused' in txt(), txt()); go('Waiting and refused'); chk('reason visible', 'At most 5 more' in txt())
+    state['refuse'] = False; n0 = len(state['batches']); go('Send again'); pg.wait_for_timeout(400); chk('send again works', len(state['batches']) == n0 + 1 and 'Nothing waiting' in txt(), txt())
+    go('Menu')
+    # put-away
+    go('Put away'); pg.wait_for_selector('#sc'); scan('P1CODE'); t = txt(); chk('suggested bin shown', 'Suggested bin' in t and 'A-01' in t, t)
+    scan('LOC-B'); chk('other bin warns', 'Not the suggested bin' in txt()); pg.fill('#qn', '15'); go('Confirm put-away'); pg.wait_for_timeout(300)
+    it = state['batches'][-1]['items'][0]; chk('put-away op sent', it['op'] == 'putaway' and it['body'] == {'product': 'P1', 'lot': '', 'qty': 15, 'to': 'BIN2'}, it)
+    # move
+    go('Move stock'); scan('LOC-A'); chk('shows what is in the bin', 'Bolt' in txt() or '25' in txt()); scan('P1CODE'); scan('LOC-A'); chk('same bin refused', 'different bin' in txt()); scan('LOC-B'); pg.fill('#qn', '5'); go('Confirm move'); pg.wait_for_timeout(300)
+    it = state['batches'][-1]['items'][0]; chk('move op sent with from and to', it['op'] == 'move' and it['body']['from'] == 'BIN1' and it['body']['to'] == 'BIN2' and it['body']['qty'] == 5, it)
+    # sign out
+    go('Sign out'); chk('sign out clears the token', pg.evaluate("sessionStorage.getItem('asoScanTok')") is None and pg.locator('#lf').count() == 1)
+    pg.reload(); chk('reload stays signed out', pg.locator('#lf').count() == 1)
+    chk('no script errors', not errs, errs)
+    b.close()
+shutil.rmtree(tmp); print('fail=%d' % len(fails)); raise SystemExit(1 if fails else 0)

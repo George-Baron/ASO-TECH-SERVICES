@@ -12,6 +12,7 @@ export function makeRouter({ authenticate, services, readBody }) {
       if (r[0] === 'health' && m === 'GET') return J(res, 200, await services.health());
       const u = await authenticate(req);
       const body = async () => { try { return JSON.parse((await readBody(req)) || '{}'); } catch { throw new WmsError('WMS_BAD_REQUEST', 'Body must be JSON', 400); } };
+      if (r[0] === 'me' && m === 'GET') return J(res, 200, await services.me(u));
       if (r[0] === 'flags' && m === 'GET') return J(res, 200, await services.flags(u));
       if (r[0] === 'flags' && r[1] && m === 'POST') { const b = await body(); return J(res, 200, await services.setFlag(u, r[1], b.enabled === true)); }
       if (r[0] === 'stock' && !r[1] && m === 'GET') return J(res, 200, await services.stock(u, { product: url.searchParams.get('product'), loc: url.searchParams.get('loc') }));
@@ -45,6 +46,8 @@ export function makeRouter({ authenticate, services, readBody }) {
         if (r[1] === 'putaway' && m === 'POST') return J(res, 200, await services.putaway(u, await body(), req.headers['idempotency-key']));
       }
       if (r[0] === 'moves' && m === 'POST') return J(res, 200, await services.postMove(u, await body(), req.headers['idempotency-key']));
+      if (r[0] === 'scan' && r[1] === 'resolve' && m === 'POST') return J(res, 200, await services.resolve(u, await body()));
+      if (r[0] === 'batch' && m === 'POST') return J(res, 200, await services.batch(u, await body()));
       if (r[0] === 'scan' && m === 'POST') return J(res, 200, await services.scan(u, (await body()).code));
       if (r[0] === 'audit' && m === 'GET') return J(res, 200, await services.audit(u, url.searchParams.get('limit')));
       throw new WmsError('WMS_NOT_FOUND', 'Not found', 404);

@@ -13,8 +13,9 @@ export function makeRepo(pool) {
       return rows[0].r;
     },
     async onHand(branch, { product, loc } = {}) {
-      const { rows } = await q(`select product, loc, lot, qty::float8 as qty from public.wms_stock_on_hand
-        where branch_id = $1 and qty <> 0 and ($2::text is null or product = $2) and ($3::text is null or loc = $3) order by product, loc, lot limit 1000`, [branch, product || null, loc || null]);
+      const { rows } = await q(`select s.product, p.data->>'name' as pname, p.data->>'sku' as sku, s.loc, l.data->>'name' as loc_name, s.lot, s.qty::float8 as qty
+        from public.wms_stock_on_hand s left join public.records p on p.coll='products' and p.id = s.product left join public.records l on l.coll='locations' and l.id = s.loc
+        where s.branch_id = $1 and s.qty <> 0 and ($2::text is null or s.product = $2) and ($3::text is null or s.loc = $3) order by pname, l.data->>'name', s.lot limit 1000`, [branch, product || null, loc || null]);
       return rows;
     },
     // Reconciliation: view total per product vs a straight sum of the ledger. Both must agree.
@@ -41,8 +42,8 @@ export function makeRepo(pool) {
       return rows.map((r) => ({ ...r.loc, onHand: r.qty, skus: r.skus }));
     },
     async locationByBarcode(branch, code) {
-      const { rows } = await q(`select data from public.records where coll='locations' and branch_id=$1 and not coalesce((data->>'del')::boolean,false) and (data->>'barcode' = $2 or id = $2 or upper(data->>'name') = upper($2)) limit 2`, [branch, code]);
-      return rows.length === 1 ? rows[0].data : null;
+      const { rows } = await q(`select id, data from public.records where coll='locations' and branch_id=$1 and not coalesce((data->>'del')::boolean,false) and (data->>'barcode' = $2 or id = $2 or upper(data->>'name') = upper($2)) limit 2`, [branch, code]);
+      return rows.length === 1 ? { ...rows[0].data, id: rows[0].id } : null;
     },
     async dockSave(u, id, name, active) { const { rows } = await q('select public.wms_dock_save($1,$2,$3,$4,$5,$6) as r', [u.id, u.role, u.branch, id || null, name, active === undefined ? null : !!active]); return rows[0].r; },
     async docks(branch) { const { rows } = await q('select id, name, active from public.wms_dock where branch_id = $1 order by lower(name)', [branch]); return rows; },
@@ -61,8 +62,27 @@ export function makeRepo(pool) {
       const { rows } = await q('select public.wms_putaway($1,$2,$3,$4,$5,$6,$7,$8,$9) as r', [key, u.id, u.role, u.branch, b.product, b.lot || '', b.qty, b.from || null, b.to]); return rows[0].r; },
     async putawaySuggest(branch, product, qty) { const { rows } = await q('select public.wms_putaway_suggest($1,$2,$3) as r', [branch, product, qty || 1]); return rows[0].r; },
     async waiting(branch) {   // stock still in the receiving bay
-      const { rows } = await q(`select s.product, s.lot, s.qty::float8 as qty, s.loc from public.wms_stock_on_hand s join public.records l on l.coll = 'locations' and l.id = s.loc
-        where s.branch_id = $1 and l.data->>'type' = 'receiving' and s.qty > 0 order by s.product, s.lot`, [branch]); return rows; },
+      const { rows } = await q(`select s.product, p.data->>'name' as pname, s.lot, s.qty::float8 as qty, s.loc from public.wms_stock_on_hand s join public.records l on l.coll = 'locations' and l.id = s.loc
+        left join public.records p on p.coll = 'products' and p.id = s.product where s.branch_id = $1 and l.data->>'type' = 'receiving' and s.qty > 0 order by s.product, s.lot`, [branch]); return rows; },
+    // Products matching a scanned code: main barcode, extra barcodes (each worth n units), pack barcodes, or the SKU.
+    async productsByCode(codes) {
+      const { rows } = await q(`select id, data->>'name' as name, data->>'sku' as sku, coalesce(data->>'track','') as track, 1::numeric as units, 'barcode' as via
+          from public.records where coll='products' and not coalesce((data->>'del')::boolean,false) and data->>'barcode' = any($1)
+        union all select r.id, r.data->>'name', r.data->>'sku', coalesce(r.data->>'track',''), coalesce((b->>'n')::numeric,1), 'extra'
+          from public.records r, jsonb_array_elements(coalesce(r.data->'barcodes','[]'::jsonb)) b where r.coll='products' and not coalesce((r.data->>'del')::boolean,false) and b->>'code' = any($1)
+        union all select r.id, r.data->>'name', r.data->>'sku', coalesce(r.data->>'track',''), coalesce((k->>'n')::numeric,1), 'pack'
+          from public.records r, jsonb_array_elements(coalesce(r.data->'packs','[]'::jsonb)) k where r.coll='products' and not coalesce((r.data->>'del')::boolean,false) and k->>'barcode' = any($1)
+        union all select id, data->>'name', data->>'sku', coalesce(data->>'track',''), 1, 'sku'
+          from public.records where coll='products' and not coalesce((data->>'del')::boolean,false) and upper(data->>'sku') = any($2)`, [codes, codes.map((c) => c.toUpperCase())]);
+      const seen = new Map(); for (const r of rows) if (!seen.has(r.id)) seen.set(r.id, { ...r, units: +r.units }); return [...seen.values()];
+    },
+    async scanLog(e) { await q('insert into public.wms_scan_log(device, user_id, branch_id, code, kind, ok, detail) values ($1,$2,$3,$4,$5,$6,$7)', [e.device || null, e.user, e.branch, String(e.code || '').slice(0, 200), e.kind, e.ok !== false, String(e.detail || '').slice(0, 200)]); },
+    async deviceSeen(d) {
+      await q(`insert into public.wms_device(id, branch_id, user_id, name, last_seen, ops_ok, ops_failed) values ($1,$2,$3,$4,now(),$5,$6)
+        on conflict (id) do update set last_seen = now(), branch_id = excluded.branch_id, user_id = excluded.user_id, name = coalesce(nullif(excluded.name,''), wms_device.name),
+        ops_ok = wms_device.ops_ok + excluded.ops_ok, ops_failed = wms_device.ops_failed + excluded.ops_failed`, [d.id, d.branch, d.user, String(d.name || '').slice(0, 40), d.ok || 0, d.failed || 0]);
+    },
+    async productNames(ids) { const { rows } = await q("select id, data->>'name' as name, data->>'sku' as sku, coalesce(data->>'track','') as track from public.records where coll='products' and id = any($1)", [ids]); return rows; },
     async location(id) { const { rows } = await q("select data from public.records where coll='locations' and id=$1", [id]); return rows[0] ? rows[0].data : null; },
   };
 }

@@ -190,3 +190,9 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - API: `/wms/v1/docks`, `/asn`, `/inbound/*`. Permission map now includes `po.create`.
 - Tested: `wms_inbound.test.mjs` 11 pass (all-or-nothing refusals, journal Dr 1200 Cr 2110 equals GRN value, average cost, replay, race for the last quantity, overlap rules, capacity/blocked put-away, anon/authenticated denied); earlier WMS suites still pass. `index.html` unchanged.
 - Limits: serial and quality-check products still received in the app; no supplier portal for notices; no screen uses the API yet; not tested on live Supabase.
+
+## WMS Phase 4: mobile scanning (Dec 20, 2026)
+- New `scan.html` phone page: receive, put away, move, look up; camera or hardware scanner; unsent operations wait on the phone and are replayed safely.
+- Server: `/wms/v1/scan/resolve`, `/batch`, `/me`; `supabase_wms_004_mobile.sql` (+ down) adds the scan log and device list. `config.js` gets an empty `wms` setting (your existing keys are unchanged).
+- Tested: `wms_mobile.test.mjs` 7 pass; `scan_page_test.py` 0 fail (login, lowercase email, escaping of product names, offline then online sends once, refused item kept with reason, put-away warning, move, sign out); earlier WMS suites and `index.html` unchanged.
+- Limits: scans need a connection; no pallet labels or counting yet; not tested on a real phone, camera or live server.

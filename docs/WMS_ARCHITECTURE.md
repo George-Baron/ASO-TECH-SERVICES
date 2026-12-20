@@ -54,6 +54,14 @@ Files: `supabase_wms_003_inbound.sql` (+ down), `render-server/test/wms_inbound.
 - Who: creating a notice needs `po.create` (purchasing, manager, admin); docks, scheduling, arrival, receiving need `po.receive`; put-away needs `putaway.edit`.
 - Not yet over the API (refused with `WMS_UNSUPPORTED`): serial-tracked products and products that need a quality check; they are received in the app until Phase 9. Receiving into a closed accounting period is refused.
 
+## Phase 4: mobile scanning
+Files: `scan.html` (phone page), `supabase_wms_004_mobile.sql` (+ down), tests `render-server/test/wms_mobile.test.mjs` (7) and `tests/scan_page_test.py` (browser, mocked server). Run 004 after 003. Put the Render server address in `config.js` as `wms`.
+- Sign in: the same username and password as the app (`username@aso-tech.app`, or `emailDomain` from config.js). The access token is kept for the browser session only. Head-office users are asked for a branch id once.
+- Flows: Receive a delivery (pick an order, scan items, quantity, lot and expiry for lot items, delivery note), Put away (scan an item from the receiving bay, see the suggested bin, scan the bin; a different bin shows a warning), Move stock (scan bin, item, destination bin), Look up (scan a product or bin to see stock). Camera scanning uses the phone's BarcodeDetector where available; hardware scanners that type into the box and press Enter work everywhere.
+- Server: `POST /wms/v1/scan/resolve` matches a code to a product (main barcode, extra barcodes with units per scan, pack barcodes, SKU, GS1 GTIN with lot and expiry) or a bin (barcode, id or name); two products with the same code are reported as ambiguous, never guessed. `POST /wms/v1/batch` replays up to 50 queued operations; each carries its own id used as the idempotency key, so sending a queue twice changes nothing and one bad item does not stop the others. Every scan is written to `wms_scan_log`; devices are listed in `wms_device`.
+- Connection: only a confirmed operation is queued. If the connection drops, it waits on the phone and is sent when the phone is back online (and every 15 seconds). A refused item stays on the phone with the reason, with "Send again" and "Discard".
+- Limits: scanning itself needs a connection (codes are resolved by the server); pallet (SSCC) labels are recognised but not supported until handling units exist; the queue is kept in the phone's browser storage, so clearing the browser data loses unsent items; no counting yet (Phase 8).
+
 ## Known limits after Phase 1
 - No screens use the API yet; the existing warehouse screens still post in the browser while the flag is OFF.
 - Head-office users must send `x-branch`; there is no multi-branch view in the API yet.
