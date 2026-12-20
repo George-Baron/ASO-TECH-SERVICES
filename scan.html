@@ -80,7 +80,7 @@ function render(){
 const say=(m,ok)=>{msg=m;render()};
 const SCREENS={
  home(){return `<h1>Warehouse scanner</h1><div class="mu">${esc(user?user.name:'')} · ${esc(branch||'')} ${qbadge()}</div>
-  <button data-go="receive">Receive a delivery</button><button data-go="putaway">Put away</button><button data-go="move">Move stock</button><button data-go="pick">Pick orders</button><button data-go="pack">Pack</button><button data-go="ship">Dispatch</button><button data-go="pod">Proof of delivery</button><button data-go="lookup">Look up</button>
+  <button data-go="receive">Receive a delivery</button><button data-go="putaway">Put away</button><button data-go="move">Move stock</button><button data-go="pick">Pick orders</button><button data-go="repl">Replenish</button><button data-go="xdock">Cross-dock</button><button data-go="pack">Pack</button><button data-go="ship">Dispatch</button><button data-go="pod">Proof of delivery</button><button data-go="lookup">Look up</button>
   ${Q.length?'<button class="sec" data-go="queue">Waiting and refused ('+Q.length+')</button>':''}<button class="sec" data-go="out">Sign out</button>`},
  queue(){return top('Waiting and refused')+(Q.map(i=>`<div class="card"><b>${esc(i.label)}</b><div class="${i.state==='failed'?'err':'mu'}">${i.state==='failed'?esc(i.err):'Waiting for connection'}</div>${i.state==='failed'?`<button class="sec" data-go="retry" data-arg="${esc(i.id)}">Send again</button><button class="sec" data-go="drop" data-arg="${esc(i.id)}">Discard</button>`:''}</div>`).join('')||'<p class="mu">Nothing waiting.</p>')},
  pack(){
@@ -110,6 +110,16 @@ const SCREENS={
   if(!st.binOk)return h+scanBox('sc','Scan the bin label to confirm you are there');
   if(!st.itemOk)return h+`<div class="card good">Bin ${esc(l.loc_name)} confirmed</div>`+scanBox('sc','Scan the item');
   return h+`<div class="card good">Item confirmed</div><label for="qn">Quantity picked (less than ${esc(l.qty)} reports a shortage)</label><input id="qn" type="number" inputmode="decimal" value="${esc(l.qty)}"><button data-go="pickconfirm">Confirm pick</button>`},
+ repl(){
+  if(!st.tasks)return top('Replenish')+'<p class="mu">Loading…</p>';
+  const t=st.tasks[0];if(!t)return top('Replenish')+'<div class="card good">No replenishment tasks waiting.</div><button data-go="home">Done</button>';
+  let h=top('Replenish')+`<div class="mu">${st.tasks.length} task(s) left</div><div class="card"><div class="mu">${esc(t.no)}</div><h2>Take from ${esc(t.from_name)}</h2><b>${esc(t.pname)}</b> ${t.lot?'<span class="pill">'+esc(t.lot)+'</span>':''}<div>Move <b>${esc(t.qty)}</b> to <b>${esc(t.to_name)}</b></div></div>`;
+  if(!st.fromOk)return h+scanBox('sc','Scan the bin you are taking from');
+  if(!st.toOk)return h+`<div class="card good">Source bin confirmed</div>`+scanBox('sc','Scan the pick bin you are filling');
+  return h+`<div class="card good">Pick bin confirmed</div><label for="qn">Quantity moved (less than ${esc(t.qty)} if the bin had less)</label><input id="qn" type="number" inputmode="decimal" value="${esc(t.qty)}"><button data-go="replconfirm">Confirm move</button><button class="sec" data-go="replskip">Skip this task</button>`},
+ xdock(){
+  if(!st.plan)return top('Cross-dock')+'<p class="mu">Loading…</p>';
+  return top('Cross-dock')+'<p class="mu">Goods in the receiving bay that a waiting order needs in full. Holding them lets you pick straight from the bay.</p>'+(st.plan.map((x,i)=>`<div class="card"><b>${esc(x.pname)}</b> <span class="mu">for ${esc(x.do_no)} ${esc(x.customer)}</span><div>Quantity ${esc(x.qty)}</div><button data-go="xapply" data-arg="${i}">Hold for this order</button></div>`).join('')||'<div class="card">Nothing in the receiving bay matches a waiting order.</div>')},
  lookup(){let h=top('Look up')+scanBox('sc','Scan a product or a bin');if(st.rows)h+=`<h2>${esc(st.title)}</h2><div class="card">${st.rows.length?st.rows.map(r=>`<div class="row"><span>${esc(st.byLoc?r.loc_name:r.pname)}${r.lot?' <span class="pill">'+esc(r.lot)+'</span>':''}</span><b>${esc(r.qty)}</b></div>`).join(''):'<span class="mu">No stock.</span>'}</div>`;return h},
  receive(){
   if(!st.orders)return top('Receive')+'<p class="mu">Loading orders…</p>';
@@ -143,6 +153,13 @@ const AFTER={
   if(!st.lines)return;const open=st.lines.filter(l=>l.status==='active'&&!st.done[l.id]);if(!open.length||st.itemOk)return;const l=open[0];
   wireScan('sc',async c=>{try{if(!st.binOk){const r=await resolve(c,'location');if(r.kind!=='location')return say(unknown(r));if(r.location.id!==l.loc)return say('Wrong bin. Go to '+l.loc_name+'.');st.binOk=true;msg='';render();return}
    const r=await resolve(c,'product');if(r.kind!=='product')return say(unknown(r));if(r.product.id!==l.product)return say('Wrong item. Take '+l.pname+'.');st.itemOk=true;msg='';render()}catch(e){say(e.message)}})},
+ repl(){if(!st.tasks){api('GET','/replen/tasks?status=open').then(t=>{st.tasks=t;render()}).catch(e=>say(e.message));return}
+  const t=st.tasks[0];if(!t||st.toOk)return;
+  wireScan('sc',async c=>{try{const r=await resolve(c,'location');if(r.kind!=='location')return say(unknown(r));
+   if(!st.fromOk){if(r.location.id!==t.from_loc)return say('Wrong bin. Go to '+t.from_name+'.');st.fromOk=true}
+   else{if(r.location.id!==t.to_loc)return say('Wrong bin. This goes to '+t.to_name+'.');st.toOk=true}
+   msg='';render()}catch(e){say(e.message)}})},
+ xdock(){if(!st.plan){api('GET','/xdock/plan').then(p=>{st.plan=p;render()}).catch(e=>say(e.message))}},
  lookup(){wireScan('sc',async c=>{try{const r=await resolve(c);
    if(r.kind==='product'){const rows=await api('GET','/stock?product='+encodeURIComponent(r.product.id));st={rows,title:r.product.name+' ('+r.product.sku+')',byLoc:true}}
    else if(r.kind==='location'){const rows=await api('GET','/stock?loc='+encodeURIComponent(r.location.id));st={rows,title:'Bin '+r.location.name}}
@@ -169,7 +186,7 @@ const GO={
  home:()=>set('home'),out:()=>{sess.set('');token='';user=null;set('home')},queue:()=>set('queue'),
  receive:()=>set('receive',{got:{}}),putaway:()=>set('putaway'),move:()=>set('move'),lookup:()=>set('lookup'),
  pick:()=>set('pick'),
- pack:()=>set('pack'),ship:()=>set('ship'),pod:()=>set('pod'),
+ repl:()=>set('repl'),xdock:()=>set('xdock'),pack:()=>set('pack'),ship:()=>set('ship'),pod:()=>set('pod'),
  async packorder(id){try{const o=st.orders.find(x=>x.id===id);st.o=o;st.items=await api('GET','/packing/items/'+encodeURIComponent(id));st.pkg=null;st.done='';render()}catch(e){say(e.message)}},
  async packadd(){const q=+document.getElementById('qn').value,i=st.cur;if(!(q>0&&q<=i.picked-i.packed))return say('Enter a quantity from 1 to '+(i.picked-i.packed)+'.');
   try{st.pkg=await api('POST','/packing/add',{do:st.o.id,package:st.pkg?st.pkg.id:undefined,product:i.product,lot:i.lot,qty:q},uid());st.items=await api('GET','/packing/items/'+encodeURIComponent(st.o.id));st.cur=null;st.done='';msg='';render()}catch(e){say(e.message)}},
@@ -181,6 +198,12 @@ const GO={
  podopen(id){st.o=st.orders.find(x=>x.id===id);render()},
  async podgo(){const r=document.getElementById('rc').value.trim();if(!r)return say('Enter the name of the person who received the goods.');try{await api('POST','/delivery/pod',{do:st.o.id,receiver:r,note:document.getElementById('nt').value});set('pod')}catch(e){say(e.message)}},
 
+ async replconfirm(){const t=st.tasks[0],q=+document.getElementById('qn').value;if(!(q>0&&q<=t.qty))return say('Enter a quantity above 0 and up to '+t.qty+'.');
+  const body={task:t.id,from:t.from_loc,to:t.to_loc,qty:q},key=uid();
+  try{await api('POST','/replen/confirm',body,key);st.tasks=st.tasks.slice(1);st.fromOk=st.toOk=false;msg='';render()}
+  catch(e){if(!e.offline)return say(e.message);Q.push({id:key,op:'repl',body,label:'Replenish '+t.pname+' to '+t.to_name,state:'pending',err:''});saveQ();st.tasks=st.tasks.slice(1);st.fromOk=st.toOk=false;render()}},
+ replskip(){st.tasks=st.tasks.slice(1).concat(st.tasks.slice(0,1));st.fromOk=st.toOk=false;render()},
+ async xapply(i){const x=st.plan[+i];try{await api('POST','/xdock/apply',{do:x.do,product:x.product},uid());st.plan=await api('GET','/xdock/plan');msg='Held '+x.qty+' of '+x.pname+' for '+x.do_no+'. Pick it from the receiving bay.';render()}catch(e){say(e.message)}},
  async pickorder(id){try{const o=st.orders.find(x=>x.id===id);if(o&&!o.held)await api('POST','/picking/reserve',{do:id},uid());await loadLines({do:id})}catch(e){say(e.message)}},
  async pickwave(id){try{await loadLines({wave:id})}catch(e){say(e.message)}},
  async pickconfirm(){const open=st.lines.filter(l=>l.status==='active'&&!st.done[l.id]),l=open[0],q=+document.getElementById('qn').value;if(!(q>=0&&q<=l.qty))return say('Enter a quantity from 0 to '+l.qty+'.');

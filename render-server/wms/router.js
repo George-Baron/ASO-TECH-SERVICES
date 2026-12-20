@@ -60,6 +60,19 @@ export function makeRouter({ authenticate, services, readBody }) {
         if (r[1] === 'orders' && m === 'GET') return J(res, 200, await services.podOrders(u));
         if (r[1] === 'pod' && m === 'POST') return J(res, 200, await services.podRecord(u, await body()));
       }
+      if (r[0] === 'xdock') {
+        if (r[1] === 'plan' && m === 'GET') return J(res, 200, await services.xdockPlan(u));
+        if (r[1] === 'apply' && m === 'POST') return J(res, 200, await services.xdockApply(u, await body(), req.headers['idempotency-key']));
+      }
+      if (r[0] === 'replen') {
+        if (r[1] === 'rules' && !r[2] && m === 'GET') return J(res, 200, await services.replRules(u));
+        if (r[1] === 'rules' && !r[2] && m === 'POST') return J(res, 200, await services.replRuleSave(u, null, await body()));
+        if (r[1] === 'rules' && r[2] && m === 'POST') return J(res, 200, await services.replRuleSave(u, decodeURIComponent(r[2]), await body()));
+        if (r[1] === 'generate' && m === 'POST') return J(res, 200, await services.replGenerate(u));
+        if (r[1] === 'tasks' && m === 'GET') return J(res, 200, await services.replTasks(u, url.searchParams.get('status')));
+        if (r[1] === 'confirm' && m === 'POST') return J(res, 200, await services.replConfirm(u, await body(), req.headers['idempotency-key']));
+        if (r[1] === 'cancel' && m === 'POST') return J(res, 200, await services.replCancel(u, await body()));
+      }
       if (r[0] === 'picking') {
         if (r[1] === 'orders' && m === 'GET') return J(res, 200, await services.pickOrders(u));
         if (r[1] === 'reserve' && m === 'POST') return J(res, 200, await services.reserve(u, await body(), req.headers['idempotency-key']));

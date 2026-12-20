@@ -209,3 +209,9 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - Final delivery (invoice, journal, `delivery` moves) deliberately stays in the app; `delivery` removed from the default blocked move types.
 - Tested: `wms_packing.test.mjs` 12 pass; `scan_page_test.py` 0 fail; earlier WMS suites pass; `index.html` unchanged.
 - Limits: no printed labels, carrier integration, signatures or partial dispatch; not tested on live Supabase or a real phone.
+
+## WMS Phase 7: cross-dock and replenishment (Dec 20, 2026)
+- `supabase_wms_007_replenish.sql` (+ down): cross-dock holds on stock still in the RECEIVING BAY for a waiting order (whole lines only, oldest order first), min/max replenishment rules per pick bin with move tasks from bulk storage (first expiry first out, bin capacity respected, open tasks count as stock on the way), put-away now refuses stock that is held. `wms_free`, `wms_reserve_inner`, `wms_putaway` are re-declared (down file says how to restore).
+- API: `/wms/v1/xdock/plan|apply`, `/wms/v1/replen/rules|generate|tasks|confirm|cancel`; batch accepts `repl`. Phone: Replenish and Cross-dock screens.
+- Tested: `wms_replenish.test.mjs` 9 pass (plan order, short/duplicate refusals, replay, put-away held, rule validation, capacity, idempotent generate, partial confirm, wrong bin, cancel, lots, no source, browser roles denied, reconcile, audit); `scan_page_test.py` 0 fail; earlier WMS suites pass; `index.html` unchanged.
+- Limits: tasks are created when someone presses Generate (no automatic timer yet); no pallet moves; cross-dock needs the goods already received; not tested on live Supabase or a real phone.

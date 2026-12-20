@@ -45,6 +45,10 @@ def wms(route):
         state.setdefault('picks', []).append((body, hdr.get('idempotency-key')))
         if state.get('pickoffline'): return route.abort()
         return js({'reservation': body['reservation'], 'picked': body['qty'], 'short': 10 - body['qty'] if body['reservation'] == 'R1' else 0, 'reallocated': False, 'order_complete': False})
+    if path == '/replen/tasks': return js([] if state.get('replDone') == 2 else [{'id': 'T1', 'no': 'RPL-HQ-W-0001', 'product': 'P1', 'pname': 'Bolt', 'from_loc': 'BIN1', 'from_name': 'A-01', 'to_loc': 'BIN2', 'to_name': 'A-02', 'lot': '', 'qty': 20, 'status': 'open'}, {'id': 'T2', 'no': 'RPL-HQ-W-0002', 'product': 'P1', 'pname': 'Bolt', 'from_loc': 'BIN1', 'from_name': 'A-01', 'to_loc': 'BIN2', 'to_name': 'A-02', 'lot': '', 'qty': 5, 'status': 'open'}][state.get('replDone', 0):])
+    if path == '/replen/confirm': state.setdefault('repls', []).append((body, hdr.get('idempotency-key'))); state['replDone'] = state.get('replDone', 0) + 1; return js({'task': 'RPL', 'moved': body['qty'], 'short': 0})
+    if path == '/xdock/plan': return js([] if state.get('xapplied') else [{'product': 'P1', 'pname': 'Bolt', 'do': 'D1', 'do_no': 'DO-1', 'customer': 'Acme', 'qty': 10}])
+    if path == '/xdock/apply': state['xapplied'] = body; return js({'do': 'D1', 'qty': 10})
     if path == '/packing/orders': return js([{'id': 'D1', 'no': 'DO-1', 'customer': 'Acme', 'picked': 10, 'packed': 0}])
     if path.startswith('/packing/items/'):
         n = state.get('packed', 0); return js([{'product': 'P1', 'pname': 'Bolt', 'lot': '', 'picked': 10, 'packed': n}])
@@ -127,6 +131,19 @@ with sync_playwright() as p:
     q = json.loads(pg.evaluate("localStorage.getItem('asoScanQ')")); chk('connection lost: pick waits on the phone with the same key', len(q) == 1 and q[0]['op'] == 'pick' and q[0]['id'] == state['picks'][-1][1] and q[0]['body']['qty'] == 5, q)
     chk('picker sees the list finished', 'Everything on this list is picked' in txt(), txt()); state['pickoffline'] = False; go('Done')
     pg.evaluate("window.dispatchEvent(new Event('online'))"); pg.wait_for_timeout(500); chk('queued pick is sent through the batch', state['batches'][-1]['items'][-1]['op'] == 'pick')
+    # replenish
+    go('Replenish'); pg.wait_for_selector('text=RPL-HQ-W-0001'); chk('task shows source, item, quantity and target', 'Take from A-01' in txt() and 'Bolt' in txt() and 'Move 20 to A-02' in txt(), txt())
+    scan('LOC-B'); chk('wrong source bin refused', 'Wrong bin. Go to A-01' in txt()); scan('LOC-A'); chk('source confirmed', 'Source bin confirmed' in txt())
+    scan('LOC-A'); chk('wrong target bin refused', 'This goes to A-02' in txt()); scan('LOC-B'); chk('target confirmed', 'Pick bin confirmed' in txt())
+    pg.fill('#qn', '21'); go('Confirm move'); chk('over task quantity refused on the phone', 'up to 20' in txt(), txt())
+    pg.fill('#qn', '20'); go('Confirm move'); pg.wait_for_timeout(300)
+    k, key = state['repls'][-1]; chk('replenish confirm sent with task, bins, quantity and key', k == {'task': 'T1', 'from': 'BIN1', 'to': 'BIN2', 'qty': 20} and len(key) > 10, k)
+    chk('next task shown', 'RPL-HQ-W-0002' in txt() and '1 task(s) left' in txt(), txt())
+    scan('LOC-A'); scan('LOC-B'); go('Skip this task'); chk('skipping keeps the same single task', 'RPL-HQ-W-0002' in txt())
+    # cross-dock
+    go('Menu'); go('Cross-dock'); pg.wait_for_selector('text=DO-1'); chk('cross-dock suggestion shown', 'Bolt' in txt() and 'Quantity 10' in txt(), txt())
+    go('Hold for this order'); pg.wait_for_timeout(300); chk('cross-dock apply sent', state.get('xapplied') == {'do': 'D1', 'product': 'P1'}); chk('hold confirmed to the user', 'Held 10 of Bolt' in txt(), txt())
+    go('Menu')
     # pack
     go('Pack'); pg.wait_for_selector('text=DO-1'); go('Pack this order'); pg.wait_for_selector('#sc')
     scan('P1CODE'); pg.fill('#qn', '11'); go('Add to package'); chk('packing more than left refused on the phone', 'from 1 to 10' in txt(), txt())

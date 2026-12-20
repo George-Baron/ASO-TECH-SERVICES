@@ -82,6 +82,12 @@ Files: `supabase_wms_006_packing.sql` (+ down), tests `render-server/test/wms_pa
 - Who: packing needs `do.pick`; shipments and dispatch need `do.load`; proof of delivery needs `do.deliver` (manager and warehouse).
 - Limits: no carrier integration or tracking numbers, no printed label (the package number is shown to write or print), no partial dispatch of one order across shipments, no signature capture or photo, proof of delivery has no location stamp. Packing, dispatch and proof of delivery need a connection on the phone (only picks and moves queue offline). Not tested on live Supabase or a real phone.
 
+## Phase 7: cross-dock and replenishment
+- Cross-dock: `GET /xdock/plan` lists draft orders whose whole product line fits free stock in the receiving bay; `POST /xdock/apply` holds that stock (all or nothing). The normal pick screen then picks it from the receiving bay to the issuing bay; reserving the same order skips lines already held.
+- Replenishment: rules (`/replen/rules`) say a pick bin should hold between min and max. `POST /replen/generate` creates move tasks from free bulk stock (first expiry first out, within bin capacity). Open tasks count as stock on the way, so generating twice does nothing new, and they protect the source stock from reservation and put-away.
+- `POST /replen/confirm` needs the scanned source and target bins to match the task; a partial quantity closes the task and the next generate covers the rest.
+- Permissions: cross-dock `do.pick`; replenishment `putaway.edit`.
+
 ## Known limits after Phase 1
 - No screens use the API yet; the existing warehouse screens still post in the browser while the flag is OFF.
 - Head-office users must send `x-branch`; there is no multi-branch view in the API yet.

@@ -132,7 +132,7 @@ export function makeServices(repo) {
     async batch(u, body) {
       inBranch(u);
       if (!Array.isArray(body.items) || !body.items.length || body.items.length > 50) throw new WmsError('WMS_BAD_REQUEST', 'Send 1 to 50 items', 400);
-      const ops = { receive: (it) => this.receive(u, it.body || {}, it.id), putaway: (it) => this.putaway(u, it.body || {}, it.id), move: (it) => this.putaway(u, it.body || {}, it.id), pick: (it) => this.pickConfirm(u, it.body || {}, it.id), pod: (it) => this.podRecord(u, it.body || {}) };
+      const ops = { receive: (it) => this.receive(u, it.body || {}, it.id), putaway: (it) => this.putaway(u, it.body || {}, it.id), move: (it) => this.putaway(u, it.body || {}, it.id), pick: (it) => this.pickConfirm(u, it.body || {}, it.id), pod: (it) => this.podRecord(u, it.body || {}), repl: (it) => this.replConfirm(u, it.body || {}, it.id) };
       const out = []; let ok = 0, failed = 0;
       for (const it of body.items) {
         if (!it || typeof it.id !== 'string' || !/^[\w.:-]{8,80}$/.test(it.id) || !ops[it.op]) { out.push({ id: it && it.id, ok: false, status: 400, code: 'WMS_BAD_REQUEST', error: 'Item needs an id (8-80 letters/digits) and op receive, putaway, move or pick' }); failed++; continue; }
@@ -168,5 +168,24 @@ export function makeServices(repo) {
       if (typeof body.reservation !== 'string' || typeof body.loc !== 'string' || typeof body.qty !== 'number' || !isFinite(body.qty)) throw new WmsError('WMS_BAD_REQUEST', 'reservation, loc (text) and qty (number) are required', 400);
       return audited(u, 'pick', 'reservation', () => repo.pickConfirm(u, u.id + ':' + key, body), { reservation: body.reservation, qty: body.qty });
     },
+    // Cross-dock and replenishment
+    async xdockPlan(u) { inBranch(u); guard(u, 'do.pick'); return repo.xdockPlan(u.branch); },
+    async xdockApply(u, body, key) { inBranch(u); guard(u, 'do.pick'); if (!key) throw new WmsError('WMS_NO_KEY', 'Send an Idempotency-Key header', 400);
+      const items = Array.isArray(body.items) ? body.items : [body];
+      if (!items.length || items.some((x) => !x || typeof x.do !== 'string' || typeof x.product !== 'string')) throw new WmsError('WMS_BAD_REQUEST', 'do and product (text) are required', 400);
+      const out = [];
+      for (const [i, it] of items.entries()) out.push(await audited(u, 'xdock', 'do', () => repo.xdockApply(u, u.id + ':' + key + ':' + i, it.do, it.product), { do: it.do, product: it.product }));
+      return items.length === 1 && !Array.isArray(body.items) ? out[0] : { applied: out }; },
+    async replRules(u) { inBranch(u); guard(u, 'putaway.edit'); return repo.replRules(u.branch); },
+    async replRuleSave(u, id, b) { inBranch(u); guard(u, 'putaway.edit');
+      if (typeof b.product !== 'string' || typeof b.loc !== 'string' || typeof b.min !== 'number' || typeof b.max !== 'number') throw new WmsError('WMS_BAD_REQUEST', 'product, loc (text), min and max (numbers) are required', 400);
+      return audited(u, 'repl_rule_save', 'rule', () => repo.replRuleSave(u, id, b), { product: b.product, loc: b.loc }); },
+    async replGenerate(u) { inBranch(u); guard(u, 'putaway.edit'); return repo.replGenerate(u); },
+    async replTasks(u, status) { inBranch(u); guard(u, 'putaway.edit'); return repo.replTasks(u.branch, status); },
+    async replConfirm(u, body, key) { inBranch(u); guard(u, 'putaway.edit'); if (!key) throw new WmsError('WMS_NO_KEY', 'Send an Idempotency-Key header', 400);
+      if (typeof body.task !== 'string' || typeof body.from !== 'string' || typeof body.to !== 'string' || typeof body.qty !== 'number' || !isFinite(body.qty)) throw new WmsError('WMS_BAD_REQUEST', 'task, from, to (text) and qty (number) are required', 400);
+      return audited(u, 'repl_confirm', 'task', () => repo.replConfirm(u, u.id + ':' + key, body), { task: body.task, qty: body.qty }); },
+    async replCancel(u, body) { inBranch(u); guard(u, 'putaway.edit'); if (typeof body.task !== 'string') throw new WmsError('WMS_BAD_REQUEST', 'task (text) is required', 400);
+      return audited(u, 'repl_cancel', 'task', () => repo.replCancel(u, body.task), { task: body.task }); },
   };
 }

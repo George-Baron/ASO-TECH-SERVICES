@@ -20,3 +20,4 @@ $P -f "$ROOT/supabase_wms_002_locations.sql"; $P -f "$ROOT/supabase_wms_003_inbo
 $P -f "$ROOT/supabase_wms_004_mobile.sql"
 $P -f "$ROOT/supabase_wms_005_picking.sql"
 $P -f "$ROOT/supabase_wms_006_packing.sql"
+$P -f "$ROOT/supabase_wms_007_replenish.sql"

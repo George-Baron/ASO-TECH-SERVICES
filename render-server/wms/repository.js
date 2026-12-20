@@ -88,6 +88,19 @@ export function makeRepo(pool) {
     async waveCreate(u, key, dos) { const { rows } = await q('select public.wms_wave_create($1,$2,$3,$4,$5) as r', [key, u.id, u.role, u.branch, dos]); return rows[0].r; },
     async release(u, doId) { const { rows } = await q('select public.wms_release($1,$2,$3,$4) as r', [u.id, u.role, u.branch, doId]); return rows[0].r; },
     async pickConfirm(u, key, b) { const { rows } = await q('select public.wms_pick_confirm($1,$2,$3,$4,$5,$6,$7) as r', [key, u.id, u.role, u.branch, b.reservation, b.loc, b.qty]); return rows[0].r; },
+    // Cross-dock and replenishment
+    async xdockPlan(branch) { const { rows } = await q('select public.wms_xdock_plan($1) as r', [branch]); return rows[0].r; },
+    async xdockApply(u, key, doId, product) { const { rows } = await q('select public.wms_xdock_apply($1,$2,$3,$4,$5,$6) as r', [key, u.id, u.role, u.branch, doId, product]); return rows[0].r; },
+    async replRuleSave(u, id, b) { const { rows } = await q('select public.wms_repl_rule_save($1,$2,$3,$4,$5,$6,$7,$8,$9) as r', [u.id, u.role, u.branch, id, b.product, b.loc, b.min, b.max, b.active]); return rows[0].r; },
+    async replRules(branch) { const { rows } = await q(`select r.id, r.product, p.data->>'name' as pname, r.loc, l.data->>'name' as loc_name, r.min_qty::float8 as min_qty, r.max_qty::float8 as max_qty, r.active,
+        coalesce((select sum((m.data->>'q')::numeric) from public.records m where m.coll='moves' and m.data->>'p'=r.product and m.data->>'loc'=r.loc),0)::float8 as on_hand
+      from public.wms_repl_rule r left join public.records p on p.coll='products' and p.id=r.product left join public.records l on l.coll='locations' and l.id=r.loc where r.branch_id=$1 order by l.data->>'name'`, [branch]); return rows; },
+    async replGenerate(u) { const { rows } = await q('select public.wms_repl_generate($1,$2,$3) as r', [u.id, u.role, u.branch]); return rows[0].r; },
+    async replTasks(branch, status) { const { rows } = await q(`select t.id, t.no, t.product, p.data->>'name' as pname, t.from_loc, f.data->>'name' as from_name, t.to_loc, d.data->>'name' as to_name, t.lot, t.qty::float8 as qty, t.status, t.done_qty::float8 as done_qty
+      from public.wms_repl_task t left join public.records p on p.coll='products' and p.id=t.product left join public.records f on f.coll='locations' and f.id=t.from_loc left join public.records d on d.coll='locations' and d.id=t.to_loc
+      where t.branch_id=$1 and ($2::text is null or t.status=$2) order by f.data->>'name', t.created_at`, [branch, status || null]); return rows; },
+    async replConfirm(u, key, b) { const { rows } = await q('select public.wms_repl_confirm($1,$2,$3,$4,$5,$6,$7,$8) as r', [key, u.id, u.role, u.branch, b.task, b.from, b.to, b.qty]); return rows[0].r; },
+    async replCancel(u, task) { const { rows } = await q('select public.wms_repl_cancel($1,$2,$3,$4) as r', [u.id, u.role, u.branch, task]); return rows[0].r; },
     async pickOrders(branch) {
       const { rows } = await q(`select d.id, d.data->>'no' as no, coalesce(c.data->>'name','') as customer, jsonb_array_length(coalesce(d.data->'lines','[]'::jsonb)) as lines,
           coalesce((select sum(r.qty) from public.wms_reservation r where r.do_id = d.id and r.status in ('active','short')),0)::float8 as held,
