@@ -80,13 +80,22 @@ function render(){
 const say=(m,ok)=>{msg=m;render()};
 const SCREENS={
  home(){return `<h1>Warehouse scanner</h1><div class="mu">${esc(user?user.name:'')} · ${esc(branch||'')} ${qbadge()}</div>
-  <button data-go="receive">Receive a delivery</button><button data-go="putaway">Put away</button><button data-go="move">Move stock</button><button data-go="lookup">Look up</button>
+  <button data-go="receive">Receive a delivery</button><button data-go="putaway">Put away</button><button data-go="move">Move stock</button><button data-go="pick">Pick orders</button><button data-go="lookup">Look up</button>
   ${Q.length?'<button class="sec" data-go="queue">Waiting and refused ('+Q.length+')</button>':''}<button class="sec" data-go="out">Sign out</button>`},
  queue(){return top('Waiting and refused')+(Q.map(i=>`<div class="card"><b>${esc(i.label)}</b><div class="${i.state==='failed'?'err':'mu'}">${i.state==='failed'?esc(i.err):'Waiting for connection'}</div>${i.state==='failed'?`<button class="sec" data-go="retry" data-arg="${esc(i.id)}">Send again</button><button class="sec" data-go="drop" data-arg="${esc(i.id)}">Discard</button>`:''}</div>`).join('')||'<p class="mu">Nothing waiting.</p>')},
+ pick(){
+  if(!st.orders)return top('Pick')+'<p class="mu">Loading…</p>';
+  if(!st.lines)return top('Pick')+(st.waves.map(w=>`<div class="card"><b>${esc(w.no)}</b><div class="mu">${esc(w.orders)} orders</div><button data-go="pickwave" data-arg="${esc(w.id)}">Pick this wave</button></div>`).join(''))+(st.orders.map(o=>`<div class="card"><b>${esc(o.no)}</b> <span class="mu">${esc(o.customer)}</span><div class="mu">${esc(o.lines)} lines${o.held?' · stock held':''}${o.wave?' · in '+esc(o.wave):''}</div><button data-go="pickorder" data-arg="${esc(o.id)}">Pick this order</button></div>`).join('')||'<p class="mu">No orders waiting.</p>');
+  const open=st.lines.filter(l=>l.status==='active'&&!st.done[l.id]);
+  if(!open.length)return top('Pick')+'<div class="card good">Everything on this list is picked.</div><button data-go="home">Done</button>';
+  const l=open[0];let h=top('Pick')+`<div class="mu">${open.length} line(s) left</div><div class="card"><div class="mu">Order ${esc(l.do_no)}</div><h2>Go to ${esc(l.loc_name)}</h2><b>${esc(l.pname)}</b> ${l.lot?'<span class="pill">'+esc(l.lot)+'</span>':''}<div>Take <b>${esc(l.qty)}</b></div></div>`;
+  if(!st.binOk)return h+scanBox('sc','Scan the bin label to confirm you are there');
+  if(!st.itemOk)return h+`<div class="card good">Bin ${esc(l.loc_name)} confirmed</div>`+scanBox('sc','Scan the item');
+  return h+`<div class="card good">Item confirmed</div><label for="qn">Quantity picked (less than ${esc(l.qty)} reports a shortage)</label><input id="qn" type="number" inputmode="decimal" value="${esc(l.qty)}"><button data-go="pickconfirm">Confirm pick</button>`},
  lookup(){let h=top('Look up')+scanBox('sc','Scan a product or a bin');if(st.rows)h+=`<h2>${esc(st.title)}</h2><div class="card">${st.rows.length?st.rows.map(r=>`<div class="row"><span>${esc(st.byLoc?r.loc_name:r.pname)}${r.lot?' <span class="pill">'+esc(r.lot)+'</span>':''}</span><b>${esc(r.qty)}</b></div>`).join(''):'<span class="mu">No stock.</span>'}</div>`;return h},
  receive(){
   if(!st.orders)return top('Receive')+'<p class="mu">Loading orders…</p>';
-  if(!st.po)return top('Receive')+(st.orders.map(o=>`<div class="card"><b>${esc(o.no)}</b><div class="mu">${o.items.length} lines</div><button data-go="pick" data-arg="${esc(o.id)}">Receive this order</button></div>`).join('')||'<p class="mu">No open orders.</p>');
+  if(!st.po)return top('Receive')+(st.orders.map(o=>`<div class="card"><b>${esc(o.no)}</b><div class="mu">${o.items.length} lines</div><button data-go="pickPO" data-arg="${esc(o.id)}">Receive this order</button></div>`).join('')||'<p class="mu">No open orders.</p>');
   const o=st.po;let h=top('Receive '+o.no)+scanBox('sc','Scan each item');
   h+=`<div class="card">${o.items.map(i=>{const got=(st.got[i.line]||{}).n||0;return `<div class="row"><span>${esc(i.name)}<div class="mu">${esc(i.sku)} · ordered ${esc(i.q)} · before ${esc(i.rec)}</div></span><b class="${got?'good':''}">${esc(got)}</b></div>`}).join('')}</div>`;
   if(st.cur){const i=st.cur;h+=`<div class="card"><b>${esc(i.name)}</b><label for="qn">Quantity accepted</label><input id="qn" type="number" inputmode="decimal" value="${esc(st.units||1)}">${i.track==='lot'?`<label for="lt">Lot number</label><input id="lt" value="${esc(st.lot||'')}"><label for="ex">Expiry date</label><input id="ex" type="date" value="${esc(st.exp||'')}">`:''}<button data-go="add">Add to this delivery</button></div>`}
@@ -105,6 +114,10 @@ const SCREENS={
 };
 const sc=()=>document.getElementById('sc');
 const AFTER={
+ pick(){if(!st.orders){Promise.all([api('GET','/picking/orders'),api('GET','/picking/waves')]).then(([o,w])=>{st.orders=o;st.waves=w;render()}).catch(e=>say(e.message));return}
+  if(!st.lines)return;const open=st.lines.filter(l=>l.status==='active'&&!st.done[l.id]);if(!open.length||st.itemOk)return;const l=open[0];
+  wireScan('sc',async c=>{try{if(!st.binOk){const r=await resolve(c,'location');if(r.kind!=='location')return say(unknown(r));if(r.location.id!==l.loc)return say('Wrong bin. Go to '+l.loc_name+'.');st.binOk=true;msg='';render();return}
+   const r=await resolve(c,'product');if(r.kind!=='product')return say(unknown(r));if(r.product.id!==l.product)return say('Wrong item. Take '+l.pname+'.');st.itemOk=true;msg='';render()}catch(e){say(e.message)}})},
  lookup(){wireScan('sc',async c=>{try{const r=await resolve(c);
    if(r.kind==='product'){const rows=await api('GET','/stock?product='+encodeURIComponent(r.product.id));st={rows,title:r.product.name+' ('+r.product.sku+')',byLoc:true}}
    else if(r.kind==='location'){const rows=await api('GET','/stock?loc='+encodeURIComponent(r.location.id));st={rows,title:'Bin '+r.location.name}}
@@ -130,6 +143,14 @@ async function locName(id){if(LOC[id])return LOC[id];try{const l=await api('GET'
 const GO={
  home:()=>set('home'),out:()=>{sess.set('');token='';user=null;set('home')},queue:()=>set('queue'),
  receive:()=>set('receive',{got:{}}),putaway:()=>set('putaway'),move:()=>set('move'),lookup:()=>set('lookup'),
+ pick:()=>set('pick'),
+ async pickorder(id){try{const o=st.orders.find(x=>x.id===id);if(o&&!o.held)await api('POST','/picking/reserve',{do:id},uid());await loadLines({do:id})}catch(e){say(e.message)}},
+ async pickwave(id){try{await loadLines({wave:id})}catch(e){say(e.message)}},
+ async pickconfirm(){const open=st.lines.filter(l=>l.status==='active'&&!st.done[l.id]),l=open[0],q=+document.getElementById('qn').value;if(!(q>=0&&q<=l.qty))return say('Enter a quantity from 0 to '+l.qty+'.');
+  const body={reservation:l.id,loc:l.loc,qty:q},key=uid();
+  try{const r=await api('POST','/picking/confirm',body,key);st.done[l.id]=1;st.binOk=st.itemOk=false;msg=r.short?'Short by '+r.short+(r.reallocated?'. The rest was found in another bin.':'. No other stock: tell your supervisor.'):'';
+   if(r.short&&r.reallocated||r.order_complete)await loadLines(st.q);render()}
+  catch(e){if(!e.offline)return say(e.message);Q.push({id:key,op:'pick',body,label:'Pick '+l.pname+' from '+l.loc_name,state:'pending',err:''});saveQ();st.done[l.id]=1;st.binOk=st.itemOk=false;render()}},
  add(){const i=st.cur,n=+document.getElementById('qn').value;if(!(n>0))return say('Enter a quantity above zero.');
   const g={n,line:i.line};if(i.track==='lot'){g.lot=document.getElementById('lt').value.trim();g.expiry=document.getElementById('ex').value;if(!g.lot)return say('Enter the lot number.')}
   st.dn=(document.getElementById('dn')||{}).value||st.dn;const old=st.got[i.line];if(old&&old.lot===g.lot)g.n+=old.n;st.got[i.line]=g;st.cur=null;msg='';render()},
@@ -140,7 +161,8 @@ const GO={
   else{const lt=document.getElementById('lt');const lot=lt?lt.value:(st.lots[0]||{}).lot||'';enqueue('move',{product:st.item.id,lot,qty:q,from:st.from.id,to:st.to.id},'Move '+st.item.name+' '+st.from.name+' to '+st.to.name)}
   set('home')}
 };
-GO.pick=id=>{st.po=st.orders.find(x=>x.id===id);render()};
+GO.pickPO=id=>{st.po=st.orders.find(x=>x.id===id);render()};
+async function loadLines(q){st.q=q;const qs=q.do?'do='+encodeURIComponent(q.do):'wave='+encodeURIComponent(q.wave);st.lines=await api('GET','/picking/list?'+qs);st.done=st.done||{};st.binOk=st.itemOk=false;render()}
 GO.retry=id=>{const it=Q.find(i=>i.id===id);if(it){it.state='pending';it.err='';saveQ();flush()}};
 GO.drop=id=>{Q=Q.filter(i=>i.id!==id);saveQ();render()};
 async function boot(){try{const me=await api('GET','/me');user=me;if(me.branch&&me.branch!=='ALL')branch=me.branch;else if(!branch){branch=(prompt('Branch id')||'').trim()}store.set('asoScanBranch',branch)}catch(e){msg=e.message}

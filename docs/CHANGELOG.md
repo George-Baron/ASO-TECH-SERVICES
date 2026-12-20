@@ -196,3 +196,9 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - Server: `/wms/v1/scan/resolve`, `/batch`, `/me`; `supabase_wms_004_mobile.sql` (+ down) adds the scan log and device list. `config.js` gets an empty `wms` setting (your existing keys are unchanged).
 - Tested: `wms_mobile.test.mjs` 7 pass; `scan_page_test.py` 0 fail (login, lowercase email, escaping of product names, offline then online sends once, refused item kept with reason, put-away warning, move, sign out); earlier WMS suites and `index.html` unchanged.
 - Limits: scans need a connection; no pallet labels or counting yet; not tested on a real phone, camera or live server.
+
+## WMS Phase 5: reservation and picking (Dec 20, 2026)
+- `supabase_wms_005_picking.sql` (+ down): holds on specific bins and lots (first expiry first out), waves, pick confirmation to the ISSUING BAY, short-pick handling, release, browser guard on order status under flag `picking`.
+- API: `/wms/v1/picking/*`; availability now shows reserved and free-to-promise; batch accepts `pick`. Phone: Pick orders screen in `scan.html`.
+- Tested: `wms_picking.test.mjs` 13 pass (FEFO, blocked/expired skipped, races, all-or-nothing waves, wrong bin, short pick reallocation and unresolved shortage, edited-order refusal, cancel frees hold, guard, anon denied, ledger reconciles); `scan_page_test.py` 0 fail; earlier WMS suites pass; `index.html` unchanged.
+- Limits: single allocation rule, no route optimisation, no serial numbers; app's own pick button unaware of holds until flags ON; not tested on live Supabase or a real phone.

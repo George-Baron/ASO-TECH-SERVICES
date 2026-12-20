@@ -83,6 +83,36 @@ export function makeRepo(pool) {
         ops_ok = wms_device.ops_ok + excluded.ops_ok, ops_failed = wms_device.ops_failed + excluded.ops_failed`, [d.id, d.branch, d.user, String(d.name || '').slice(0, 40), d.ok || 0, d.failed || 0]);
     },
     async productNames(ids) { const { rows } = await q("select id, data->>'name' as name, data->>'sku' as sku, coalesce(data->>'track','') as track from public.records where coll='products' and id = any($1)", [ids]); return rows; },
+    // Picking
+    async reserve(u, key, doId) { const { rows } = await q('select public.wms_reserve($1,$2,$3,$4,$5) as r', [key, u.id, u.role, u.branch, doId]); return rows[0].r; },
+    async waveCreate(u, key, dos) { const { rows } = await q('select public.wms_wave_create($1,$2,$3,$4,$5) as r', [key, u.id, u.role, u.branch, dos]); return rows[0].r; },
+    async release(u, doId) { const { rows } = await q('select public.wms_release($1,$2,$3,$4) as r', [u.id, u.role, u.branch, doId]); return rows[0].r; },
+    async pickConfirm(u, key, b) { const { rows } = await q('select public.wms_pick_confirm($1,$2,$3,$4,$5,$6,$7) as r', [key, u.id, u.role, u.branch, b.reservation, b.loc, b.qty]); return rows[0].r; },
+    async pickOrders(branch) {
+      const { rows } = await q(`select d.id, d.data->>'no' as no, coalesce(c.data->>'name','') as customer, jsonb_array_length(coalesce(d.data->'lines','[]'::jsonb)) as lines,
+          coalesce((select sum(r.qty) from public.wms_reservation r where r.do_id = d.id and r.status in ('active','short')),0)::float8 as held,
+          (select w.no from public.wms_wave_do x join public.wms_wave w on w.id = x.wave_id where x.do_id = d.id and w.status = 'open' order by w.created_at desc limit 1) as wave
+        from public.records d left join public.records c on c.coll = 'partners' and c.id = d.data->>'custId'
+        where d.coll = 'dos' and d.branch_id = $1 and d.data->>'status' = 'draft' and not coalesce((d.data->>'del')::boolean,false) order by d.data->>'no' limit 300`, [branch]);
+      return rows;
+    },
+    async waves(branch) {
+      const { rows } = await q(`select w.id, w.no, w.status, w.created_at, (select count(*)::int from public.wms_wave_do x where x.wave_id = w.id) as orders from public.wms_wave w where w.branch_id = $1 and w.status = 'open' order by w.created_at desc limit 50`, [branch]);
+      return rows;
+    },
+    async pickList(branch, { doId, waveId }) {
+      const { rows } = await q(`select r.id, r.do_id, d.data->>'no' as do_no, r.wave_id, r.product, p.data->>'name' as pname, p.data->>'sku' as sku, r.loc, l.data->>'name' as loc_name, r.lot,
+          r.qty::float8 as qty, r.picked_qty::float8 as picked_qty, r.short_qty::float8 as short_qty, r.status, r.resolved
+        from public.wms_reservation r join public.records d on d.coll = 'dos' and d.id = r.do_id left join public.records p on p.coll = 'products' and p.id = r.product
+        left join public.records l on l.coll = 'locations' and l.id = r.loc
+        where r.branch_id = $1 and r.status <> 'released' and ($2::text is null or r.do_id = $2) and ($3::text is null or r.wave_id = $3) order by r.created_at limit 1000`, [branch, doId || null, waveId || null]);
+      return rows;
+    },
+    async freeStock(branch, product) {
+      const { rows } = await q(`select coalesce(sum(free),0)::float8 as free from public.wms_free($1, $2)`, [branch, product]);
+      const h = await q(`select coalesce(sum(r.qty),0)::float8 as held from public.wms_reservation r join public.records d on d.coll='dos' and d.id = r.do_id and d.data->>'status'='draft' where r.status='active' and r.branch_id=$1 and r.product=$2`, [branch, product]);
+      return { free: rows[0].free, held: h.rows[0].held };
+    },
     async location(id) { const { rows } = await q("select data from public.records where coll='locations' and id=$1", [id]); return rows[0] ? rows[0].data : null; },
   };
 }

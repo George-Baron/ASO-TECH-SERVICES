@@ -38,6 +38,15 @@ export function makeRouter({ authenticate, services, readBody }) {
         if (r[1] && r[2] === 'schedule' && m === 'POST') return J(res, 200, await services.asnSchedule(u, decodeURIComponent(r[1]), await body()));
         if (r[1] && (r[2] === 'arrive' || r[2] === 'cancel') && m === 'POST') return J(res, 200, await services.asnStatus(u, decodeURIComponent(r[1]), r[2] === 'arrive' ? 'arrived' : 'cancelled'));
       }
+      if (r[0] === 'picking') {
+        if (r[1] === 'orders' && m === 'GET') return J(res, 200, await services.pickOrders(u));
+        if (r[1] === 'reserve' && m === 'POST') return J(res, 200, await services.reserve(u, await body(), req.headers['idempotency-key']));
+        if (r[1] === 'release' && m === 'POST') return J(res, 200, await services.release(u, await body()));
+        if (r[1] === 'waves' && !r[2] && m === 'GET') return J(res, 200, await services.waves(u));
+        if (r[1] === 'waves' && !r[2] && m === 'POST') return J(res, 200, await services.waveCreate(u, await body(), req.headers['idempotency-key']));
+        if (r[1] === 'list' && m === 'GET') return J(res, 200, await services.pickList(u, { do: url.searchParams.get('do'), wave: url.searchParams.get('wave') }));
+        if (r[1] === 'confirm' && m === 'POST') return J(res, 200, await services.pickConfirm(u, await body(), req.headers['idempotency-key']));
+      }
       if (r[0] === 'inbound') {
         if (r[1] === 'orders' && m === 'GET') return J(res, 200, await services.openOrders(u));
         if (r[1] === 'receive' && m === 'POST') return J(res, 200, await services.receive(u, await body(), req.headers['idempotency-key']));

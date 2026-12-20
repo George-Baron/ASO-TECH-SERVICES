@@ -107,19 +107,41 @@ export function makeServices(repo) {
     async batch(u, body) {
       inBranch(u);
       if (!Array.isArray(body.items) || !body.items.length || body.items.length > 50) throw new WmsError('WMS_BAD_REQUEST', 'Send 1 to 50 items', 400);
-      const ops = { receive: (it) => this.receive(u, it.body || {}, it.id), putaway: (it) => this.putaway(u, it.body || {}, it.id), move: (it) => this.putaway(u, it.body || {}, it.id) };
+      const ops = { receive: (it) => this.receive(u, it.body || {}, it.id), putaway: (it) => this.putaway(u, it.body || {}, it.id), move: (it) => this.putaway(u, it.body || {}, it.id), pick: (it) => this.pickConfirm(u, it.body || {}, it.id) };
       const out = []; let ok = 0, failed = 0;
       for (const it of body.items) {
-        if (!it || typeof it.id !== 'string' || !/^[\w.:-]{8,80}$/.test(it.id) || !ops[it.op]) { out.push({ id: it && it.id, ok: false, status: 400, code: 'WMS_BAD_REQUEST', error: 'Item needs an id (8-80 letters/digits) and op receive, putaway or move' }); failed++; continue; }
+        if (!it || typeof it.id !== 'string' || !/^[\w.:-]{8,80}$/.test(it.id) || !ops[it.op]) { out.push({ id: it && it.id, ok: false, status: 400, code: 'WMS_BAD_REQUEST', error: 'Item needs an id (8-80 letters/digits) and op receive, putaway, move or pick' }); failed++; continue; }
         try { out.push({ id: it.id, ok: true, result: await ops[it.op](it) }); ok++; }
         catch (e) { const x = fromDb(e); if (!(x instanceof WmsError)) { out.push({ id: it.id, ok: false, status: 500, code: 'WMS_INTERNAL', error: 'Server error' }); } else out.push({ id: it.id, ok: false, status: x.status, code: x.code, error: x.message }); failed++; }
       }
       try { await repo.deviceSeen({ id: String(body.device || 'unknown').slice(0, 60), branch: u.branch, user: u.id, name: body.deviceName, ok, failed }); } catch {}
       return { results: out, ok, failed };
     },
-    async available(u, product) { inBranch(u);     // read-only available-to-promise (reservations arrive in Phase 5)
-      if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403);
-      const rows = await repo.onHand(u.branch, { product }); return { product, on_hand: rows.reduce((a, r) => a + r.qty, 0), reserved: 0, available: rows.reduce((a, r) => a + r.qty, 0), rows };
+    async available(u, product) {     // on hand everywhere, held for draft orders, and free to promise (storage bins only, expired lots left out)
+      inBranch(u); if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403);
+      const rows = await repo.onHand(u.branch, { product }); const f = await repo.freeStock(u.branch, product);
+      return { product, on_hand: rows.reduce((a, r) => a + r.qty, 0), reserved: f.held, available: f.free, rows };
+    },
+    // Reservation and picking
+    async pickOrders(u) { inBranch(u); guard(u, 'do.pick'); return repo.pickOrders(u.branch); },
+    async reserve(u, body, key) { inBranch(u); guard(u, 'do.pick'); if (!key) throw new WmsError('WMS_NO_KEY', 'Send an Idempotency-Key header', 400);
+      if (typeof body.do !== 'string') throw new WmsError('WMS_BAD_REQUEST', 'do (text) is required', 400);
+      return audited(u, 'reserve', 'do', () => repo.reserve(u, u.id + ':' + key, body.do), { do: body.do }); },
+    async waveCreate(u, body, key) { inBranch(u); guard(u, 'do.pick'); if (!key) throw new WmsError('WMS_NO_KEY', 'Send an Idempotency-Key header', 400);
+      if (!Array.isArray(body.dos) || body.dos.some((x) => typeof x !== 'string')) throw new WmsError('WMS_BAD_REQUEST', 'dos (list of order ids) is required', 400);
+      return audited(u, 'wave_create', 'wave', () => repo.waveCreate(u, u.id + ':' + key, body.dos), { n: body.dos.length }); },
+    async release(u, body) { inBranch(u); guard(u, 'do.pick'); if (typeof body.do !== 'string') throw new WmsError('WMS_BAD_REQUEST', 'do (text) is required', 400);
+      return audited(u, 'release', 'do', () => repo.release(u, body.do), { do: body.do }); },
+    async waves(u) { inBranch(u); guard(u, 'do.pick'); return repo.waves(u.branch); },
+    async pickList(u, q) {
+      inBranch(u); guard(u, 'do.pick');
+      const rows = await repo.pickList(u.branch, { doId: q.do, waveId: q.wave });
+      return rows.sort((a, b) => String(a.loc_name).localeCompare(String(b.loc_name), undefined, { numeric: true }) || String(a.pname).localeCompare(String(b.pname)));
+    },
+    async pickConfirm(u, body, key) {
+      inBranch(u); guard(u, 'do.pick'); if (!key) throw new WmsError('WMS_NO_KEY', 'Send an Idempotency-Key header', 400);
+      if (typeof body.reservation !== 'string' || typeof body.loc !== 'string' || typeof body.qty !== 'number' || !isFinite(body.qty)) throw new WmsError('WMS_BAD_REQUEST', 'reservation, loc (text) and qty (number) are required', 400);
+      return audited(u, 'pick', 'reservation', () => repo.pickConfirm(u, u.id + ':' + key, body), { reservation: body.reservation, qty: body.qty });
     },
   };
 }

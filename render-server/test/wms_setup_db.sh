@@ -18,3 +18,4 @@ $P -f "$ROOT/supabase_setup.sql"; $P -f "$ROOT/supabase_batch3.sql"; $P -f "$ROO
 $P -f "$ROOT/supabase_wms_001_foundation.sql"
 $P -f "$ROOT/supabase_wms_002_locations.sql"; $P -f "$ROOT/supabase_wms_003_inbound.sql"
 $P -f "$ROOT/supabase_wms_004_mobile.sql"
+$P -f "$ROOT/supabase_wms_005_picking.sql"

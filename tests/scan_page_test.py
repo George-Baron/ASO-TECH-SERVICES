@@ -36,6 +36,14 @@ def wms(route):
         if 'loc=BIN1' in q: return js([{'product': 'P1', 'pname': EVIL, 'loc': 'BIN1', 'loc_name': 'A-01', 'lot': '', 'qty': 25}])
         if 'product=P1' in q: return js([{'product': 'P1', 'pname': EVIL, 'loc': 'BIN1', 'loc_name': 'A-01', 'lot': '', 'qty': 25}, {'product': 'P1', 'pname': EVIL, 'loc': 'RB', 'loc_name': 'RECEIVING', 'lot': '', 'qty': 20}])
         return js([{'product': 'P1', 'pname': 'Bolt', 'loc': 'RB', 'loc_name': 'RECEIVING', 'lot': '', 'qty': 20}])
+    if path == '/picking/orders': return js([{'id': 'D1', 'no': 'DO-1', 'customer': 'Acme', 'lines': 2, 'held': 0, 'wave': None}])
+    if path == '/picking/waves': return js([])
+    if path == '/picking/reserve': state['reserved'] = body; return js({'do': 'D1', 'holds': 2})
+    if path == '/picking/list': return js([{'id': 'R1', 'do_no': 'DO-1', 'product': 'P1', 'pname': 'Bolt', 'loc': 'BIN1', 'loc_name': 'A-02', 'lot': '', 'qty': 10, 'status': 'active'}, {'id': 'R2', 'do_no': 'DO-1', 'product': 'P1', 'pname': 'Bolt', 'loc': 'BIN2', 'loc_name': 'A-10', 'lot': '', 'qty': 5, 'status': 'active'}])
+    if path == '/picking/confirm':
+        state.setdefault('picks', []).append((body, hdr.get('idempotency-key')))
+        if state.get('pickoffline'): return route.abort()
+        return js({'reservation': body['reservation'], 'picked': body['qty'], 'short': 10 - body['qty'] if body['reservation'] == 'R1' else 0, 'reallocated': False, 'order_complete': False})
     if path == '/scan/resolve': return js(PRODUCTS.get(body.get('code'), {'kind': 'unknown'}))
     if path == '/batch':
         state['batches'].append(body)
@@ -93,6 +101,20 @@ with sync_playwright() as p:
     # move
     go('Move stock'); scan('LOC-A'); chk('shows what is in the bin', 'Bolt' in txt() or '25' in txt()); scan('P1CODE'); scan('LOC-A'); chk('same bin refused', 'different bin' in txt()); scan('LOC-B'); pg.fill('#qn', '5'); go('Confirm move'); pg.wait_for_timeout(300)
     it = state['batches'][-1]['items'][0]; chk('move op sent with from and to', it['op'] == 'move' and it['body']['from'] == 'BIN1' and it['body']['to'] == 'BIN2' and it['body']['qty'] == 5, it)
+    # pick
+    go('Pick orders'); pg.wait_for_selector('text=DO-1'); go('Pick this order'); pg.wait_for_selector('text=Go to A-02')
+    chk('order reserved on first open', state.get('reserved') == {'do': 'D1'}); chk('first line shows bin, item and quantity', 'Go to A-02' in txt() and 'Take 10' in txt() and '2 line(s) left' in txt(), txt())
+    scan('LOC-B'); chk('wrong bin refused', 'Wrong bin. Go to A-02' in txt()); scan('LOC-A'); chk('right bin confirmed', 'Bin A-02 confirmed' in txt())
+    PRODUCTS['OTHER'] = {'kind': 'product', 'product': {'id': 'P9', 'name': 'Nut', 'sku': 'N', 'track': ''}, 'units': 1}
+    scan('OTHER'); chk('wrong item refused', 'Wrong item. Take Bolt' in txt()); scan('P1CODE'); chk('item confirmed', 'Item confirmed' in txt())
+    pg.fill('#qn', '11'); go('Confirm pick'); chk('over quantity refused locally', 'from 0 to 10' in txt())
+    pg.fill('#qn', '8'); go('Confirm pick'); pg.wait_for_timeout(300)
+    k, key = state['picks'][-1]; chk('pick sent with reservation, bin and quantity and a key', k == {'reservation': 'R1', 'loc': 'BIN1', 'qty': 8} and len(key) > 10, k)
+    chk('shortage reported to the picker', 'Short by 2' in txt() and 'supervisor' in txt(), txt()); chk('next line is the second bin', 'Go to A-10' in txt() and '1 line(s) left' in txt(), txt())
+    state['pickoffline'] = True; scan('LOC-B'); scan('P1CODE'); go('Confirm pick'); pg.wait_for_timeout(300)
+    q = json.loads(pg.evaluate("localStorage.getItem('asoScanQ')")); chk('connection lost: pick waits on the phone with the same key', len(q) == 1 and q[0]['op'] == 'pick' and q[0]['id'] == state['picks'][-1][1] and q[0]['body']['qty'] == 5, q)
+    chk('picker sees the list finished', 'Everything on this list is picked' in txt(), txt()); state['pickoffline'] = False; go('Done')
+    pg.evaluate("window.dispatchEvent(new Event('online'))"); pg.wait_for_timeout(500); chk('queued pick is sent through the batch', state['batches'][-1]['items'][-1]['op'] == 'pick')
     # sign out
     go('Sign out'); chk('sign out clears the token', pg.evaluate("sessionStorage.getItem('asoScanTok')") is None and pg.locator('#lf').count() == 1)
     pg.reload(); chk('reload stays signed out', pg.locator('#lf').count() == 1)
