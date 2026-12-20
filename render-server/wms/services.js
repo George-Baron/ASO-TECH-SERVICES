@@ -5,6 +5,7 @@ import { classify } from './barcode.js';
 
 const PERM_FOR_TYPE = { receipt: 'po.receive', transfer: 'xfer', adjust: 'stock.adjust', pick: 'do.pick', delivery: 'do.pick', load: 'do.pick', return: 'stock.move', vreturn: 'stock.move' };
 
+const AGENTS = ['replenish', 'shortage', 'expiry', 'putaway', 'xdock', 'count', 'anomaly'];
 export function makeServices(repo) {
   const inBranch = (u) => { if (!u.branch || u.branch === 'ALL') throw new WmsError('WMS_BRANCH_REQUIRED', 'Choose a branch (send the x-branch header)', 400); };
   const approver = (u) => u.role === 'admin' || u.role === 'manager';
@@ -217,5 +218,30 @@ export function makeServices(repo) {
       if (body.decision !== 'release') mustApprove(u);
       return audited(u, 'quality_decide', 'product', () => repo.qualityDecide(u, u.id + ':' + key, body), { product: body.product, qty: body.qty, decision: body.decision }); },
     async qualityHeld(u) { inBranch(u); guard(u, 'stock.move'); return repo.qualityHeld(u.branch); },
+    // Command centre and rule-based assistants
+    async command(u) { inBranch(u); guard(u, 'stock.move'); return repo.command(u.branch); },
+    async agents(u) { inBranch(u); guard(u, 'stock.move'); const set = await repo.agentSettings(u.branch);
+      return AGENTS.map((a) => { const s = set.find((x) => x.agent === a); return { agent: a, level: s ? s.level : 'observe', threshold: s ? s.threshold : 50000, may_act: a === 'replenish' || a === 'xdock' }; }); },
+    async agentLevel(u, body) { inBranch(u); mustApprove(u); if (!AGENTS.includes(body.agent) || typeof body.level !== 'string') throw new WmsError('WMS_BAD_REQUEST', 'agent and level are required', 400);
+      return audited(u, 'agent_level', 'agent', () => repo.agentLevelSave(u, body), { agent: body.agent, level: body.level }); },
+    async agentRun(u, body) { inBranch(u); guard(u, 'stock.adjust'); if (body.agent && !AGENTS.includes(body.agent)) throw new WmsError('WMS_NOT_FOUND', 'No such assistant', 404);
+      return audited(u, 'agents_run', 'branch', () => repo.agentRun(u, body.agent), { agent: body.agent || 'all' }); },
+    async findings(u, q) { inBranch(u); guard(u, 'stock.move'); return repo.findings(u.branch, q.status || 'open', q.agent); },
+    async findingDismiss(u, id, body) { inBranch(u); guard(u, 'stock.adjust'); return audited(u, 'finding_dismiss', 'finding', () => repo.findingResolve(u, id, 'dismissed', String(body.note || '').slice(0, 200)), { id }); },
+    // Accepting runs the suggested action through the same services as a person would, with the accepting person's own role and permissions.
+    async findingAccept(u, id, key) { inBranch(u); if (!key) throw new WmsError('WMS_NO_KEY', 'Send an Idempotency-Key header', 400);
+      const f = await repo.finding(u.branch, id); if (!f) throw new WmsError('WMS_NOT_FOUND', 'That finding does not exist', 404);
+      if (f.status !== 'open') throw new WmsError('WMS_TASK_STATE', 'This finding is already ' + f.status, 409);
+      const a = f.action; if (!a || !a.kind) throw new WmsError('WMS_AGENT_LEVEL', 'This finding has no action to accept. Handle it by hand, then dismiss it.', 409);
+      const lvl = await repo.agentLevel(u.branch, f.agent); if (lvl !== 'suggest' && lvl !== 'auto') throw new WmsError('WMS_AGENT_LEVEL', 'This assistant is set to ' + lvl + '. Set it to suggest to accept its actions.', 409);
+      const k = key + ':' + id; let res;
+      if (a.kind === 'replen') res = await this.replGenerate(u);
+      else if (a.kind === 'xdock') res = await this.xdockApply(u, { do: a.do, product: a.product }, k);
+      else if (a.kind === 'hold') res = await this.qualityHold(u, { product: a.product, lot: a.lot, from: a.from, qty: a.qty, reason: a.reason || 'Assistant suggestion' }, k);
+      else if (a.kind === 'count') res = await this.countCreate(u, { locs: a.locs, blind: true }, k);
+      else throw new WmsError('WMS_AGENT_LEVEL', 'Unknown action', 409);
+      await repo.findingResolve(u, id, 'done', 'accepted: ' + a.kind);
+      return { id, status: 'done', result: res };
+    },
   };
 }

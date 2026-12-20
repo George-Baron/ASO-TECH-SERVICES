@@ -192,11 +192,12 @@ begin
   if length(trim(coalesce(p_reason, ''))) < 3 then raise exception 'WMS_REASON_REQUIRED: say why the stock is being held'; end if;
   v_q := wms_sys_loc(p_branch, 'quarantine'); if v_q is null then raise exception 'WMS_NO_LOCATION: this branch has no quarantine location. Create one first'; end if;
   if p_from = v_q then raise exception 'WMS_SAME_LOCATION: that stock is already in quarantine'; end if;
-  select coalesce(sum(f.free), 0) into v_free from wms_free_t(p_branch, p_product, array['bin','storage','receiving']) f where f.loc = p_from and f.lot = coalesce(p_lot,'');
-  if p_qty > v_free then
-    if exists (select 1 from records m where m.coll = 'moves' and m.data->>'p' = p_product and m.data->>'loc' = p_from and coalesce(m.data->>'lot','') = coalesce(p_lot,'') having sum((m.data->>'q')::numeric) >= p_qty)
-    then raise exception 'WMS_HELD: only % of that stock is free, the rest is held for orders or replenishment', v_free; end if;
-  end if;
+  -- free = on hand minus holds for draft orders minus open replenishment tasks (expired lots are allowed here: they are exactly what needs holding)
+  select coalesce((select sum((m.data->>'q')::numeric) from records m where m.coll = 'moves' and m.data->>'p' = p_product and m.data->>'loc' = p_from and coalesce(m.data->>'lot','') = coalesce(p_lot,'')), 0)
+       - coalesce((select sum(r.qty) from wms_reservation r join records d on d.coll = 'dos' and d.id = r.do_id and d.data->>'status' = 'draft' where r.status = 'active' and r.product = p_product and r.loc = p_from and r.lot = coalesce(p_lot,'')), 0)
+       - coalesce((select sum(t.qty) from wms_repl_task t where t.status = 'open' and t.product = p_product and t.from_loc = p_from and t.lot = coalesce(p_lot,'')), 0) into v_free;
+  if p_qty > v_free and v_free + 0 < p_qty and exists (select 1 from records m where m.coll = 'moves' and m.data->>'p' = p_product and m.data->>'loc' = p_from and coalesce(m.data->>'lot','') = coalesce(p_lot,'') having sum((m.data->>'q')::numeric) >= p_qty)
+    then raise exception 'WMS_HELD: only % of that stock is free, the rest is held for orders or replenishment', greatest(v_free, 0); end if;
   select coalesce((data->>'cost')::numeric, 0) into v_cost from records where coll = 'products' and id = p_product;
   v_no := 'QH-' || wms_branch_code(p_branch) || '-W-' || lpad(wms_next('QH|' || p_branch)::text, 4, '0');
   perform wms_post_move(null, p_actor, p_role, p_branch, p_product, p_from, -p_qty, 'transfer', v_no, v_cost, coalesce(p_lot,''), false);

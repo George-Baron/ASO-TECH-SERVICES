@@ -120,6 +120,17 @@ export function makeRepo(pool) {
     async qualityHeld(branch) { const { rows } = await q(`select m.data->>'p' as product, p.data->>'name' as pname, coalesce(m.data->>'lot','') as lot, m.data->>'loc' as loc, l.data->>'name' as loc_name, sum((m.data->>'q')::numeric)::float8 as qty
       from public.records m join public.records l on l.coll='locations' and l.id=m.data->>'loc' and l.branch_id=$1 and l.data->>'type'='quarantine' left join public.records p on p.coll='products' and p.id=m.data->>'p'
       where m.coll='moves' group by 1,2,3,4,5 having sum((m.data->>'q')::numeric) > 0 order by 2`, [branch]); return rows; },
+    // Command centre and assistants
+    async command(branch) { const { rows } = await q('select public.wms_command($1) as r', [branch]); return rows[0].r; },
+    async agentRun(u, agent) { const { rows } = await q('select public.wms_agent_run($1,$2,$3,$4) as r', [u.id, u.role, u.branch, agent || null]); return rows[0].r; },
+    async agentSettings(branch) { const { rows } = await q('select agent, level, threshold::float8 as threshold from public.wms_agent_setting where branch_id=$1', [branch]); return rows; },
+    async agentLevel(branch, agent) { const { rows } = await q('select public.wms_agent_level($1,$2) as r', [branch, agent]); return rows[0].r; },
+    async agentLevelSave(u, b) { const { rows } = await q('select public.wms_agent_level_save($1,$2,$3,$4,$5,$6) as r', [u.id, u.role, u.branch, b.agent, b.level, b.threshold ?? null]); return rows[0].r; },
+    async findings(branch, status, agent) { const { rows } = await q(`select id, agent, severity, title, detail, action, status, created_at, resolved_by, note from public.wms_finding where branch_id=$1 and ($2::text is null or status=$2) and ($3::text is null or agent=$3)
+      order by case severity when 'high' then 0 when 'medium' then 1 else 2 end, created_at desc limit 200`, [branch, status || null, agent || null]); return rows; },
+    async finding(branch, id) { const { rows } = await q('select id, agent, status, action from public.wms_finding where id=$1 and branch_id=$2', [id, branch]); return rows[0] || null; },
+    async findingResolve(u, id, status, note) { const { rows } = await q('select public.wms_finding_resolve($1,$2,$3,$4,$5,$6) as r', [u.id, u.role, u.branch, id, status, note || null]); return rows[0].r; },
+    async allBranches() { const { rows } = await q("select id from public.records where coll='branches' and not coalesce((data->>'del')::boolean,false)"); return rows.map((x) => x.id); },
     async pickOrders(branch) {
       const { rows } = await q(`select d.id, d.data->>'no' as no, coalesce(c.data->>'name','') as customer, jsonb_array_length(coalesce(d.data->'lines','[]'::jsonb)) as lines,
           coalesce((select sum(r.qty) from public.wms_reservation r where r.do_id = d.id and r.status in ('active','short')),0)::float8 as held,

@@ -244,6 +244,11 @@ export function makeServer(opts = {}) {
         if (parts[1] === 'tick') return J(res, 200, await tick());
         if (parts[1] === 'webhooks') return J(res, 200, await dispatchWebhooks());
         if (parts[1] === 'engine') return J(res, 200, await runEngine());
+        if (parts[1] === 'wms-agents') {   // runs the warehouse assistants for every branch; call from a cron every 15-60 minutes
+          const { rows: br } = await q("select id from records where coll='branches' and not coalesce((data->>'del')::boolean,false)"); const out = {};
+          for (const b of br) { try { out[b.id] = (await q("select public.wms_agent_run('cron','agent',$1,null) as r", [b.id])).rows[0].r; } catch (e) { out[b.id] = { error: String(e.message).slice(0, 120) }; } }
+          return J(res, 200, { branches: out });
+        }
         if (parts[1] === 'ai') {
           let b = {}; try { b = JSON.parse((await readBody(req)) || '{}'); } catch {}
           const names = b.agent === 'all' ? Object.keys(AGENTS) : [b.agent];

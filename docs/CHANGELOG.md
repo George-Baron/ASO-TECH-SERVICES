@@ -221,3 +221,10 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - API: `/wms/v1/counts*`, `/returns*`, `/quality/*`; batch accepts `count`. Phone: Count stock, Customer return, Quality hold screens.
 - Tested: `wms_counting.test.mjs` 9 pass; `scan_page_test.py` 0 fail; earlier suites pass.
 - Limits: a count adjusts by (counted minus snapshot), so moves made during a count are kept; no automatic count schedule or ABC classes; no serial or QC-inspection receiving yet; returns do not create credit notes (accounting stays in the app); not tested on live Supabase or a real phone.
+
+## WMS Phase 9: command centre and seven assistants (Dec 20, 2026)
+- `supabase_wms_009_command.sql` (+ down): `wms_command` (live numbers), `wms_agent_setting` (level per branch and assistant: off, observe, suggest, auto), `wms_finding`, `wms_agent_run`, `wms_finding_resolve`. Seven rule-based assistants (no language model, no outside service): replenishment, shortage, expiry, put-away ageing, cross-dock, counting, anomaly. Default level is observe. Only replenishment and cross-dock may act by themselves; every other action needs a person to accept it, and accepting runs the normal service with that person's own permissions. Re-running never duplicates findings and clears those that no longer apply. `wms_quality_hold` re-declared so an expired lot can be held (also fixed in 008).
+- API: `/wms/v1/command`, `/agents`, `/agents/level`, `/agents/run`, `/agents/findings`, accept and dismiss; `POST /jobs/wms-agents` (cron secret) runs every branch.
+- Page: `command.html` (command centre: numbers, findings with Accept/Dismiss, assistant levels).
+- Tested: `wms_command.test.mjs` 9 pass; `command_page_test.py` 0 fail; earlier suites pass.
+- Limits: findings are only as good as the stock records; the cron call must be scheduled by you (e.g. every 30 minutes); the anomaly threshold is a plain number per branch (default 50000, same currency as product cost); no email or push alerts yet; not tested on live Supabase.

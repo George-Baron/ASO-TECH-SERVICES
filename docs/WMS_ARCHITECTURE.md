@@ -93,6 +93,11 @@ Files: `supabase_wms_006_packing.sql` (+ down), tests `render-server/test/wms_pa
 - Returns: `POST /returns/receive` takes goods into the receiving bay (restock), quarantine or damaged with a reason; with a delivery order the total returned is capped by what was ordered.
 - Quality: `POST /quality/hold` moves free stock to quarantine; `POST /quality/decide` releases it, scraps it (`adjust`) or returns it to the supplier (`vreturn`). Quarantine and damaged stock is never counted as available.
 
+## Phase 9: command centre and assistants
+- `command.html` shows live numbers from `GET /command` and the open findings. Seven rule-based assistants (replenish, shortage, expiry, putaway, xdock, count, anomaly) write findings. They are ordinary SQL rules; nothing is sent outside your database.
+- Levels per branch: off, observe, suggest, auto. `auto` exists only for replenish and xdock. Accepting a suggestion calls the same service a person would use, under the accepting person's role. Automatic actions are logged in `wms_audit` under `agent:<name>`.
+- `POST /jobs/wms-agents` with `x-cron-secret` refreshes findings for all branches.
+
 ## Known limits after Phase 1
 - No screens use the API yet; the existing warehouse screens still post in the browser while the flag is OFF.
 - Head-office users must send `x-branch`; there is no multi-branch view in the API yet.
