@@ -77,6 +77,29 @@ export function makeServices(repo) {
       if (typeof body.product !== 'string' || typeof body.to !== 'string' || typeof body.qty !== 'number') throw new WmsError('WMS_BAD_REQUEST', 'product, to (text) and qty (number) are required', 400);
       return audited(u, 'putaway', 'move', () => repo.putaway(u, u.id + ':' + key, body), { product: body.product, to: body.to, qty: body.qty });
     },
+    // Packing
+    async packOrders(u) { inBranch(u); guard(u, 'do.pick'); return repo.packOrders(u.branch); },
+    async packItems(u, doId) { inBranch(u); guard(u, 'do.pick'); return repo.packItems(u.branch, doId); },
+    async packAdd(u, body, key) { inBranch(u); guard(u, 'do.pick'); if (!key) throw new WmsError('WMS_NO_KEY', 'Send an Idempotency-Key header', 400);
+      if (typeof body.do !== 'string' || typeof body.product !== 'string' || typeof body.qty !== 'number') throw new WmsError('WMS_BAD_REQUEST', 'do, product (text) and qty (number) are required', 400);
+      return audited(u, 'pack_add', 'package', () => repo.packAdd(u, u.id + ':' + key, body), { do: body.do }); },
+    async packRemove(u, body) { inBranch(u); guard(u, 'do.pick'); return audited(u, 'pack_remove', 'package', () => repo.packRemove(u, body), { package: body.package }); },
+    async packClose(u, body) { inBranch(u); guard(u, 'do.pick'); if (body.weight != null && typeof body.weight !== 'number') throw new WmsError('WMS_BAD_REQUEST', 'weight must be a number', 400);
+      return audited(u, 'pack_close', 'package', () => repo.packClose(u, body), { package: body.package }); },
+    async packCancel(u, body) { inBranch(u); guard(u, 'do.pick'); return audited(u, 'pack_cancel', 'package', () => repo.packCancel(u, body.package), { package: body.package }); },
+    async packages(u, doId) { inBranch(u); if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); return repo.packages(u.branch, doId); },
+    async packageGet(u, id) { inBranch(u); if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); const k = await repo.packageGet(u.branch, id); if (!k) throw new WmsError('WMS_NOT_FOUND', 'No such package', 404); return k; },
+    // Shipments and dispatch
+    async shipmentCreate(u, body) { inBranch(u); guard(u, 'do.load'); return audited(u, 'shipment_create', 'shipment', () => repo.shipmentCreate(u, body), {}); },
+    async shipmentAdd(u, id, body) { inBranch(u); guard(u, 'do.load'); return audited(u, 'shipment_add', 'shipment', () => repo.shipmentAdd(u, id, body.package), { id }); },
+    async shipmentRemove(u, id, body) { inBranch(u); guard(u, 'do.load'); return audited(u, 'shipment_remove', 'shipment', () => repo.shipmentRemove(u, id, body.package), { id }); },
+    async shipmentDispatch(u, id, key) { inBranch(u); guard(u, 'do.load'); if (!key) throw new WmsError('WMS_NO_KEY', 'Send an Idempotency-Key header', 400);
+      return audited(u, 'dispatch', 'shipment', () => repo.shipmentDispatch(u, u.id + ':' + key, id), { id }); },
+    async shipments(u, status) { inBranch(u); if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); return repo.shipments(u.branch, status); },
+    async shipmentGet(u, id) { inBranch(u); if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); const k = await repo.shipmentGet(u.branch, id); if (!k) throw new WmsError('WMS_NOT_FOUND', 'No such shipment', 404); return k; },
+    async podOrders(u) { inBranch(u); guard(u, 'do.deliver'); return repo.podOrders(u.branch); },
+    async podRecord(u, body) { inBranch(u); guard(u, 'do.deliver'); if (typeof body.do !== 'string' || typeof body.receiver !== 'string') throw new WmsError('WMS_BAD_REQUEST', 'do and receiver (text) are required', 400);
+      return audited(u, 'pod', 'do', () => repo.podRecord(u, body), { do: body.do }); },
     async stock(u, query) { inBranch(u); if (!canRead(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); return repo.onHand(u.branch, query); },
     async reconcile(u) { inBranch(u); guard(u, 'stock.adjust'); const d = await repo.reconcile(u.branch); return { ok: d.length === 0, differences: d }; },
     async audit(u, limit) { if (u.role !== 'admin' && u.role !== 'manager') throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); return repo.auditList(limit); },
@@ -93,10 +116,12 @@ export function makeServices(repo) {
         if (c.kind === 'gs1') { add(c.gtin); add(c.gtin.replace(/^0+/, '')); add(c.gtin.slice(1)); } else { add(code); if (/^\d+$/.test(code)) add(code.replace(/^0+/, '')); }
         const prods = c.kind === 'gs1' && !c.gtin ? [] : await repo.productsByCode([...cand]);
         const loc = c.kind === 'gs1' ? null : await repo.locationByBarcode(u.branch, code);
+        const pkg = !prods.length && !loc && c.kind === 'text' ? await repo.packageByNo(u.branch, code) : null;
         if (c.kind === 'gs1' && c.sscc && !c.gtin) out = { kind: 'sscc', sscc: c.sscc };
         else if (loc && (!prods.length || expect === 'location')) out = { kind: 'location', location: { id: loc.id, name: loc.name, type: loc.type, status: loc.status || 'active' } };
         else if (prods.length === 1) { const p = prods[0]; out = { kind: 'product', product: { id: p.id, name: p.name, sku: p.sku, track: p.track }, units: p.units, via: p.via };
           if (c.kind === 'gs1') { out.lot = c.lot; out.expiry = c.expiry; if (c.qty) out.units = c.qty; } }
+        else if (pkg) out = { kind: 'package', package: { id: pkg.id, no: pkg.no, status: pkg.status, do_no: pkg.do_no } };
         else if (prods.length > 1) out = { kind: 'ambiguous', candidates: prods.slice(0, 5).map((p) => ({ id: p.id, name: p.name, sku: p.sku })) };
         else out = { kind: 'unknown' };
       }
@@ -107,7 +132,7 @@ export function makeServices(repo) {
     async batch(u, body) {
       inBranch(u);
       if (!Array.isArray(body.items) || !body.items.length || body.items.length > 50) throw new WmsError('WMS_BAD_REQUEST', 'Send 1 to 50 items', 400);
-      const ops = { receive: (it) => this.receive(u, it.body || {}, it.id), putaway: (it) => this.putaway(u, it.body || {}, it.id), move: (it) => this.putaway(u, it.body || {}, it.id), pick: (it) => this.pickConfirm(u, it.body || {}, it.id) };
+      const ops = { receive: (it) => this.receive(u, it.body || {}, it.id), putaway: (it) => this.putaway(u, it.body || {}, it.id), move: (it) => this.putaway(u, it.body || {}, it.id), pick: (it) => this.pickConfirm(u, it.body || {}, it.id), pod: (it) => this.podRecord(u, it.body || {}) };
       const out = []; let ok = 0, failed = 0;
       for (const it of body.items) {
         if (!it || typeof it.id !== 'string' || !/^[\w.:-]{8,80}$/.test(it.id) || !ops[it.op]) { out.push({ id: it && it.id, ok: false, status: 400, code: 'WMS_BAD_REQUEST', error: 'Item needs an id (8-80 letters/digits) and op receive, putaway, move or pick' }); failed++; continue; }

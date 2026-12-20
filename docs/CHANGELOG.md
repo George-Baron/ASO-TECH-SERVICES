@@ -202,3 +202,10 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - API: `/wms/v1/picking/*`; availability now shows reserved and free-to-promise; batch accepts `pick`. Phone: Pick orders screen in `scan.html`.
 - Tested: `wms_picking.test.mjs` 13 pass (FEFO, blocked/expired skipped, races, all-or-nothing waves, wrong bin, short pick reallocation and unresolved shortage, edited-order refusal, cancel frees hold, guard, anon denied, ledger reconciles); `scan_page_test.py` 0 fail; earlier WMS suites pass; `index.html` unchanged.
 - Limits: single allocation rule, no route optimisation, no serial numbers; app's own pick button unaware of holds until flags ON; not tested on live Supabase or a real phone.
+
+## WMS Phase 6: packing, dispatch, proof of delivery (Dec 20, 2026)
+- `supabase_wms_006_packing.sql` (+ down): packages with quantity limits, shipments (load manifests), server-side dispatch that posts the `load` moves and sets orders to `loaded`, proof of delivery, guard under flag `packing`.
+- API: `/wms/v1/packing/*`, `/shipments`, `/delivery/*`; scan resolves package numbers. Phone: Pack, Dispatch and Proof of delivery screens.
+- Final delivery (invoice, journal, `delivery` moves) deliberately stays in the app; `delivery` removed from the default blocked move types.
+- Tested: `wms_packing.test.mjs` 12 pass; `scan_page_test.py` 0 fail; earlier WMS suites pass; `index.html` unchanged.
+- Limits: no printed labels, carrier integration, signatures or partial dispatch; not tested on live Supabase or a real phone.

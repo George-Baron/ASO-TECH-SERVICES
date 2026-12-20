@@ -72,6 +72,16 @@ Files: `supabase_wms_005_picking.sql` (+ down), tests `render-server/test/wms_pi
 - Phone: Pick orders on `scan.html`: choose an order (reserved on opening) or a wave, go to the bin, scan the bin, scan the item, confirm the quantity. Wrong bin or wrong item is refused on the phone. If the connection drops at confirm, the pick waits on the phone with the same key.
 - Limits: allocation is one rule (earliest expiry, then most free stock), no zone or route optimisation or batch consolidation of identical items; no serial numbers; the app's own Confirm picked button still allocates without seeing holds until the `ledger` and `picking` flags are ON; not tested on live Supabase.
 
+## Phase 6: packing, dispatch and proof of delivery
+Files: `supabase_wms_006_packing.sql` (+ down), tests `render-server/test/wms_packing.test.mjs` (12) and the Pack, Dispatch and Proof of delivery screens in `scan.html`. Run 006 after 005.
+- Packing (`/wms/v1/packing/*`): a picked order is packed into numbered packages `PKG-<branch code>-W-0001`. You can pack only what was picked (per product and lot), never more, across all packages of the order. A package is open (items can be added or removed), then closed (optional weight up to 5000 kg and dimensions), or cancelled (its quantities become packable again). Retrying an add changes nothing.
+- Shipments (`/wms/v1/shipments`): a shipment `SHP-<branch code>-W-0001` has a vehicle, driver and carrier and carries closed packages (a package can be on one shipment only). Scanning a package number on the phone resolves to the package.
+- Dispatch (`POST /shipments/<id>/dispatch`): refused unless every order on the shipment is fully packed (packed equals picked), has no open package, and has all its packages on this shipment. Then stock moves ISSUING BAY to DISPATCH as `load` ledger rows (same as the app's Load check), each order becomes `loaded` with its `picks` kept, packages become loaded. One transaction, one key, so a retry changes nothing.
+- Proof of delivery (`/delivery/orders`, `POST /delivery/pod`): records who received the goods, when and a note, once per order, on loaded orders only. It does not deliver the order: the app's Deliver button still creates the invoice and accounting entries and posts the `delivery` stock moves. For that reason `delivery` is no longer in the default list of move types the `ledger` flag blocks for browsers (migration 006 removes it if present).
+- Flag `packing`: when ON browsers cannot mark an order loaded or move a loaded or delivered order back.
+- Who: packing needs `do.pick`; shipments and dispatch need `do.load`; proof of delivery needs `do.deliver` (manager and warehouse).
+- Limits: no carrier integration or tracking numbers, no printed label (the package number is shown to write or print), no partial dispatch of one order across shipments, no signature capture or photo, proof of delivery has no location stamp. Packing, dispatch and proof of delivery need a connection on the phone (only picks and moves queue offline). Not tested on live Supabase or a real phone.
+
 ## Known limits after Phase 1
 - No screens use the API yet; the existing warehouse screens still post in the browser while the flag is OFF.
 - Head-office users must send `x-branch`; there is no multi-branch view in the API yet.

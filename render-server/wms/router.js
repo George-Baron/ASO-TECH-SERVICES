@@ -38,6 +38,28 @@ export function makeRouter({ authenticate, services, readBody }) {
         if (r[1] && r[2] === 'schedule' && m === 'POST') return J(res, 200, await services.asnSchedule(u, decodeURIComponent(r[1]), await body()));
         if (r[1] && (r[2] === 'arrive' || r[2] === 'cancel') && m === 'POST') return J(res, 200, await services.asnStatus(u, decodeURIComponent(r[1]), r[2] === 'arrive' ? 'arrived' : 'cancelled'));
       }
+      if (r[0] === 'packing') {
+        if (r[1] === 'orders' && m === 'GET') return J(res, 200, await services.packOrders(u));
+        if (r[1] === 'items' && r[2] && m === 'GET') return J(res, 200, await services.packItems(u, decodeURIComponent(r[2])));
+        if (r[1] === 'add' && m === 'POST') return J(res, 200, await services.packAdd(u, await body(), req.headers['idempotency-key']));
+        if (r[1] === 'remove' && m === 'POST') return J(res, 200, await services.packRemove(u, await body()));
+        if (r[1] === 'close' && m === 'POST') return J(res, 200, await services.packClose(u, await body()));
+        if (r[1] === 'cancel' && m === 'POST') return J(res, 200, await services.packCancel(u, await body()));
+        if (r[1] === 'packages' && !r[2] && m === 'GET') return J(res, 200, await services.packages(u, url.searchParams.get('do')));
+        if (r[1] === 'packages' && r[2] && m === 'GET') return J(res, 200, await services.packageGet(u, decodeURIComponent(r[2])));
+      }
+      if (r[0] === 'shipments') {
+        if (!r[1] && m === 'GET') return J(res, 200, await services.shipments(u, url.searchParams.get('status')));
+        if (!r[1] && m === 'POST') return J(res, 200, await services.shipmentCreate(u, await body()));
+        if (r[1] && !r[2] && m === 'GET') return J(res, 200, await services.shipmentGet(u, decodeURIComponent(r[1])));
+        if (r[1] && r[2] === 'add' && m === 'POST') return J(res, 200, await services.shipmentAdd(u, decodeURIComponent(r[1]), await body()));
+        if (r[1] && r[2] === 'remove' && m === 'POST') return J(res, 200, await services.shipmentRemove(u, decodeURIComponent(r[1]), await body()));
+        if (r[1] && r[2] === 'dispatch' && m === 'POST') return J(res, 200, await services.shipmentDispatch(u, decodeURIComponent(r[1]), req.headers['idempotency-key']));
+      }
+      if (r[0] === 'delivery') {
+        if (r[1] === 'orders' && m === 'GET') return J(res, 200, await services.podOrders(u));
+        if (r[1] === 'pod' && m === 'POST') return J(res, 200, await services.podRecord(u, await body()));
+      }
       if (r[0] === 'picking') {
         if (r[1] === 'orders' && m === 'GET') return J(res, 200, await services.pickOrders(u));
         if (r[1] === 'reserve' && m === 'POST') return J(res, 200, await services.reserve(u, await body(), req.headers['idempotency-key']));

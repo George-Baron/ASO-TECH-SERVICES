@@ -14,7 +14,8 @@ def chk(n, c, d=''):
     print(('PASS ' if c else 'FAIL ') + n + ('' if c else '  ' + str(d)));
     if not c: fails.append(n)
 EVIL = '<img src=x onerror="window.__x=1">Bolt'
-PRODUCTS = {'P1CODE': {'kind': 'product', 'product': {'id': 'P1', 'name': EVIL, 'sku': 'B1', 'track': ''}, 'units': 1},
+PRODUCTS = {'PKG-1': {'kind': 'package', 'package': {'id': 'PK1', 'no': 'PKG-1', 'status': 'closed', 'do_no': 'DO-1'}},
+            'P1CODE': {'kind': 'product', 'product': {'id': 'P1', 'name': EVIL, 'sku': 'B1', 'track': ''}, 'units': 1},
             'MILK': {'kind': 'product', 'product': {'id': 'P2', 'name': 'Milk', 'sku': 'M', 'track': 'lot'}, 'units': 1, 'lot': 'L9', 'expiry': '2027-05-01'},
             'LOC-A': {'kind': 'location', 'location': {'id': 'BIN1', 'name': 'A-01', 'type': 'bin', 'status': 'active'}},
             'LOC-B': {'kind': 'location', 'location': {'id': 'BIN2', 'name': 'A-02', 'type': 'bin', 'status': 'active'}}}
@@ -44,6 +45,17 @@ def wms(route):
         state.setdefault('picks', []).append((body, hdr.get('idempotency-key')))
         if state.get('pickoffline'): return route.abort()
         return js({'reservation': body['reservation'], 'picked': body['qty'], 'short': 10 - body['qty'] if body['reservation'] == 'R1' else 0, 'reallocated': False, 'order_complete': False})
+    if path == '/packing/orders': return js([{'id': 'D1', 'no': 'DO-1', 'customer': 'Acme', 'picked': 10, 'packed': 0}])
+    if path.startswith('/packing/items/'):
+        n = state.get('packed', 0); return js([{'product': 'P1', 'pname': 'Bolt', 'lot': '', 'picked': 10, 'packed': n}])
+    if path == '/packing/add': state['packed'] = state.get('packed', 0) + body['qty']; state['packadd'] = body; return js({'id': 'PK1', 'no': 'PKG-1', 'status': 'open', 'lines': [{'product': 'P1', 'lot': '', 'qty': state['packed']}]})
+    if path == '/packing/close': state['packclose'] = body; return js({'id': 'PK1', 'no': 'PKG-1', 'status': 'closed'})
+    if path == '/shipments' and req.method == 'GET': return js([])
+    if path == '/shipments' and req.method == 'POST': state['shipnew'] = body; return js({'id': 'S1', 'no': 'SHP-1', 'vehicle': body['vehicle'], 'driver': body['driver'], 'packages': []})
+    if path == '/shipments/S1/add': state['shipadd'] = body; return js({'id': 'S1', 'no': 'SHP-1', 'vehicle': 'LND', 'driver': 'Ade', 'packages': [{'id': 'PK1', 'no': 'PKG-1', 'do_no': 'DO-1'}]})
+    if path == '/shipments/S1/dispatch': state['dispatch'] = hdr.get('idempotency-key'); return js({'shipment': 'SHP-1', 'orders': [{'do': 'D1', 'no': 'DO-1'}]})
+    if path == '/delivery/orders': return js([{'id': 'D1', 'no': 'DO-1', 'customer': 'Acme', 'shipment': 'SHP-1', 'driver': 'Ade'}])
+    if path == '/delivery/pod': state['pod'] = body; return js({'do': 'D1'})
     if path == '/scan/resolve': return js(PRODUCTS.get(body.get('code'), {'kind': 'unknown'}))
     if path == '/batch':
         state['batches'].append(body)
@@ -115,8 +127,24 @@ with sync_playwright() as p:
     q = json.loads(pg.evaluate("localStorage.getItem('asoScanQ')")); chk('connection lost: pick waits on the phone with the same key', len(q) == 1 and q[0]['op'] == 'pick' and q[0]['id'] == state['picks'][-1][1] and q[0]['body']['qty'] == 5, q)
     chk('picker sees the list finished', 'Everything on this list is picked' in txt(), txt()); state['pickoffline'] = False; go('Done')
     pg.evaluate("window.dispatchEvent(new Event('online'))"); pg.wait_for_timeout(500); chk('queued pick is sent through the batch', state['batches'][-1]['items'][-1]['op'] == 'pick')
+    # pack
+    go('Pack'); pg.wait_for_selector('text=DO-1'); go('Pack this order'); pg.wait_for_selector('#sc')
+    scan('P1CODE'); pg.fill('#qn', '11'); go('Add to package'); chk('packing more than left refused on the phone', 'from 1 to 10' in txt(), txt())
+    pg.fill('#qn', '10'); go('Add to package'); pg.wait_for_timeout(300)
+    chk('pack add sent with order, product and quantity', state['packadd']['do'] == 'D1' and state['packadd']['qty'] == 10 and state['packadd']['product'] == 'P1', state.get('packadd'))
+    chk('open package number and progress shown', 'PKG-1' in txt() and '10 / 10' in txt(), txt()); pg.fill('#wt', '4.5'); go('Close package'); pg.wait_for_timeout(300)
+    chk('close sends weight', state['packclose'] == {'package': 'PK1', 'weight': 4.5}, state.get('packclose')); chk('closed package number shown for labelling', 'Package PKG-1 closed' in txt() and 'Everything is packed' in txt(), txt()); go('Done')
+    # dispatch
+    go('Dispatch'); pg.wait_for_selector('#vh'); pg.fill('#vh', 'LND-12'); pg.fill('#dr', 'Ade'); go('Start a new shipment'); pg.wait_for_selector('#sc')
+    chk('shipment started with vehicle and driver', state['shipnew'] == {'vehicle': 'LND-12', 'driver': 'Ade'}); scan('P1CODE'); chk('a product scan is not accepted as a package', 'not a package label' in txt())
+    scan('PKG-1'); chk('package scan adds it to the shipment', state['shipadd'] == {'package': 'PK1'} and 'PKG-1' in txt() and 'DO-1' in txt(), txt())
+    go('Dispatch: the vehicle is leaving'); pg.wait_for_timeout(400)
+    chk('dispatch sent with a key and reported', state.get('dispatch') and 'Dispatched SHP-1 with 1 order' in txt(), txt())
+    # proof of delivery
+    go('Proof of delivery'); pg.wait_for_selector('text=DO-1'); go('Record delivery'); go('Confirm delivery received'); chk('receiver name required', 'Enter the name' in txt()); pg.fill('#rc', 'Bola'); pg.fill('#nt', 'Gate 2'); go('Confirm delivery received'); pg.wait_for_timeout(300)
+    chk('proof of delivery sent', state['pod'] == {'do': 'D1', 'receiver': 'Bola', 'note': 'Gate 2'}, state.get('pod'))
     # sign out
-    go('Sign out'); chk('sign out clears the token', pg.evaluate("sessionStorage.getItem('asoScanTok')") is None and pg.locator('#lf').count() == 1)
+    go('Menu'); go('Sign out'); chk('sign out clears the token', pg.evaluate("sessionStorage.getItem('asoScanTok')") is None and pg.locator('#lf').count() == 1)
     pg.reload(); chk('reload stays signed out', pg.locator('#lf').count() == 1)
     chk('no script errors', not errs, errs)
     b.close()

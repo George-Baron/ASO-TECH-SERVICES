@@ -113,6 +113,43 @@ export function makeRepo(pool) {
       const h = await q(`select coalesce(sum(r.qty),0)::float8 as held from public.wms_reservation r join public.records d on d.coll='dos' and d.id = r.do_id and d.data->>'status'='draft' where r.status='active' and r.branch_id=$1 and r.product=$2`, [branch, product]);
       return { free: rows[0].free, held: h.rows[0].held };
     },
+    // Packing, shipments, proof of delivery
+    async packOrders(branch) {
+      const { rows } = await q(`select d.id, d.data->>'no' as no, coalesce(c.data->>'name','') as customer,
+          (select coalesce(sum((x->>'q')::numeric),0) from jsonb_array_elements(coalesce(d.data->'picks','[]'::jsonb)) x)::float8 as picked,
+          coalesce((select sum(l.qty) from public.wms_package_line l join public.wms_package k on k.id = l.package_id where k.do_id = d.id and k.status <> 'cancelled'),0)::float8 as packed
+        from public.records d left join public.records c on c.coll='partners' and c.id = d.data->>'custId'
+        where d.coll='dos' and d.branch_id=$1 and d.data->>'status'='picked' and not coalesce((d.data->>'del')::boolean,false) order by d.data->>'no' limit 300`, [branch]);
+      return rows;
+    },
+    async packItems(branch, doId) {   // what still needs packing for an order, with product names
+      const { rows } = await q(`with pk as (select x->>'p' as product, coalesce(x->>'lot','') as lot, sum((x->>'q')::numeric) as picked
+            from public.records d, jsonb_array_elements(coalesce(d.data->'picks','[]'::jsonb)) x where d.coll='dos' and d.id=$2 and d.branch_id=$1 group by 1, 2)
+        select pk.product, p.data->>'name' as pname, pk.lot, pk.picked::float8 as picked,
+          coalesce((select sum(l.qty) from public.wms_package_line l join public.wms_package k on k.id = l.package_id where k.do_id = $2 and k.status <> 'cancelled' and l.product = pk.product and l.lot = pk.lot),0)::float8 as packed
+        from pk left join public.records p on p.coll='products' and p.id = pk.product order by pname, pk.lot`, [branch, doId]);
+      return rows;
+    },
+    async packAdd(u, key, b) { const { rows } = await q('select public.wms_pack_add($1,$2,$3,$4,$5,$6,$7,$8,$9) as r', [key, u.id, u.role, u.branch, b.do, b.package || null, b.product, b.lot || '', b.qty]); return rows[0].r; },
+    async packRemove(u, b) { const { rows } = await q('select public.wms_pack_remove($1,$2,$3,$4,$5,$6,$7) as r', [u.id, u.role, u.branch, b.package, b.product, b.lot || '', b.qty]); return rows[0].r; },
+    async packClose(u, b) { const { rows } = await q('select public.wms_pack_close($1,$2,$3,$4,$5,$6) as r', [u.id, u.role, u.branch, b.package, b.weight == null ? null : b.weight, b.dims || '']); return rows[0].r; },
+    async packCancel(u, id) { const { rows } = await q('select public.wms_pack_cancel($1,$2,$3,$4) as r', [u.id, u.role, u.branch, id]); return rows[0].r; },
+    async packages(branch, doId) { const { rows } = await q(`select public.wms_pkg_json(id) as r from public.wms_package where branch_id=$1 and status <> 'cancelled' and ($2::text is null or do_id=$2) order by created_at desc limit 200`, [branch, doId || null]); return rows.map((x) => x.r); },
+    async packageGet(branch, id) { const { rows } = await q('select public.wms_pkg_json(id) as r from public.wms_package where id=$1 and branch_id=$2', [id, branch]); return rows[0] ? rows[0].r : null; },
+    async packageByNo(branch, no) { const { rows } = await q("select public.wms_pkg_json(id) as r from public.wms_package where branch_id=$1 and upper(no)=upper($2) and status <> 'cancelled'", [branch, no]); return rows[0] ? rows[0].r : null; },
+    async shipmentCreate(u, b) { const { rows } = await q('select public.wms_shipment_create($1,$2,$3,$4,$5,$6) as r', [u.id, u.role, u.branch, b.vehicle || '', b.driver || '', b.carrier || '']); return rows[0].r; },
+    async shipmentAdd(u, id, pkg) { const { rows } = await q('select public.wms_shipment_add($1,$2,$3,$4,$5) as r', [u.id, u.role, u.branch, id, pkg]); return rows[0].r; },
+    async shipmentRemove(u, id, pkg) { const { rows } = await q('select public.wms_shipment_remove($1,$2,$3,$4,$5) as r', [u.id, u.role, u.branch, id, pkg]); return rows[0].r; },
+    async shipmentDispatch(u, key, id) { const { rows } = await q('select public.wms_shipment_dispatch($1,$2,$3,$4,$5) as r', [key, u.id, u.role, u.branch, id]); return rows[0].r; },
+    async shipments(branch, status) { const { rows } = await q(`select public.wms_shipment_json(id) as r from public.wms_shipment where branch_id=$1 and ($2::text is null or status=$2) order by created_at desc limit 100`, [branch, status || null]); return rows.map((x) => x.r); },
+    async shipmentGet(branch, id) { const { rows } = await q('select public.wms_shipment_json(id) as r from public.wms_shipment where id=$1 and branch_id=$2', [id, branch]); return rows[0] ? rows[0].r : null; },
+    async podOrders(branch) {
+      const { rows } = await q(`select d.id, d.data->>'no' as no, coalesce(c.data->>'name','') as customer, d.data->>'shipment' as shipment, d.data->>'driver' as driver
+        from public.records d left join public.records c on c.coll='partners' and c.id = d.data->>'custId'
+        where d.coll='dos' and d.branch_id=$1 and d.data->>'status'='loaded' and not exists (select 1 from public.wms_pod p where p.do_id = d.id) order by d.data->>'no' limit 300`, [branch]);
+      return rows;
+    },
+    async podRecord(u, b) { const { rows } = await q('select public.wms_pod_record($1,$2,$3,$4,$5,$6) as r', [u.id, u.role, u.branch, b.do, b.receiver, b.note || '']); return rows[0].r; },
     async location(id) { const { rows } = await q("select data from public.records where coll='locations' and id=$1", [id]); return rows[0] ? rows[0].data : null; },
   };
 }
