@@ -60,6 +60,26 @@ export function makeRouter({ authenticate, services, readBody }) {
         if (r[1] === 'orders' && m === 'GET') return J(res, 200, await services.podOrders(u));
         if (r[1] === 'pod' && m === 'POST') return J(res, 200, await services.podRecord(u, await body()));
       }
+      if (r[0] === 'counts') {
+        const idem = req.headers['idempotency-key'];
+        if (!r[1] && m === 'GET') return J(res, 200, await services.counts(u, url.searchParams.get('status')));
+        if (!r[1] && m === 'POST') return J(res, 200, await services.countCreate(u, await body(), idem));
+        if (r[1] && !r[2] && m === 'GET') return J(res, 200, await services.countGet(u, decodeURIComponent(r[1])));
+        if (r[1] && r[2] === 'submit' && m === 'POST') return J(res, 200, await services.countSubmit(u, { ...(await body()), count: decodeURIComponent(r[1]) }, idem));
+        if (r[1] && r[2] === 'close' && m === 'POST') return J(res, 200, await services.countClose(u, decodeURIComponent(r[1])));
+        if (r[1] && r[2] === 'recount' && m === 'POST') return J(res, 200, await services.countRecount(u, decodeURIComponent(r[1]), await body()));
+        if (r[1] && r[2] === 'post' && m === 'POST') return J(res, 200, await services.countPost(u, decodeURIComponent(r[1]), await body(), idem));
+        if (r[1] && r[2] === 'cancel' && m === 'POST') return J(res, 200, await services.countCancel(u, decodeURIComponent(r[1])));
+      }
+      if (r[0] === 'returns') {
+        if (!r[1] && m === 'GET') return J(res, 200, await services.returns(u));
+        if (r[1] === 'receive' && m === 'POST') return J(res, 200, await services.returnReceive(u, await body(), req.headers['idempotency-key']));
+      }
+      if (r[0] === 'quality') {
+        if (r[1] === 'held' && m === 'GET') return J(res, 200, await services.qualityHeld(u));
+        if (r[1] === 'hold' && m === 'POST') return J(res, 200, await services.qualityHold(u, await body(), req.headers['idempotency-key']));
+        if (r[1] === 'decide' && m === 'POST') return J(res, 200, await services.qualityDecide(u, await body(), req.headers['idempotency-key']));
+      }
       if (r[0] === 'xdock') {
         if (r[1] === 'plan' && m === 'GET') return J(res, 200, await services.xdockPlan(u));
         if (r[1] === 'apply' && m === 'POST') return J(res, 200, await services.xdockApply(u, await body(), req.headers['idempotency-key']));

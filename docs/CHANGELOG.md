@@ -215,3 +215,9 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - API: `/wms/v1/xdock/plan|apply`, `/wms/v1/replen/rules|generate|tasks|confirm|cancel`; batch accepts `repl`. Phone: Replenish and Cross-dock screens.
 - Tested: `wms_replenish.test.mjs` 9 pass (plan order, short/duplicate refusals, replay, put-away held, rule validation, capacity, idempotent generate, partial confirm, wrong bin, cancel, lots, no source, browser roles denied, reconcile, audit); `scan_page_test.py` 0 fail; earlier WMS suites pass; `index.html` unchanged.
 - Limits: tasks are created when someone presses Generate (no automatic timer yet); no pallet moves; cross-dock needs the goods already received; not tested on live Supabase or a real phone.
+
+## WMS Phase 8: counting, returns, quality hold (Dec 20, 2026)
+- `supabase_wms_008_counting.sql` (+ down): stock counts (snapshot of chosen bins, blind by default, unexpected items accepted, recount of chosen lines, manager/admin review and post, differences posted as `adjust` moves with a reason, overlap between open counts refused), customer returns (receiving bay, quarantine or damaged, never a pick bin; optional delivery order with a limit on the total returned), quality hold (bin to quarantine, refuses stock held for orders) and quality decisions (release to a bin, scrap, return to supplier; scrap and supplier return need a manager or admin).
+- API: `/wms/v1/counts*`, `/returns*`, `/quality/*`; batch accepts `count`. Phone: Count stock, Customer return, Quality hold screens.
+- Tested: `wms_counting.test.mjs` 9 pass; `scan_page_test.py` 0 fail; earlier suites pass.
+- Limits: a count adjusts by (counted minus snapshot), so moves made during a count are kept; no automatic count schedule or ABC classes; no serial or QC-inspection receiving yet; returns do not create credit notes (accounting stays in the app); not tested on live Supabase or a real phone.

@@ -88,6 +88,11 @@ Files: `supabase_wms_006_packing.sql` (+ down), tests `render-server/test/wms_pa
 - `POST /replen/confirm` needs the scanned source and target bins to match the task; a partial quantity closes the task and the next generate covers the rest.
 - Permissions: cross-dock `do.pick`; replenishment `putaway.edit`.
 
+## Phase 8: counting, returns and quality
+- Counts: `POST /counts` snapshots the chosen bins; counters submit quantities (blind by default: expected is hidden from warehouse staff); `close` needs every line counted; a manager or admin can send lines back for recount, then `post` with a reason. Each difference becomes an `adjust` move referencing the count number. Posted counts cannot be posted again.
+- Returns: `POST /returns/receive` takes goods into the receiving bay (restock), quarantine or damaged with a reason; with a delivery order the total returned is capped by what was ordered.
+- Quality: `POST /quality/hold` moves free stock to quarantine; `POST /quality/decide` releases it, scraps it (`adjust`) or returns it to the supplier (`vreturn`). Quarantine and damaged stock is never counted as available.
+
 ## Known limits after Phase 1
 - No screens use the API yet; the existing warehouse screens still post in the browser while the flag is OFF.
 - Head-office users must send `x-branch`; there is no multi-branch view in the API yet.

@@ -101,6 +101,25 @@ export function makeRepo(pool) {
       where t.branch_id=$1 and ($2::text is null or t.status=$2) order by f.data->>'name', t.created_at`, [branch, status || null]); return rows; },
     async replConfirm(u, key, b) { const { rows } = await q('select public.wms_repl_confirm($1,$2,$3,$4,$5,$6,$7,$8) as r', [key, u.id, u.role, u.branch, b.task, b.from, b.to, b.qty]); return rows[0].r; },
     async replCancel(u, task) { const { rows } = await q('select public.wms_repl_cancel($1,$2,$3,$4) as r', [u.id, u.role, u.branch, task]); return rows[0].r; },
+    // Counting, returns, quality
+    async countCreate(u, key, locs, blind) { const { rows } = await q('select public.wms_count_create($1,$2,$3,$4,$5,$6) as r', [key, u.id, u.role, u.branch, locs, blind]); return rows[0].r; },
+    async countSubmit(u, key, b) { const { rows } = await q('select public.wms_count_submit($1,$2,$3,$4,$5,$6,$7,$8,$9) as r', [key, u.id, u.role, u.branch, b.count, b.loc, b.product, b.lot || '', b.qty]); return rows[0].r; },
+    async countClose(u, id) { const { rows } = await q('select public.wms_count_close($1,$2,$3,$4) as r', [u.id, u.role, u.branch, id]); return rows[0].r; },
+    async countRecount(u, id, lines) { const { rows } = await q('select public.wms_count_recount($1,$2,$3,$4,$5) as r', [u.id, u.role, u.branch, id, lines]); return rows[0].r; },
+    async countPost(u, key, id, reason) { const { rows } = await q('select public.wms_count_post($1,$2,$3,$4,$5,$6) as r', [key, u.id, u.role, u.branch, id, reason]); return rows[0].r; },
+    async countCancel(u, id) { const { rows } = await q('select public.wms_count_cancel($1,$2,$3,$4) as r', [u.id, u.role, u.branch, id]); return rows[0].r; },
+    async counts(branch, status) { const { rows } = await q(`select c.id, c.no, c.status, c.blind, c.created_at, cardinality(c.locs) as bins,
+        (select count(*) from public.wms_count_line l where l.count_id=c.id)::int as lines, (select count(*) from public.wms_count_line l where l.count_id=c.id and l.counted is null)::int as uncounted
+      from public.wms_count c where c.branch_id=$1 and ($2::text is null or c.status=$2) order by c.created_at desc limit 100`, [branch, status || null]); return rows; },
+    async countGet(branch, id, hide) { const { rows } = await q('select public.wms_count_json($1,$2) as r from public.wms_count where id=$1 and branch_id=$3', [id, hide, branch]); return rows[0] ? rows[0].r : null; },
+    async countBlind(branch, id) { const { rows } = await q('select blind, status from public.wms_count where id=$1 and branch_id=$2', [id, branch]); return rows[0] || null; },
+    async returnReceive(u, key, b) { const { rows } = await q('select public.wms_return_receive($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) as r', [key, u.id, u.role, u.branch, b.do || null, b.product, b.lot || '', b.qty, b.reason, b.disposition]); return rows[0].r; },
+    async returns(branch) { const { rows } = await q(`select r.id, r.no, r.do_id, p.data->>'name' as pname, r.lot, r.qty::float8 as qty, r.reason, r.disposition, r.created_at from public.wms_return r left join public.records p on p.coll='products' and p.id=r.product where r.branch_id=$1 order by r.created_at desc limit 100`, [branch]); return rows; },
+    async qualityHold(u, key, b) { const { rows } = await q('select public.wms_quality_hold($1,$2,$3,$4,$5,$6,$7,$8,$9) as r', [key, u.id, u.role, u.branch, b.product, b.lot || '', b.from, b.qty, b.reason]); return rows[0].r; },
+    async qualityDecide(u, key, b) { const { rows } = await q('select public.wms_quality_decide($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) as r', [key, u.id, u.role, u.branch, b.product, b.lot || '', b.qty, b.decision, b.to || null, b.reason || null]); return rows[0].r; },
+    async qualityHeld(branch) { const { rows } = await q(`select m.data->>'p' as product, p.data->>'name' as pname, coalesce(m.data->>'lot','') as lot, m.data->>'loc' as loc, l.data->>'name' as loc_name, sum((m.data->>'q')::numeric)::float8 as qty
+      from public.records m join public.records l on l.coll='locations' and l.id=m.data->>'loc' and l.branch_id=$1 and l.data->>'type'='quarantine' left join public.records p on p.coll='products' and p.id=m.data->>'p'
+      where m.coll='moves' group by 1,2,3,4,5 having sum((m.data->>'q')::numeric) > 0 order by 2`, [branch]); return rows; },
     async pickOrders(branch) {
       const { rows } = await q(`select d.id, d.data->>'no' as no, coalesce(c.data->>'name','') as customer, jsonb_array_length(coalesce(d.data->'lines','[]'::jsonb)) as lines,
           coalesce((select sum(r.qty) from public.wms_reservation r where r.do_id = d.id and r.status in ('active','short')),0)::float8 as held,

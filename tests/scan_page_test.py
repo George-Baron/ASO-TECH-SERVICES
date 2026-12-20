@@ -49,6 +49,12 @@ def wms(route):
     if path == '/replen/confirm': state.setdefault('repls', []).append((body, hdr.get('idempotency-key'))); state['replDone'] = state.get('replDone', 0) + 1; return js({'task': 'RPL', 'moved': body['qty'], 'short': 0})
     if path == '/xdock/plan': return js([] if state.get('xapplied') else [{'product': 'P1', 'pname': 'Bolt', 'do': 'D1', 'do_no': 'DO-1', 'customer': 'Acme', 'qty': 10}])
     if path == '/xdock/apply': state['xapplied'] = body; return js({'do': 'D1', 'qty': 10})
+    if path == '/counts' and req.method == 'GET': return js([{'id': 'C1', 'no': 'CNT-HQ-W-0001', 'bins': 1, 'lines': 2, 'uncounted': 2}])
+    if path == '/counts/C1': return js({'id': 'C1', 'no': 'CNT-HQ-W-0001', 'locs': ['BIN1'], 'lines': [{'id': 'L1', 'counted': 7 if state.get('csub') else None}, {'id': 'L2', 'counted': None}]})
+    if path == '/counts/C1/submit': state['csub'] = (body, hdr.get('idempotency-key')); return js({'count': 'CNT', 'counted': body['qty']})
+    if path == '/counts/C1/close': state['cclose'] = True; return js({'status': 'review'})
+    if path == '/returns/receive': state['ret'] = body; return js({'return': 'RET-HQ-W-0001'})
+    if path == '/quality/hold': state['qh'] = body; return js({'hold': 'QH-HQ-W-0001'})
     if path == '/packing/orders': return js([{'id': 'D1', 'no': 'DO-1', 'customer': 'Acme', 'picked': 10, 'packed': 0}])
     if path.startswith('/packing/items/'):
         n = state.get('packed', 0); return js([{'product': 'P1', 'pname': 'Bolt', 'lot': '', 'picked': 10, 'packed': n}])
@@ -144,6 +150,20 @@ with sync_playwright() as p:
     go('Menu'); go('Cross-dock'); pg.wait_for_selector('text=DO-1'); chk('cross-dock suggestion shown', 'Bolt' in txt() and 'Quantity 10' in txt(), txt())
     go('Hold for this order'); pg.wait_for_timeout(300); chk('cross-dock apply sent', state.get('xapplied') == {'do': 'D1', 'product': 'P1'}); chk('hold confirmed to the user', 'Held 10 of Bolt' in txt(), txt())
     go('Menu')
+    # count
+    go('Count stock'); pg.wait_for_selector('text=CNT-HQ-W-0001'); go('Count this'); pg.wait_for_selector('#sc')
+    scan('LOC-B'); chk('bin outside the count refused', 'not part of this count' in txt(), txt()); scan('LOC-A'); chk('bin accepted', 'Bin: A-01' in txt(), txt())
+    scan('P1CODE'); chk('count screen does not reveal the expected quantity', 'expected' not in txt().lower(), txt()); pg.fill('#qn', ''); go('Save count'); chk('empty quantity refused', 'Enter the quantity you counted' in txt(), txt())
+    pg.fill('#qn', '7'); go('Save count'); pg.wait_for_timeout(300); cb, key = state['csub']; chk('count sent with bin, product, quantity and key', cb == {'count': 'C1', 'loc': 'BIN1', 'product': 'P1', 'lot': '', 'qty': 7} and len(key) > 10, cb)
+    chk('progress updated', 'Saved 7' in txt() and '1 line(s) not counted' in txt(), txt())
+    go('Done with this bin'); go('Finish counting'); pg.wait_for_timeout(300); chk('finish sends close and goes home', bool(state.get('cclose')) and 'reviews the differences' in txt(), (state.get('cclose'), txt()))
+    # return
+    go('Customer return'); scan('P1CODE'); pg.fill('#qn', '2'); go('Receive the return'); chk('reason required', 'why the goods came back' in txt(), txt())
+    pg.fill('#qn', '2'); pg.fill('#rs', 'wrong size'); pg.select_option('#ds', 'quarantine'); go('Receive the return'); pg.wait_for_timeout(300)
+    chk('return sent with reason and disposition', state['ret'] == {'product': 'P1', 'qty': 2, 'reason': 'wrong size', 'disposition': 'quarantine'} and 'RET-HQ-W-0001' in txt(), state.get('ret'))
+    # quality hold
+    go('Quality hold'); scan('LOC-A'); scan('P1CODE'); pg.fill('#qn', '3'); pg.fill('#rs', 'damp'); go('Move to quarantine'); pg.wait_for_timeout(300)
+    chk('hold sent', state['qh'] == {'product': 'P1', 'lot': '', 'from': 'BIN1', 'qty': 3, 'reason': 'damp'} and 'QH-HQ-W-0001' in txt(), state.get('qh'))
     # pack
     go('Pack'); pg.wait_for_selector('text=DO-1'); go('Pack this order'); pg.wait_for_selector('#sc')
     scan('P1CODE'); pg.fill('#qn', '11'); go('Add to package'); chk('packing more than left refused on the phone', 'from 1 to 10' in txt(), txt())

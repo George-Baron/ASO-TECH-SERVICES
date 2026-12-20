@@ -7,6 +7,8 @@ const PERM_FOR_TYPE = { receipt: 'po.receive', transfer: 'xfer', adjust: 'stock.
 
 export function makeServices(repo) {
   const inBranch = (u) => { if (!u.branch || u.branch === 'ALL') throw new WmsError('WMS_BRANCH_REQUIRED', 'Choose a branch (send the x-branch header)', 400); };
+  const approver = (u) => u.role === 'admin' || u.role === 'manager';
+  const mustApprove = (u) => { if (!approver(u)) throw new WmsError('WMS_FORBIDDEN', 'Only a manager or administrator can do this', 403); };
   const guard = (u, perm) => { if (!can(u.role, perm)) throw new WmsError('WMS_FORBIDDEN', 'Your role (' + u.role + ') is not allowed to do this', 403); };
   async function audited(u, action, entity, fn, detail) {
     try { const r = await fn(); return r; }
@@ -132,7 +134,7 @@ export function makeServices(repo) {
     async batch(u, body) {
       inBranch(u);
       if (!Array.isArray(body.items) || !body.items.length || body.items.length > 50) throw new WmsError('WMS_BAD_REQUEST', 'Send 1 to 50 items', 400);
-      const ops = { receive: (it) => this.receive(u, it.body || {}, it.id), putaway: (it) => this.putaway(u, it.body || {}, it.id), move: (it) => this.putaway(u, it.body || {}, it.id), pick: (it) => this.pickConfirm(u, it.body || {}, it.id), pod: (it) => this.podRecord(u, it.body || {}), repl: (it) => this.replConfirm(u, it.body || {}, it.id) };
+      const ops = { receive: (it) => this.receive(u, it.body || {}, it.id), putaway: (it) => this.putaway(u, it.body || {}, it.id), move: (it) => this.putaway(u, it.body || {}, it.id), pick: (it) => this.pickConfirm(u, it.body || {}, it.id), pod: (it) => this.podRecord(u, it.body || {}), repl: (it) => this.replConfirm(u, it.body || {}, it.id), count: (it) => this.countSubmit(u, it.body || {}, it.id) };
       const out = []; let ok = 0, failed = 0;
       for (const it of body.items) {
         if (!it || typeof it.id !== 'string' || !/^[\w.:-]{8,80}$/.test(it.id) || !ops[it.op]) { out.push({ id: it && it.id, ok: false, status: 400, code: 'WMS_BAD_REQUEST', error: 'Item needs an id (8-80 letters/digits) and op receive, putaway, move or pick' }); failed++; continue; }
@@ -187,5 +189,33 @@ export function makeServices(repo) {
       return audited(u, 'repl_confirm', 'task', () => repo.replConfirm(u, u.id + ':' + key, body), { task: body.task, qty: body.qty }); },
     async replCancel(u, body) { inBranch(u); guard(u, 'putaway.edit'); if (typeof body.task !== 'string') throw new WmsError('WMS_BAD_REQUEST', 'task (text) is required', 400);
       return audited(u, 'repl_cancel', 'task', () => repo.replCancel(u, body.task), { task: body.task }); },
+    // Counting, returns, quality
+    async counts(u, status) { inBranch(u); guard(u, 'stock.move'); return repo.counts(u.branch, status); },
+    async countCreate(u, body, key) { inBranch(u); guard(u, 'stock.adjust'); if (!key) throw new WmsError('WMS_NO_KEY', 'Send an Idempotency-Key header', 400);
+      if (!Array.isArray(body.locs) || body.locs.some((x) => typeof x !== 'string')) throw new WmsError('WMS_BAD_REQUEST', 'locs (list of bin ids) is required', 400);
+      return audited(u, 'count_create', 'count', () => repo.countCreate(u, u.id + ':' + key, body.locs, body.blind !== false), { bins: body.locs.length }); },
+    async countGet(u, id) { inBranch(u); guard(u, 'stock.move'); const c = await repo.countBlind(u.branch, id); if (!c) throw new WmsError('WMS_NO_COUNT', 'That count does not exist', 404);
+      return repo.countGet(u.branch, id, c.blind && (c.status === 'open' || !approver(u))); },
+    async countSubmit(u, body, key) { inBranch(u); guard(u, 'stock.move'); if (!key) throw new WmsError('WMS_NO_KEY', 'Send an Idempotency-Key header', 400);
+      if (typeof body.count !== 'string' || typeof body.loc !== 'string' || typeof body.product !== 'string' || typeof body.qty !== 'number' || !isFinite(body.qty)) throw new WmsError('WMS_BAD_REQUEST', 'count, loc, product (text) and qty (number) are required', 400);
+      return audited(u, 'count_submit', 'count', () => repo.countSubmit(u, u.id + ':' + key, body), { count: body.count, qty: body.qty }); },
+    async countClose(u, id) { inBranch(u); guard(u, 'stock.move'); return audited(u, 'count_close', 'count', () => repo.countClose(u, id), { id }); },
+    async countRecount(u, id, body) { inBranch(u); mustApprove(u); if (!Array.isArray(body.lines) || body.lines.some((x) => typeof x !== 'string')) throw new WmsError('WMS_BAD_REQUEST', 'lines (list of line ids) is required', 400);
+      return audited(u, 'count_recount', 'count', () => repo.countRecount(u, id, body.lines), { id }); },
+    async countPost(u, id, body, key) { inBranch(u); mustApprove(u); if (!key) throw new WmsError('WMS_NO_KEY', 'Send an Idempotency-Key header', 400);
+      return audited(u, 'count_post', 'count', () => repo.countPost(u, u.id + ':' + key, id, body.reason || ''), { id }); },
+    async countCancel(u, id) { inBranch(u); mustApprove(u); return audited(u, 'count_cancel', 'count', () => repo.countCancel(u, id), { id }); },
+    async returnReceive(u, body, key) { inBranch(u); guard(u, 'stock.move'); if (!key) throw new WmsError('WMS_NO_KEY', 'Send an Idempotency-Key header', 400);
+      if (typeof body.product !== 'string' || typeof body.qty !== 'number' || !isFinite(body.qty) || typeof body.reason !== 'string' || typeof body.disposition !== 'string') throw new WmsError('WMS_BAD_REQUEST', 'product, qty, reason and disposition are required', 400);
+      return audited(u, 'return', 'return', () => repo.returnReceive(u, u.id + ':' + key, body), { product: body.product, qty: body.qty }); },
+    async returns(u) { inBranch(u); guard(u, 'stock.move'); return repo.returns(u.branch); },
+    async qualityHold(u, body, key) { inBranch(u); guard(u, 'stock.move'); if (!key) throw new WmsError('WMS_NO_KEY', 'Send an Idempotency-Key header', 400);
+      if (typeof body.product !== 'string' || typeof body.from !== 'string' || typeof body.qty !== 'number' || !isFinite(body.qty) || typeof body.reason !== 'string') throw new WmsError('WMS_BAD_REQUEST', 'product, from, qty and reason are required', 400);
+      return audited(u, 'quality_hold', 'product', () => repo.qualityHold(u, u.id + ':' + key, body), { product: body.product, qty: body.qty }); },
+    async qualityDecide(u, body, key) { inBranch(u); guard(u, 'stock.move'); if (!key) throw new WmsError('WMS_NO_KEY', 'Send an Idempotency-Key header', 400);
+      if (typeof body.product !== 'string' || typeof body.qty !== 'number' || !isFinite(body.qty) || typeof body.decision !== 'string') throw new WmsError('WMS_BAD_REQUEST', 'product, qty and decision are required', 400);
+      if (body.decision !== 'release') mustApprove(u);
+      return audited(u, 'quality_decide', 'product', () => repo.qualityDecide(u, u.id + ':' + key, body), { product: body.product, qty: body.qty, decision: body.decision }); },
+    async qualityHeld(u) { inBranch(u); guard(u, 'stock.move'); return repo.qualityHeld(u.branch); },
   };
 }
