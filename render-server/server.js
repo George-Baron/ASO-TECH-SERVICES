@@ -16,6 +16,7 @@ const env = process.env;
 const ENGINE_LEVEL = Math.min(3, Math.max(0, parseInt(env.ENGINE_LEVEL || '0', 10) || 0));
 const ssl = env.PGSSL === 'off' ? false : env.DATABASE_CA ? { ca: env.DATABASE_CA } : { rejectUnauthorized: false };
 export const pool = new pg.Pool({ connectionString: env.DATABASE_URL, ssl, max: 5, idleTimeoutMillis: 30000 });
+pool.on('error', (e) => console.error('database connection error (the pool will reconnect):', e && e.message));   // an idle connection dropped by the database must not crash the server
 const q = (sql, p) => pool.query(sql, p);
 const today = () => new Date().toISOString().slice(0, 10);
 const J = (res, code, o) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };

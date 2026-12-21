@@ -60,6 +60,7 @@ export function makeRouter({ authenticate, services, readBody }) {
         if (r[1] === 'orders' && m === 'GET') return J(res, 200, await services.podOrders(u));
         if (r[1] === 'pod' && m === 'POST') return J(res, 200, await services.podRecord(u, await body()));
       }
+      if (r[0] === 'ops' && r[1] === 'status' && m === 'GET') return J(res, 200, await services.opsStatus(u));
       if (r[0] === 'command' && m === 'GET') return J(res, 200, await services.command(u));
       if (r[0] === 'agents') {
         if (!r[1] && m === 'GET') return J(res, 200, await services.agents(u));

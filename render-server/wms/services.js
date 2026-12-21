@@ -243,5 +243,8 @@ export function makeServices(repo) {
       await repo.findingResolve(u, id, 'done', 'accepted: ' + a.kind);
       return { id, status: 'done', result: res };
     },
+    async opsStatus(u) { inBranch(u); mustApprove(u); const [st, rec] = await Promise.all([repo.opsStatus(u.branch), repo.reconcile(u.branch)]);
+      const problems = []; if (st.stuck_requests > 0) problems.push(st.stuck_requests + ' request(s) stuck for over 5 minutes'); if (rec.length) problems.push(rec.length + ' stock difference(s) between the ledger and the view'); if (st.urgent_findings) problems.push(st.urgent_findings + ' urgent finding(s)');
+      return { ...st, ledger_ok: rec.length === 0, healthy: problems.length === 0, problems }; },
   };
 }

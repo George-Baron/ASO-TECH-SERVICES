@@ -131,6 +131,17 @@ export function makeRepo(pool) {
     async finding(branch, id) { const { rows } = await q('select id, agent, status, action from public.wms_finding where id=$1 and branch_id=$2', [id, branch]); return rows[0] || null; },
     async findingResolve(u, id, status, note) { const { rows } = await q('select public.wms_finding_resolve($1,$2,$3,$4,$5,$6) as r', [u.id, u.role, u.branch, id, status, note || null]); return rows[0].r; },
     async allBranches() { const { rows } = await q("select id from public.records where coll='branches' and not coalesce((data->>'del')::boolean,false)"); return rows.map((x) => x.id); },
+    // Operations status for the administrator
+    async opsStatus(branch) {
+      const one = async (sql, p = []) => (await q(sql, p)).rows[0];
+      const ver = await one('select max(version)::int as v from public.wms_schema_version');
+      const flags = (await q('select module, enabled from public.wms_flag order by module')).rows;
+      const stuck = await one("select count(*)::int as n from public.wms_idempotency where result is null and created_at < now() - interval '5 minutes'");
+      const audit = await one("select count(*)::int as n from public.wms_audit where at > now() - interval '24 hours' and branch_id = $1", [branch]);
+      const finds = await one("select count(*)::int as n from public.wms_finding where branch_id = $1 and status = 'open' and severity = 'high'", [branch]);
+      const tasks = await one("select (select count(*) from public.wms_repl_task where branch_id=$1 and status='open')::int as repl, (select count(*) from public.wms_count where branch_id=$1 and status in ('open','review'))::int as counts", [branch]);
+      return { schema_version: ver.v, flags, stuck_requests: stuck.n, audit_24h: audit.n, urgent_findings: finds.n, open_replen_tasks: tasks.repl, open_counts: tasks.counts };
+    },
     async pickOrders(branch) {
       const { rows } = await q(`select d.id, d.data->>'no' as no, coalesce(c.data->>'name','') as customer, jsonb_array_length(coalesce(d.data->'lines','[]'::jsonb)) as lines,
           coalesce((select sum(r.qty) from public.wms_reservation r where r.do_id = d.id and r.status in ('active','short')),0)::float8 as held,

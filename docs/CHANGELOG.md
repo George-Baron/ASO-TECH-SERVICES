@@ -228,3 +228,9 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - Page: `command.html` (command centre: numbers, findings with Accept/Dismiss, assistant levels).
 - Tested: `wms_command.test.mjs` 9 pass; `command_page_test.py` 0 fail; earlier suites pass.
 - Limits: findings are only as good as the stock records; the cron call must be scheduled by you (e.g. every 30 minutes); the anomaly threshold is a plain number per branch (default 50000, same currency as product cost); no email or push alerts yet; not tested on live Supabase.
+
+## WMS Phase 10: production readiness (Dec 21, 2026)
+- New: `render-server/test/wms_readiness.test.mjs` (11 tests: concurrency, atomic rollback, connection loss, route sweep, bad input, deactivated user, 40,000-row volume, ops status), `render-server/test/wms_migrations.sh` (build, run twice, roll back 009 to 001, rebuild), `scripts/wms_release_gate.sh` and `scripts/wms_secret_scan.py`, `GET /wms/v1/ops/status` (manager or admin: schema version, flags, stuck requests, ledger check, urgent findings).
+- Fixed: the server could have crashed when the database dropped an idle connection (pool error listener added). The 007 down file now restores the 003/005 versions of the three functions it replaced (the first round trip needed that).
+- Docs: `WMS_RELEASE_CHECKLIST.md`, `WMS_ROLLBACK_AND_RUNBOOK.md`, `WMS_ACCEPTANCE_REPORT.md`, `WMS_LAST_GATE_RUN.txt`, `WMS_INDEX_BASELINE.sha256`.
+- Result: gate PASS locally (117 server tests, migration round trip, browser tests, escape scan, SQL hardening, secret scan, index.html unchanged). Not yet proven on live Supabase, Render or real phones.
