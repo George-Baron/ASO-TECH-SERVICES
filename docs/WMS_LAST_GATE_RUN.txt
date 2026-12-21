@@ -1,8 +1,9 @@
-WMS release gate, 2026-12-21T03:38Z, commit b97d83b
-PASS  server suites (api, wms, locations, inbound, mobile, picking, packing, replenish, counting, command, readiness)
+WMS release gate, 2026-12-21T09:11Z, commit 1fd3ab5
+PASS  server suites (api, wms, locations, inbound, mobile, picking, packing, replenish, counting, command, readiness, manufacturing engineering)
 PASS  migrations: build, run twice, roll back 009 to 001, rebuild
 PASS  phone page (scan.html)
 PASS  command centre page
+PASS  manufacturing page
 PASS  output escaping scan
 PASS  SQL hardening (search_path, anon allow-list)
 PASS  no secrets in tracked files

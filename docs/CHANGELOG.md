@@ -1,3 +1,9 @@
+## Manufacturing phase 1: engineering foundation
+- New `supabase_mfg_001_engineering.sql` (+ `_down`): plants, work centres, machines, product manufacturing profiles, engineering changes (ECR/ECO), versioned bills of materials and routings with maker-checker approval, BOM explosion, where-used, compare, cost roll-up, routing time and cost, machine availability, import of the earlier simple BOMs as version 1.
+- New API `/mfg/v1/*` (`render-server/mfg/`), new screen `mfg.html`. The old Manufacturing screens and `index.html` are unchanged.
+- Approved, superseded and submitted versions are locked by database triggers, even against direct SQL. Audit rows cannot be changed or deleted.
+- Tests: `render-server/test/mfg_engineering.test.mjs` (10 tests, real Postgres), `tests/mfg_page_test.py`, manufacturing added to the migration round trip and the release gate.
+
 
 ## Device history window (Dec 14, 2026)
 - Settings → "Device history window" (admin, cloud only, off by default). Keeps N days (min 31, whole months) in full on this device; older stock moves, account entries, POS sales, points, audit and settled invoices/bills/orders are replaced by summaries (stock per product/place/lot, account totals per month). Everything stays in Supabase.

@@ -14,7 +14,7 @@ create table auth.sessions(id serial, user_id uuid);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
 grant usage on schema auth, public to anon, authenticated; grant execute on function auth.uid() to anon, authenticated;
 SQL
-$P -f "$ROOT/supabase_setup.sql"; $P -f "$ROOT/supabase_batch3.sql"; $P -f "$ROOT/supabase_phase3.sql"
+$P -f "$ROOT/supabase_setup.sql"; $P -f "$ROOT/supabase_batch3.sql"; $P -f "$ROOT/supabase_phase3.sql"; $P -f "$ROOT/supabase_roles.sql"
 $P -f "$ROOT/supabase_wms_001_foundation.sql"
 $P -f "$ROOT/supabase_wms_002_locations.sql"; $P -f "$ROOT/supabase_wms_003_inbound.sql"
 $P -f "$ROOT/supabase_wms_004_mobile.sql"

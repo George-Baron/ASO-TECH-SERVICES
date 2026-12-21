@@ -1,0 +1,62 @@
+// HTTP router for /mfg/v1/*.
+import { WmsError } from '../wms/errors.js';
+export function makeMfgRouter({ authenticate, services: s, readBody }) {
+  const J = (res, code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
+  const d = decodeURIComponent;
+  return async function handle(req, res, parts, origin) {
+    const cors = { 'access-control-allow-origin': origin || '*', 'access-control-allow-headers': 'authorization, content-type, idempotency-key, x-branch', 'access-control-allow-methods': 'GET, POST, OPTIONS', vary: 'origin' };
+    for (const k in cors) res.setHeader(k, cors[k]);
+    if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+    const url = new URL(req.url, 'http://x'); const r = parts.slice(2), m = req.method, sp = (k) => url.searchParams.get(k);
+    try {
+      if (parts[1] !== 'v1') throw new WmsError('MFG_NOT_FOUND', 'Use /mfg/v1', 404);
+      if (r[0] === 'health' && m === 'GET') return J(res, 200, await s.health());
+      const u = await authenticate(req);
+      const body = async () => { try { return JSON.parse((await readBody(req)) || '{}'); } catch { throw new WmsError('WMS_BAD_REQUEST', 'Body must be JSON', 400); } };
+      const key = req.headers['idempotency-key'] ? u.id + ':' + String(req.headers['idempotency-key']).slice(0, 80) : null;
+      if (r[0] === 'me' && m === 'GET') return J(res, 200, await s.me(u));
+      if (r[0] === 'audit' && m === 'GET') return J(res, 200, await s.audit(u));
+      if (['plants', 'workcentres', 'machines'].includes(r[0])) {
+        if (!r[1] && m === 'GET') return J(res, 200, await s.list(u, r[0]));
+        if (!r[1] && m === 'POST') return J(res, 200, await s.master(u, r[0], null, await body(), key));
+        if (r[1] && r[2] === 'check' && r[0] === 'machines' && m === 'GET') return J(res, 200, await s.machineCheck(u, d(r[1])));
+        if (r[1] && !r[2] && m === 'POST') return J(res, 200, await s.master(u, r[0], d(r[1]), await body(), key));
+      }
+      if (r[0] === 'products') {
+        if (!r[1] && m === 'GET') return J(res, 200, await s.list(u, 'products'));
+        if (r[1] && !r[2] && m === 'POST') return J(res, 200, await s.productSave(u, d(r[1]), await body()));
+        if (r[1] && r[2] === 'where-used' && m === 'GET') return J(res, 200, await s.whereUsed(u, d(r[1])));
+        if (r[1] && r[2] === 'explode' && m === 'GET') return J(res, 200, await s.explode(u, d(r[1]), sp('qty'), sp('date')));
+        if (r[1] && r[2] === 'cost' && m === 'GET') return J(res, 200, await s.cost(u, d(r[1]), sp('qty'), sp('date')));
+        if (r[1] && r[2] === 'routing-calc' && m === 'GET') return J(res, 200, await s.routingCalc(u, d(r[1]), sp('qty'), sp('date')));
+      }
+      if (r[0] === 'changes') {
+        if (!r[1] && m === 'GET') return J(res, 200, await s.list(u, 'changes'));
+        if (!r[1] && m === 'POST') return J(res, 200, await s.changeCreate(u, await body(), key));
+        if (r[1] && r[2] && m === 'POST') return J(res, 200, await s.changeStep(u, d(r[1]), r[2], await body()));
+      }
+      if (r[0] === 'boms') {
+        if (!r[1] && m === 'GET') return J(res, 200, await s.list(u, 'boms'));
+        if (!r[1] && m === 'POST') return J(res, 200, await s.bomCreate(u, await body(), key));
+        if (r[1] === 'import' && m === 'POST') return J(res, 200, await s.importLegacy(u));
+        if (r[1] === 'compare' && m === 'GET') return J(res, 200, await s.compare(u, sp('a'), sp('b')));
+        if (r[1] === 'versions' && r[2] && !r[3] && m === 'GET') return J(res, 200, await s.bomGet(u, d(r[2])));
+        if (r[1] === 'versions' && r[2] && r[3] === 'save' && m === 'POST') return J(res, 200, await s.bomSave(u, d(r[2]), await body()));
+        if (r[1] === 'versions' && r[2] && r[3] && m === 'POST') return J(res, 200, await s.bomStep(u, d(r[2]), r[3], await body()));
+        if (r[1] && r[2] === 'draft' && m === 'POST') return J(res, 200, await s.bomDraft(u, d(r[1])));
+      }
+      if (r[0] === 'routings') {
+        if (!r[1] && m === 'GET') return J(res, 200, await s.list(u, 'routings'));
+        if (!r[1] && m === 'POST') return J(res, 200, await s.routingCreate(u, await body(), key));
+        if (r[1] === 'versions' && r[2] && !r[3] && m === 'GET') return J(res, 200, await s.routingGet(u, d(r[2])));
+        if (r[1] === 'versions' && r[2] && r[3] === 'save' && m === 'POST') return J(res, 200, await s.routingSave(u, d(r[2]), await body()));
+        if (r[1] === 'versions' && r[2] && r[3] && m === 'POST') return J(res, 200, await s.routingStep(u, d(r[2]), r[3], await body()));
+        if (r[1] && r[2] === 'draft' && m === 'POST') return J(res, 200, await s.routingDraft(u, d(r[1])));
+      }
+      throw new WmsError('MFG_NOT_FOUND', 'No such manufacturing route', 404);
+    } catch (e) {
+      if (e instanceof WmsError) return J(res, e.status, { error: e.message, code: e.code });
+      console.error('mfg error', e && e.message); return J(res, 500, { error: 'Server error', code: 'MFG_INTERNAL' });
+    }
+  };
+}
