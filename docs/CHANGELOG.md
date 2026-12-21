@@ -1,3 +1,9 @@
+## Manufacturing phase 2: planning and material
+- New `supabase_mfg_002_planning.sql` (+ `_down`): demand, master production schedule (maker-checker, locked once approved), MRP runs and suggestions, requisitions with two-way traceability, material reservations, finite-capacity backward scheduling with a working calendar, machine availability rules, capacity report, rough-cut load.
+- New API routes under `/mfg/v1` (demands, mps, mrp, params, calendar, schedules, capacity, rough-cut), new permission `mfg.plan`, three new tabs in `mfg.html`.
+- MRP only suggests. Purchase suggestions become one pending requisition in the existing list; a person approves it there. No stock or journal is posted.
+- Tests: `render-server/test/mfg_planning.test.mjs` (10 tests, real Postgres, exact figures), extended `tests/mfg_page_test.py`, migration round trip now covers 001 and 002.
+
 ## Manufacturing phase 1: engineering foundation
 - New `supabase_mfg_001_engineering.sql` (+ `_down`): plants, work centres, machines, product manufacturing profiles, engineering changes (ECR/ECO), versioned bills of materials and routings with maker-checker approval, BOM explosion, where-used, compare, cost roll-up, routing time and cost, machine availability, import of the earlier simple BOMs as version 1.
 - New API `/mfg/v1/*` (`render-server/mfg/`), new screen `mfg.html`. The old Manufacturing screens and `index.html` are unchanged.

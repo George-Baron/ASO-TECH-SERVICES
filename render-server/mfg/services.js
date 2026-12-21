@@ -17,11 +17,12 @@ export function makeMfgServices(repo) {
   }
   const view = (u) => { inBranch(u); guard(u, 'mfg.view'); };
   const edit = (u) => { inBranch(u); guard(u, 'mfg.edit'); };
+  const plan = (u) => { inBranch(u); guard(u, 'mfg.plan'); };
   const approve = (u) => { inBranch(u); guard(u, 'mfg.approve'); };
   return {
-    me: async (u) => ({ id: u.id, role: u.role, branch: u.branch, name: u.name, perms: ['mfg.view', 'mfg.edit', 'mfg.approve', 'mfg.config'].filter(p => can(u.role, p)) }),
+    me: async (u) => ({ id: u.id, role: u.role, branch: u.branch, name: u.name, perms: ['mfg.view', 'mfg.edit', 'mfg.plan', 'mfg.approve', 'mfg.config'].filter(p => can(u.role, p)) }),
     health: async () => ({ ok: true, schema: await repo.version() }),
-    async list(u, kind) { view(u); if (!['plants', 'workcentres', 'machines', 'products', 'changes', 'boms', 'routings'].includes(kind)) throw new WmsError('MFG_NOT_FOUND', 'No such list', 404); return repo.list(kind, u.branch); },
+    async list(u, kind) { view(u); if (!['plants', 'workcentres', 'machines', 'products', 'changes', 'boms', 'routings', 'params', 'calendar', 'demands', 'mps', 'mrp', 'reservations', 'schedules'].includes(kind)) throw new WmsError('MFG_NOT_FOUND', 'No such list', 404); return repo.list(kind, u.branch); },
     async audit(u) { view(u); if (!(u.role === 'admin' || u.role === 'manager' || u.role === 'auditor')) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); return repo.list('audit', u.branch); },
     async master(u, kind, id, body, key) { inBranch(u); guard(u, 'mfg.config'); obj(body, 'body'); txt(body.code, 20, 'code'); txt(body.name, 80, 'name');
       return run(u, kind + '.save', kind, () => repo.masterSave(key, hash([kind, id, body]), u, KINDS[kind], id, body), { id }); },
@@ -48,6 +49,30 @@ export function makeMfgServices(repo) {
     async routingStep(u, ver, step, body) { if (step === 'submit') edit(u); else if (step === 'approve' || step === 'reject') approve(u); else throw bad('unknown step');
       return run(u, 'routing.' + step, 'routing_ver', () => repo.routingStep(u, ver, step, body && body.comment), { ver }); },
     async routingCalc(u, product, q, d) { view(u); return run(u, 'routing.calc', 'routing', () => repo.routingCalc(u, txt(product, 80, 'product'), qty(q), date(d)), { product }); },
+    async calendarSave(u, body, remove) { inBranch(u); guard(u, 'mfg.config'); obj(body, 'body'); return run(u, 'calendar.save', 'calendar', () => repo.calendarSave(u, date(body.day) || (() => { throw bad('day is required'); })(), body.reason, remove), {}); },
+    async paramSave(u, product, body) { plan(u); txt(product, 80, 'product'); obj(body, 'body'); return run(u, 'param.save', 'product', () => repo.paramSave(u, product, body), { product }); },
+    async demandCreate(u, body, key) { plan(u); obj(body, 'body'); txt(body.product, 80, 'product'); const q = qty(body.qty); const d = date(body.due); if (!d) throw bad('due date is required');
+      return run(u, 'demand.create', 'demand', () => repo.demandCreate(key, hash(body), u, { ...body, qty: q, due: d }), { product: body.product }); },
+    async demandCancel(u, id) { plan(u); return run(u, 'demand.cancel', 'demand', () => repo.demandCancel(u, id), { id }); },
+    async mpsCreate(u, body, key) { plan(u); obj(body, 'body'); txt(body.name, 120, 'name'); return run(u, 'mps.create', 'mps', () => repo.mpsCreate(key, hash(body), u, body), {}); },
+    async mpsGet(u, id) { view(u); const r = await repo.mpsGet(u, id); if (!r) throw new WmsError('MFG_NOT_FOUND', 'Plan not found', 404); return r; },
+    async mpsSave(u, id, body) { plan(u); obj(body, 'body'); if (!Array.isArray(body.lines)) throw bad('lines must be a list'); return run(u, 'mps.save', 'mps', () => repo.mpsSave(u, id, body.lines), { id }); },
+    async mpsStep(u, id, step, body) { if (step === 'submit') plan(u); else if (step === 'approve' || step === 'reject') approve(u); else throw bad('unknown step');
+      return run(u, 'mps.' + step, 'mps', () => repo.mpsStep(u, id, step, body && body.comment), { id }); },
+    async mpsLineCancel(u, id) { plan(u); return run(u, 'mps.line.cancel', 'mps_line', () => repo.mpsLineCancel(u, id), { id }); },
+    async mrpRun(u, body, key) { plan(u); obj(body, 'body'); const h = body.horizon_days; if (h != null && !(Number.isInteger(+h) && +h >= 1 && +h <= 730)) throw bad('horizon must be 1 to 730 days');
+      return run(u, 'mrp.run', 'mrp', () => repo.mrpRun(key, hash(body), u, body), {}); },
+    async mrpGet(u, id) { view(u); return run(u, 'mrp.get', 'mrp', () => repo.mrpGet(u, id), { id }); },
+    async mrpDismiss(u, id, body) { plan(u); obj(body, 'body'); return run(u, 'mrp.dismiss', 'mrp_line', () => repo.mrpDismiss(u, id, body.reason), { id }); },
+    async mrpRequisition(u, run_, body, key) { plan(u); obj(body, 'body'); if (body.lines != null && !(Array.isArray(body.lines) && body.lines.every((x) => typeof x === 'string'))) throw bad('lines must be a list of ids');
+      return run(u, 'mrp.requisition', 'mrp', () => repo.mrpRequisition(key, hash([run_, body]), u, run_, body.lines), { run: run_ }); },
+    async reserve(u, line) { plan(u); return run(u, 'reserve', 'mps_line', () => repo.reserve(u, line), { line }); },
+    async reserveRelease(u, line) { plan(u); return run(u, 'reserve.release', 'mps_line', () => repo.reserveRelease(u, line), { line }); },
+    async schedule(u, line) { plan(u); return run(u, 'schedule', 'mps_line', () => repo.schedule(u, line), { line }); },
+    async schedGet(u, id) { view(u); const r = await repo.schedGet(u, id); if (!r) throw new WmsError('MFG_NOT_FOUND', 'Schedule not found', 404); return r; },
+    async schedCancel(u, id) { plan(u); return run(u, 'schedule.cancel', 'sched', () => repo.schedCancel(u, id), { id }); },
+    async capacity(u, f, t) { view(u); if (!date(f) || !date(t)) throw bad('from and to dates are required'); return run(u, 'capacity', 'capacity', () => repo.capacity(u, f, t), {}); },
+    async roughCut(u, f, t) { view(u); if (!date(f) || !date(t)) throw bad('from and to dates are required'); return run(u, 'roughcut', 'capacity', () => repo.roughCut(u, f, t), {}); },
     async importLegacy(u) { inBranch(u); guard(u, 'mfg.config'); return run(u, 'import.legacy', 'bom', () => repo.importLegacy(u), {}); },
   };
 }

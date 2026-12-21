@@ -11,8 +11,8 @@ fails = []
 def chk(n, c, d=''):
     print(('PASS ' if c else 'FAIL ') + n + ('' if c else '  ' + str(d)))
     if not c: fails.append(n)
-PERMS = {'production': ['mfg.view', 'mfg.edit'], 'manager': ['mfg.view', 'mfg.edit', 'mfg.approve', 'mfg.config'], 'warehouse': ['mfg.view']}
-S = {'role': 'production', 'calls': [], 'status': 'draft'}
+PERMS = {'production': ['mfg.view', 'mfg.edit', 'mfg.plan'], 'manager': ['mfg.view', 'mfg.edit', 'mfg.plan', 'mfg.approve', 'mfg.config'], 'warehouse': ['mfg.view']}
+S = {'role': 'production', 'calls': [], 'status': 'draft', 'reqd': False}
 def ver(): return {'bom': {'id': 'B1', 'no': 'BOM-HQ-0001', 'product_id': 'FG'}, 'ver': {'id': 'V1', 'ver': 1, 'status': S['status'], 'out_qty': 10, 'yield_pct': 100, 'scrap_pct': 0, 'labour': 0, 'overhead': 0, 'maker': 'u'},
     'lines': [{'component': 'RM1', 'qty': 2, 'loss_pct': 0, 'alt_priority': 1}], 'outs': []}
 def mock(route):
@@ -36,6 +36,20 @@ def mock(route):
     if path == '/products/FG/cost': return js({'materials': 1443.75, 'labour': 0, 'overhead': 0, 'routing': 0, 'total': 1443.75, 'unit': 1.44375, 'no_cost_recorded': ['RM9']})
     if path == '/products/NOPE/explode': return js({'error': 'no approved bill of materials applies', 'code': 'MFG_NO_BOM'}, 404)
     if path == '/machines': return js([])
+    if path == '/demands': return js([{'id': 'D1', 'no': 'DMD-HQ-0001', 'product_id': 'FG', 'qty': 100, 'due': '2027-01-30', 'ref': 'SO-77', 'status': 'open'}])
+    if path == '/params': return js([{'product_id': 'RM1', 'source': 'buy', 'lead_days': 7, 'lot_multiple': 25, 'min_order': 0, 'safety_stock': 10, 'supplier': 'Acme'}])
+    if path == '/mps' and req.method == 'GET': return js([{'id': 'P1', 'no': 'MPS-HQ-0001', 'name': 'Main plan', 'status': 'approved', 'line_count': 1}])
+    if path == '/mps/P1': return js({'mps': {'id': 'P1', 'no': 'MPS-HQ-0001', 'status': 'approved'}, 'lines': [{'id': 'L1', 'product_id': 'FG', 'qty': 100, 'due': '2027-01-30', 'status': 'open'}]})
+    if path == '/mps/lines/L1/reserve': return js({'complete': False, 'items': [{'product': 'RM1', 'needed': 200, 'reserved': 50, 'short': 150}]})
+    if path == '/mps/lines/L1/schedule': return js({'sched': {'start_date': '2027-01-20', 'end_date': '2027-01-30', 'late': True, 'warnings': ['Too close']}})
+    if path == '/mrp' and req.method == 'GET': return js([{'id': 'R1', 'no': 'MRP-HQ-0001', 'run_at': '2026-12-21T10:00:00Z', 'run_by': 'u', 'open_lines': 2}])
+    if path == '/mrp/run': return js({'run': 'R1', 'summary': {'plan_lines': 1, 'make': 1, 'buy': 1, 'late': 1}})
+    if path == '/mrp/R1': return js({'run': {'id': 'R1', 'no': 'MRP-HQ-0001'}, 'lines': [{'id': 'X1', 'product_id': 'RM1<img src=x onerror=window.__y=1>', 'kind': 'buy', 'gross': 200, 'net': 160, 'planned': 175, 'need_date': '2027-01-29', 'release_date': '2027-01-01', 'late': True, 'supplier': 'Acme', 'status': 'converted' if S['reqd'] else 'suggested'}, {'id': 'X2', 'product_id': 'FG', 'kind': 'make', 'gross': 100, 'net': 100, 'planned': 100, 'need_date': '2027-01-30', 'release_date': '2027-01-29', 'late': False, 'status': 'suggested', 'warning': 'No approved bill of materials'}]})
+    if path == '/mrp/R1/requisition': S['reqd'] = True; return js({'no': 'PRQ-MRP-0001', 'status': 'pending'})
+    if path == '/schedules': return js([{'id': 'S1', 'product_id': 'FG', 'qty': 100, 'start_date': '2027-01-20', 'end_date': '2027-01-30', 'due': '2027-01-30', 'late': True, 'ops': [{'name': 'Press', 'start': '2027-01-20', 'end': '2027-01-25'}]}])
+    if path == '/calendar': return js([{'day': '2027-01-14', 'reason': 'Holiday'}])
+    if path == '/capacity': return js({'workdays': 5, 'workcentres': [{'code': 'WC1', 'name': 'Press', 'capacity_hours': 80, 'scheduled_hours': 47.08, 'free_hours': 32.92, 'utilisation_pct': 58.9}]})
+    if path == '/rough-cut': return js({'workcentres': [{'code': 'WC1', 'required_hours': 90, 'capacity_hours': 80, 'utilisation_pct': 112.5, 'over': True}], 'no_routing': ['SUB']})
     return js({'error': 'nope'}, 404)
 def sb(route):
     req = route.request
@@ -60,11 +74,26 @@ with sync_playwright() as p:
     pg.fill('#t_p', 'NOPE'); go('Materials needed'); chk('refusal shown in plain words', 'no approved bill of materials' in txt(), txt())
     go('Submit for approval'); chk('submitted', 'Submitted for approval' in txt() and 'submitted' in txt())
     chk('submitted version cannot be edited by production', pg.locator('button:has-text("Edit")').count() == 0 and pg.locator('button:has-text("Approve")').count() == 0)
-    S['calls'].clear(); S['role'] = 'manager'; go('Sign out'); pg.fill('#un', 'mgr'); pg.fill('#pw', 'x'); pg.click('button:has-text("Sign in")'); pg.wait_for_selector('text=BOM-HQ-0001')
+    go('Production plan'); pg.wait_for_selector('text=MPS-HQ-0001')
+    chk('plan tab: demand and plans listed', 'DMD-HQ-0001' in txt() and 'Main plan' in txt() and 'Acme' in txt(), txt()[:300])
+    go('Open'); pg.wait_for_selector('button:has-text("Reserve materials")'); chk('approved line has reserve, release, schedule, withdraw', all(pg.locator('button:has-text("%s")' % b).count() >= 1 for b in ['Reserve materials', 'Release', 'Schedule', 'Withdraw']))
+    go('Reserve materials'); chk('shortage shown', 'Reserved what is available' in txt() and '150' in txt(), txt()[-300:])
+    pg.click('button[data-a=sched]'); pg.wait_for_timeout(300); chk('late schedule is warned', 'WARNING' in txt() and 'Too close' in txt(), txt()[:300])
+    go('Material planning'); go('Run material planning'); pg.wait_for_selector('text=MRP-HQ-0001')
+    chk('run summary in plain words', 'Planned 1 plan line(s): 1 to make, 1 to buy, 1 already late' in txt(), txt()[:300])
+    chk('late and warning visible, product text escaped', 'LATE' in txt() and 'No approved bill of materials' in txt() and pg.evaluate('window.__y') is None and pg.locator('img[src="x"]').count() == 0)
+    chk('buy suggestion can become a requisition', pg.locator('button:has-text("Create purchase requisition")').count() == 1)
+    go('Create purchase requisition'); chk('requisition message says it needs approval', 'PRQ-MRP-0001' in txt() and 'waiting for approval' in txt(), txt()[:300]); chk('button gone once converted', pg.locator('button:has-text("Create purchase requisition")').count() == 0)
+    go('Capacity & schedule'); pg.fill('#c_f', '2027-01-18'); pg.fill('#c_t', '2027-01-22'); go('Show capacity')
+    chk('capacity and rough cut shown', '47.08' in txt() and 'over capacity' in txt() and 'No approved routing for: SUB' in txt(), txt()[:500]); chk('schedule listed as unable to meet due date', 'cannot meet due date' in txt() and 'Press' in txt()); chk('no config tools for production', pg.locator('button:has-text("Add day off")').count() == 0)
+    S['calls'].clear(); S['role'] = 'manager'; go('Sign out'); pg.fill('#un', 'mgr'); pg.fill('#pw', 'x'); pg.click('button:has-text("Sign in")'); pg.wait_for_selector('text=Machines'); go('Bills of materials'); pg.wait_for_selector('text=BOM-HQ-0001')
     chk('manager sees approve and import', pg.locator('button:has-text("Approve")').count() == 1 and pg.locator('button:has-text("Import earlier BOMs")').count() == 1)
     go('Approve'); chk('approved', 'Approved.' in txt(), txt())
-    go('Work centres'); chk('work centres tab', 'WC1' in txt() and '80%' in txt(), txt())
+    go('Capacity & schedule'); pg.wait_for_selector('text=Days off'); chk('manager sees day-off tools', pg.locator('button:has-text("Add day off")').count() == 1); go('Work centres'); chk('work centres tab', 'WC1' in txt() and '80%' in txt(), txt())
     S['role'] = 'warehouse'; go('Sign out'); pg.fill('#un', 'wh'); pg.fill('#pw', 'x'); pg.click('button:has-text("Sign in")'); pg.wait_for_selector('text=Machines'); go('Bills of materials')
+    go('Production plan'); pg.wait_for_selector('text=MPS-HQ-0001'); chk('viewer cannot plan', pg.locator('button:has-text("Add demand")').count() == 0 and pg.locator('button:has-text("New plan")').count() == 0)
+    go('Material planning'); go('Open'); pg.wait_for_selector('text=MRP-HQ-0001'); chk('viewer sees suggestions but no action buttons', pg.locator('button:has-text("Run material planning")').count() == 0 and pg.locator('button:has-text("Dismiss")').count() == 0 and pg.locator('button:has-text("Create purchase requisition")').count() == 0)
+    go('Bills of materials')
     chk('viewer sees no edit buttons', pg.locator('button:has-text("Edit")').count() == 0 and pg.locator('button:has-text("New bill")').count() == 0 and pg.locator('button:has-text("New version")').count() == 0)
     pg.set_viewport_size({'width': 390, 'height': 800}); chk('no sideways scroll on a phone', pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 2'), pg.evaluate('document.documentElement.scrollWidth'))
     go('Sign out'); chk('sign out clears the token', pg.evaluate("sessionStorage.getItem('asoMfgTok')") is None)

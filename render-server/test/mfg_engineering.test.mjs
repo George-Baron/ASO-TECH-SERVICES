@@ -47,7 +47,7 @@ test('health, sign-in and role checks', async () => {
   assert.equal((await M('POST', '/boms', 'wh', { product: 'FG', name: 'x' })).status, 403, 'warehouse cannot edit');
   assert.equal((await M('POST', '/plants', 'prod', { code: 'P1', name: 'x' })).status, 403, 'production cannot configure');
   assert.equal((await M('GET', '/boms', 'admin', null, null)).status, 200);
-  assert.deepEqual((await M('GET', '/me', 'prod')).body.perms, ['mfg.view', 'mfg.edit']);
+  assert.deepEqual((await M('GET', '/me', 'prod')).body.perms, ['mfg.view', 'mfg.edit', 'mfg.plan']);
   assert.equal((await M('GET', '/nothing', 'mgr')).status, 404);
 });
 

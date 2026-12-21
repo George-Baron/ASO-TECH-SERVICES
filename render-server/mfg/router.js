@@ -53,6 +53,35 @@ export function makeMfgRouter({ authenticate, services: s, readBody }) {
         if (r[1] === 'versions' && r[2] && r[3] && m === 'POST') return J(res, 200, await s.routingStep(u, d(r[2]), r[3], await body()));
         if (r[1] && r[2] === 'draft' && m === 'POST') return J(res, 200, await s.routingDraft(u, d(r[1])));
       }
+      if (['params', 'demands', 'reservations', 'schedules', 'calendar'].includes(r[0]) && !r[1] && m === 'GET') return J(res, 200, await s.list(u, r[0]));
+      if (r[0] === 'params' && r[1] && m === 'POST') return J(res, 200, await s.paramSave(u, d(r[1]), await body()));
+      if (r[0] === 'calendar' && m === 'POST') return J(res, 200, await s.calendarSave(u, await body(), r[1] === 'remove'));
+      if (r[0] === 'demands') {
+        if (!r[1] && m === 'POST') return J(res, 200, await s.demandCreate(u, await body(), key));
+        if (r[1] && r[2] === 'cancel' && m === 'POST') return J(res, 200, await s.demandCancel(u, d(r[1])));
+      }
+      if (r[0] === 'mps') {
+        if (!r[1] && m === 'GET') return J(res, 200, await s.list(u, 'mps'));
+        if (!r[1] && m === 'POST') return J(res, 200, await s.mpsCreate(u, await body(), key));
+        if (r[1] === 'lines' && r[2] && r[3] === 'cancel' && m === 'POST') return J(res, 200, await s.mpsLineCancel(u, d(r[2])));
+        if (r[1] === 'lines' && r[2] && r[3] === 'reserve' && m === 'POST') return J(res, 200, await s.reserve(u, d(r[2])));
+        if (r[1] === 'lines' && r[2] && r[3] === 'release' && m === 'POST') return J(res, 200, await s.reserveRelease(u, d(r[2])));
+        if (r[1] === 'lines' && r[2] && r[3] === 'schedule' && m === 'POST') return J(res, 200, await s.schedule(u, d(r[2])));
+        if (r[1] && !r[2] && m === 'GET') return J(res, 200, await s.mpsGet(u, d(r[1])));
+        if (r[1] && r[2] === 'save' && m === 'POST') return J(res, 200, await s.mpsSave(u, d(r[1]), await body()));
+        if (r[1] && r[2] && m === 'POST') return J(res, 200, await s.mpsStep(u, d(r[1]), r[2], await body()));
+      }
+      if (r[0] === 'mrp') {
+        if (!r[1] && m === 'GET') return J(res, 200, await s.list(u, 'mrp'));
+        if (r[1] === 'run' && m === 'POST') return J(res, 200, await s.mrpRun(u, await body(), key));
+        if (r[1] === 'lines' && r[2] && r[3] === 'dismiss' && m === 'POST') return J(res, 200, await s.mrpDismiss(u, d(r[2]), await body()));
+        if (r[1] && r[2] === 'requisition' && m === 'POST') return J(res, 200, await s.mrpRequisition(u, d(r[1]), await body(), key));
+        if (r[1] && !r[2] && m === 'GET') return J(res, 200, await s.mrpGet(u, d(r[1])));
+      }
+      if (r[0] === 'schedules' && r[1] && !r[2] && m === 'GET') return J(res, 200, await s.schedGet(u, d(r[1])));
+      if (r[0] === 'schedules' && r[1] && r[2] === 'cancel' && m === 'POST') return J(res, 200, await s.schedCancel(u, d(r[1])));
+      if (r[0] === 'capacity' && m === 'GET') return J(res, 200, await s.capacity(u, sp('from'), sp('to')));
+      if (r[0] === 'rough-cut' && m === 'GET') return J(res, 200, await s.roughCut(u, sp('from'), sp('to')));
       throw new WmsError('MFG_NOT_FOUND', 'No such manufacturing route', 404);
     } catch (e) {
       if (e instanceof WmsError) return J(res, e.status, { error: e.message, code: e.code });
