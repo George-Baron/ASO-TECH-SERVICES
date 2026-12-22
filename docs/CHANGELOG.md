@@ -262,3 +262,6 @@ Audit correction first: the app already had a VAT return (date range or period, 
 
 ## Manufacturing Phase 5 (intelligence)
 - Migration 005 (indexes and read-only functions, no tables), dashboard, rule-based alerts, 35 reports with safe CSV, all-factories view, API index, Dashboard & reports tab. See docs/MFG_PHASE5_INTELLIGENCE.md.
+
+## Report builder
+- New read-only page reports.html (filters, grouping, totals, names, CSV, saved reports). See docs/REPORT_BUILDER.md. Added to the release gate and escape scan.

@@ -35,7 +35,7 @@ Everything above is **proven on a local test environment**. It is **not yet prov
 ## 6. Known limits
 - Warehouse: serial-number and inspection receiving, pallets (SSCC), label printing, carrier links and signature capture not built; returns do not raise credit notes automatically.
 - Manufacturing: standard costing only; OEE is an estimate from reported data (no machine sensing); no supplier quality scoring, statistical process control or calibration; factories are branches, not separate tenants.
-- Platform: no standalone/offline-install mode for the whole ERP, no webhooks or API keys for outside parties yet, no statutory payroll rules, no report builder, no demand forecasting beyond recent-rate rules, main app is one large file (splitting approved, not done).
+- Platform: no standalone/offline-install mode for the whole ERP, no webhooks or API keys for outside parties yet, no statutory payroll rules, report builder is read-only with browser-saved definitions (see REPORT_BUILDER.md), no demand forecasting beyond recent-rate rules, main app is one large file (splitting approved, not done).
 - Speed numbers are from a laptop-class database, not Supabase's hosted tiers.
 
 ## 7. Where to look
