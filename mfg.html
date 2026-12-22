@@ -13,7 +13,7 @@ input,select,textarea{padding:8px;border:1px solid var(--bd);border-radius:8px;b
 .tw{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--bd);font-size:14px;vertical-align:top}th{font-size:12px;color:var(--mu)}
 .st{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:700;border:1px solid var(--bd)}.st.approved,.st.implemented{color:var(--ok);border-color:var(--ok)}.st.submitted{color:var(--amb);border-color:var(--amb)}.st.rejected{color:var(--red);border-color:var(--red)}
 .err{color:var(--red);font-weight:600;margin-top:8px}.good{color:var(--ok);font-weight:600;margin-top:8px}.acts{display:flex;gap:8px;flex-wrap:wrap}.frm{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}.frm>div{display:flex;flex-direction:column}
-</style></head><body><main id="app"></main>
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:10px 0}.kpi{background:var(--card,#fff);border:1px solid var(--line,#d8dee6);border-radius:10px;padding:12px}.kpi.warn{border-color:#c0392b}.kv{font-size:1.5rem;font-weight:700}.kl{font-size:.8rem;color:var(--mu,#5b6670)}.bar{display:flex;align-items:center;gap:8px;margin:6px 0}.bl{width:160px;font-size:.85rem}.bt{flex:1;background:#e6ebf0;border-radius:6px;height:12px;overflow:hidden}.bf{display:block;height:100%;background:#2a7de1}.bv{width:44px;text-align:right;font-size:.85rem}</style></head><body><main id="app"></main>
 <script src="config.js"></script>
 <script>
 (function(){
@@ -23,7 +23,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const sess={get(k){try{return sessionStorage.getItem(k)||''}catch(e){return''}},set(k,v){try{v?sessionStorage.setItem(k,v):sessionStorage.removeItem(k)}catch(e){}}};
 const uid=()=>{const a=new Uint8Array(12);crypto.getRandomValues(a);return'c'+[...a].map(x=>x.toString(16).padStart(2,'0')).join('')};
 const num=n=>Number(n).toLocaleString(undefined,{maximumFractionDigits:4});
-let token=sess.get('asoMfgTok'),user=null,branch=sess.get('asoMfgBranch'),tab='boms',L={},open=null,pl=null,mr=null,cp=null,od=null,wipr=null,tool=null,tin={p:'',q:'1000',d:''},msg='',ok='';
+let token=sess.get('asoMfgTok'),user=null,branch=sess.get('asoMfgBranch'),tab='dashboard',L={},open=null,pl=null,mr=null,cp=null,od=null,wipr=null,tool=null,tin={p:'',q:'1000',d:''},msg='',ok='';
 async function api(method,path,body,key){
   if(!API)throw new Error('This page is not set up: add the server address (wms) in config.js.');
   const h={'content-type':'application/json'};if(token)h.authorization='Bearer '+token;if(branch)h['x-branch']=branch;if(key)h['idempotency-key']=key;
@@ -34,7 +34,7 @@ async function api(method,path,body,key){
 async function login(un,pw){const email=String(un).trim().toLowerCase()+'@'+(C.emailDomain||'aso-tech.app');
   const r=await fetch(SB+'/auth/v1/token?grant_type=password',{method:'POST',headers:{'content-type':'application/json',apikey:C.key},body:JSON.stringify({email,password:pw})});
   const j=await r.json().catch(()=>({}));if(!r.ok||!j.access_token)throw new Error('Wrong username or password');token=j.access_token;sess.set('asoMfgTok',token)}
-const TABS=[['boms','Bills of materials'],['routings','Routings'],['products','Products'],['workcentres','Work centres'],['machines','Machines'],['changes','Changes'],['plan','Production plan'],['mrp','Material planning'],['capacity','Capacity & schedule'],['orders','Production orders'],['quality','Quality & control'],['audit','Audit']];
+const TABS=[['dashboard','Dashboard & reports'],['boms','Bills of materials'],['routings','Routings'],['products','Products'],['workcentres','Work centres'],['machines','Machines'],['changes','Changes'],['plan','Production plan'],['mrp','Material planning'],['capacity','Capacity & schedule'],['orders','Production orders'],['quality','Quality & control'],['audit','Audit']];
 const can=p=>user&&user.perms.includes(p);
 const st=s=>`<span class="st ${esc(s)}">${esc(s)}</span>`;
 const fld=(id,l,v,t)=>`<div><label for="${id}">${esc(l)}</label><input id="${id}" ${t==='n'?'type="number" step="any"':''} value="${esc(v==null?'':v)}"></div>`;
@@ -75,6 +75,7 @@ function body(){
   if(tab==='plan')return planHtml();
   if(tab==='mrp')return mrpHtml();
   if(tab==='capacity')return capHtml();
+  if(tab==='dashboard')return dashHtml();
   if(tab==='orders')return ordHtml();
   if(tab==='quality')return qualHtml();
   return tbl([['When',r=>esc(String(r.at).replace('T',' ').slice(0,19))],['Who',r=>esc(r.actor)],['Action',r=>esc(r.action)],['Result',r=>r.ok?'ok':'<b class="err">refused</b>'],['Detail',r=>esc(JSON.stringify(r.detail)).slice(0,160)]],L.audit||[])}
@@ -103,6 +104,20 @@ function capHtml(){const P=can('mfg.plan');let h=`<div class="card"><div class="
   h+='<h2>Schedules</h2>'+tbl([['Product',r=>esc(r.product_id)],['Qty',r=>esc(num(r.qty))],['Start',r=>dt(r.start_date)],['Finish',r=>dt(r.end_date)],['Due',r=>dt(r.due)],['',r=>(r.late?'<b class="err">cannot meet due date</b> ':'')+(P?`<button class="sec" data-a="cansch" data-id="${esc(r.id)}">Cancel</button>`:'')],['Steps',r=>esc((r.ops||[]).map(o=>o.name+' '+dt(o.start)+'→'+dt(o.end)).join('; '))]],L.schedules||[]);
   if(can('mfg.config'))h+=`<h2>Days off</h2><div class="card"><div class="frm">${fld('o_d','Date','')}${fld('o_r','Reason','')}<button data-a="addoff">Add day off</button></div></div>`;
   return h+tbl([['Day',r=>dt(r.day)],['Reason',r=>esc(r.reason||'')],['',r=>can('mfg.config')?`<button class="sec" data-a="rmoff" data-id="${dt(r.day)}">Remove</button>`:'']],L.calendar||[])+'<p class="mu">Saturdays and Sundays are always off.</p>'}
+let rep=null,rfrom='',rto='';
+const pct=v=>v==null?'–':esc(num(v))+'%';
+const kpi=(l,v,warn)=>`<div class="kpi${warn?' warn':''}"><div class="kv">${v}</div><div class="kl">${esc(l)}</div></div>`;
+const csvCell=v=>{let s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+function dashHtml(){const D=L.dashboard;if(!D)return '<p class="mu">Loading…</p>';const A=L.alerts||{alerts:[]};
+  if(!rfrom){const n=new Date(),p=new Date(n.getTime()-30*864e5);rto=n.toISOString().slice(0,10);rfrom=p.toISOString().slice(0,10)}
+  let h=`<div class="kpis">${kpi('Open orders',esc(D.open_orders))}${kpi('Late orders',esc(D.late_orders),D.late_orders>0)}${kpi('Work in process',esc(num(D.wip_value)))}${kpi('Finished in 30 days',esc(D.completed_30d))}${kpi('On time',pct(D.on_time_pct))}${kpi('Yield',pct(D.yield_pct))}${kpi('First-pass quality',pct(D.first_pass_yield_pct))}${kpi('OEE (estimate)',pct(D.oee_pct))}${kpi('Scrap value',esc(num(D.scrap_value_30d)))}${kpi('Downtime (min)',esc(num(D.downtime_minutes_30d)))}${kpi('Cost variance',esc(num(D.variance_30d)))}${kpi('Open non-conformances',esc(D.open_ncr),D.open_ncr>0)}</div><p class="mu">${esc(D.basis)}</p>`;
+  if(D.oee_by_workcentre&&D.oee_by_workcentre.length)h+='<h2>Efficiency by work centre</h2><div class="card">'+D.oee_by_workcentre.map(w=>`<div class="bar"><span class="bl">${esc(w.workcentre)} ${esc(w.name)}</span><span class="bt"><span class="bf" style="width:${Math.min(100,Math.round(w.oee*100))}%"></span></span><span class="bv">${esc(Math.round(w.oee*100))}%</span></div>`).join('')+'</div>';
+  h+=`<h2>Alerts (${esc(A.alerts.length)})</h2>`+(A.alerts.length?tbl([['',r=>`<span class="st ${r.severity==='high'?'rejected':r.severity==='medium'?'submitted':'draft'}">${esc(r.severity)}</span>`],['What',r=>esc(r.message)],['Suggestion',r=>esc(r.suggestion)]],A.alerts):'<p class="mu">Nothing needs attention.</p>')+(A.basis?`<p class="mu">${esc(A.basis)}</p>`:'');
+  if(L.consolidated)h+='<h2>All factories</h2>'+tbl([['Branch',r=>esc(r.branch)],['Open orders',r=>esc(r.open_orders)],['Late',r=>esc(r.late_orders)],['Finished (30 d)',r=>esc(r.completed_30d)],['On time',r=>pct(r.on_time_pct)],['OEE',r=>pct(r.oee_pct)],['Variance',r=>esc(num(r.variance_30d))]],L.consolidated);
+  const groups={};(L.reports||[]).forEach(r=>{(groups[r.group]=groups[r.group]||[]).push(r)});
+  h+=`<h2>Reports</h2><div class="card"><div class="frm"><div><label for="rp_n">Report</label><select id="rp_n">${Object.keys(groups).map(g=>`<optgroup label="${esc(g)}">${groups[g].map(r=>`<option value="${esc(r.name)}"${rep&&rep.name===r.name?' selected':''}>${esc(r.title)}</option>`).join('')}</optgroup>`).join('')}</select></div><div><label for="rp_f">From</label><input id="rp_f" type="date" value="${esc(rfrom)}"></div><div><label for="rp_t">To</label><input id="rp_t" type="date" value="${esc(rto)}"></div><button data-a="rrun">Run report</button></div></div>`;
+  if(rep){h+=`<h2>${esc(rep.title)}</h2><p><button class="sec" data-a="rcsv">Download CSV</button> <span class="mu">${esc(rep.rows.length)} row(s)</span></p>`+(rep.rows.length?tbl(rep.columns.map(c=>[c.replace(/_/g,' '),r=>esc(r[c]==null?'':r[c])]),rep.rows.slice(0,500)):'<p class="mu">No data in this period.</p>')+(rep.rows.length>500?'<p class="mu">Showing the first 500 rows. The CSV has all of them.</p>':'')}
+  return h}
 let qi=null,trc=null,vr=null;
 function qualHtml(){const Q=can('mfg.quality'),F=can('mfg.floor');let h='';const g=k=>L[k]||[];
   const pend=g('quality/inspections').filter(i=>i.status==='pending');
@@ -150,14 +165,16 @@ function render(){
   app.querySelectorAll('button[data-a]').forEach(b=>b.onclick=()=>run(b.dataset.a,b.dataset));
   app.querySelectorAll('select[data-a]').forEach(s=>s.onchange=()=>run(s.dataset.a,{id:s.dataset.id,v:s.value}))}
 function lines(){return [...document.querySelectorAll('#lines tr')].slice(1).map(tr=>{const o={};tr.querySelectorAll('[data-f]').forEach(i=>{if(i.value!=='')o[i.dataset.f]=i.value});return o})}
-async function load(){try{if(!user)user=await api('GET','/me');const want=tab==='plan'?['mps','demands','params']:tab==='mrp'?['mrp']:tab==='capacity'?['schedules','calendar']:tab==='machines'?['machines','workcentres']:tab==='routings'?['routings','workcentres']:tab==='orders'?['orders']:tab==='quality'?['quality/plans','quality/inspections','quality/ncrs','quality/capas','quality/incidents','quality/maint','maintenance/due','control']:tab==='audit'?['audit']:[tab==='workcentres'?'workcentres':tab];
-  await Promise.all(want.map(async k=>{try{L[k]=await api('GET','/'+k+(k==='maintenance/due'?'?ahead=14':''))}catch(e){if(k==='control')L[k]=null;else throw e}}));}catch(e){msg=e.message}render()}
+async function load(){try{if(!user)user=await api('GET','/me');const want=tab==='plan'?['mps','demands','params']:tab==='mrp'?['mrp']:tab==='capacity'?['schedules','calendar']:tab==='machines'?['machines','workcentres']:tab==='routings'?['routings','workcentres']:tab==='dashboard'?['dashboard','alerts','reports','consolidated']:tab==='orders'?['orders']:tab==='quality'?['quality/plans','quality/inspections','quality/ncrs','quality/capas','quality/incidents','quality/maint','maintenance/due','control']:tab==='audit'?['audit']:[tab==='workcentres'?'workcentres':tab];
+  await Promise.all(want.map(async k=>{try{L[k]=await api('GET','/'+k+(k==='maintenance/due'?'?ahead=14':''))}catch(e){if(k==='control'||k==='consolidated')L[k]=null;else throw e}}));}catch(e){msg=e.message}render()}
 async function run(a,d){msg='';ok='';try{await ACT[a](d)}catch(e){msg=e.message}render()}
 const refreshOpen=async()=>{if(!open)return;const p=open.kind==='boms'?'/boms/versions/':'/routings/versions/';open.data=await api('GET',p+encodeURIComponent(open.id))};
 function syncPl(){if(!pl||!document.getElementById('plines'))return;const ls=[...document.querySelectorAll('#plines tr')].slice(1).map(tr=>{const o={};tr.querySelectorAll('[data-f]').forEach(i=>{o[i.dataset.f]=i.value});return o});pl.lines=ls.map(l=>({product_id:l.product||'',qty:l.qty||1,due:l.due||'',demand_id:l.demand_id||''}))}
 const plBody=()=>pl.lines.map(l=>({product:l.product_id,qty:l.qty,due:String(l.due).slice(0,10),demand_id:l.demand_id||undefined}));
 const refMps=async()=>{L.mps=await api('GET','/mps');if(pl){const k=pl.resv;pl=await api('GET','/mps/'+encodeURIComponent(pl.mps.id));pl.resv=k}};
 const ACT={
+ async rrun(){rfrom=val('rp_f');rto=val('rp_t');rep=await api('GET','/reports/'+encodeURIComponent(val('rp_n'))+'?from='+rfrom+'&to='+rto)},
+ async rcsv(){const rows=[rep.columns.map(csvCell).join(',')].concat(rep.rows.map(r=>rep.columns.map(c=>csvCell(r[c])).join(',')));const b=new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=rep.name+'_'+rep.from+'_'+rep.to+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)},
  async qopen(d){qi=d.id},
  async qdecide(){const res=[...document.querySelectorAll('[data-n]')].map(e=>e.dataset.k==='pf'?{name:e.dataset.n,pass:e.value==='1'}:{name:e.dataset.n,value:e.value});const r=await api('POST','/quality/inspections/'+encodeURIComponent(qi)+'/decide',{accept:val('qa_q'),results:res,dest:val('qa_d')||undefined,defect:val('qa_x')||undefined,note:val('qa_n')||undefined},uid());qi=null;ok='Decision recorded.'+(r.ncr?' A non-conformance was opened for the rejected quantity.':'');await qref()},
  async ndisp(d){const note=ask('Note for this decision');const dest=d.k==='use_as_is'?ask('Release into location ID'):undefined;await api('POST','/quality/ncrs/'+encodeURIComponent(d.id)+'/dispose',{disposition:d.k,note,dest});ok='Decision recorded.';await qref()},

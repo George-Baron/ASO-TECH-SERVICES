@@ -118,6 +118,12 @@ export function makeMfgServices(repo) {
     async incCreate(u, b) { floor(u); obj(b, 'body'); txt(b.description, 500, 'description'); txt(b.severity, 20, 'severity'); return run(u, 'incident.create', 'incident', () => repo.incCreate(u, b), {}); },
     async incClose(u, id, b) { qual(u); obj(b, 'body'); txt(b.action, 500, 'action'); return run(u, 'incident.close', 'incident', () => repo.incClose(u, id, b.action), { id }); },
     async control(u) { view(u); if (!['admin', 'manager', 'auditor'].includes(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); return repo.control(u); },
+    // ---- Phase 5
+    async dashboard(u) { view(u); return repo.dashboard(u); },
+    async alerts(u) { view(u); return repo.alerts(u); },
+    async consolidated(u) { if (!['admin', 'auditor'].includes(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Only administrators and auditors can see all factories together', 403); return repo.consolidated(); },
+    async reportList(u) { view(u); return repo.reportList(); },
+    async report(u, name, f, t) { view(u); if (!/^[a-z_]{1,40}$/.test(String(name || ''))) throw new WmsError('MFG_NOT_FOUND', 'No such report', 404); if (!date(f) || !date(t)) throw bad('from and to dates are required'); try { return await repo.report(u, name, f, t); } catch (e) { throw fromDb(e); } },
     async importLegacy(u) { inBranch(u); guard(u, 'mfg.config'); return run(u, 'import.legacy', 'bom', () => repo.importLegacy(u), {}); },
   };
 }

@@ -128,6 +128,12 @@ export function makeMfgRepo(pool) {
     incCreate: (u, b) => one('select public.mfg_incident_create($1,$2,$3,$4,$5,$6) r', [...a(u), b.workcentre || null, b.severity, b.description]).then(x => x.r),
     incClose: (u, id, action) => one('select public.mfg_incident_close($1,$2,$3,$4,$5) r', [...a(u), id, action]).then(x => x.r),
     control: (u) => one('select public.mfg_control_check($1) r', [u.branch]).then(x => x.r),
+    // ---- Phase 5: dashboard, reports, alerts
+    dashboard: (u) => one('select public.mfg_dashboard($1) r', [u.branch]).then(x => x.r),
+    alerts: (u) => one('select public.mfg_alerts($1) r', [u.branch]).then(x => x.r),
+    consolidated: () => one('select public.mfg_consolidated() r', []).then(x => x.r),
+    reportList: () => one('select public.mfg_report_list() r', []).then(x => x.r),
+    report: (u, name, f, t) => one('select public.mfg_report($1,$2,$3::date,$4::date) r', [u.branch, name, f, t]).then(x => x.r),
     async audit(e) { await pool.query('insert into public.mfg_audit(actor, role, branch_id, action, entity, entity_id, detail, ok) values ($1,$2,$3,$4,$5,$6,$7,$8)', [e.actor, e.role, e.branch, e.action, e.entity || null, e.entityId || null, e.detail || {}, e.ok !== false]); },
   };
 }

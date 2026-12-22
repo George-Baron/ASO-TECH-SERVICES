@@ -259,3 +259,6 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - Fixed: the server could have crashed when the database dropped an idle connection (pool error listener added). The 007 down file now restores the 003/005 versions of the three functions it replaced (the first round trip needed that).
 - Docs: `WMS_RELEASE_CHECKLIST.md`, `WMS_ROLLBACK_AND_RUNBOOK.md`, `WMS_ACCEPTANCE_REPORT.md`, `WMS_LAST_GATE_RUN.txt`, `WMS_INDEX_BASELINE.sha256`.
 - Result: gate PASS locally (117 server tests, migration round trip, browser tests, escape scan, SQL hardening, secret scan, index.html unchanged). Not yet proven on live Supabase, Render or real phones.
+
+## Manufacturing Phase 5 (intelligence)
+- Migration 005 (indexes and read-only functions, no tables), dashboard, rule-based alerts, 35 reports with safe CSV, all-factories view, API index, Dashboard & reports tab. See docs/MFG_PHASE5_INTELLIGENCE.md.

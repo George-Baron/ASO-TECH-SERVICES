@@ -1,4 +1,5 @@
 // HTTP router for /mfg/v1/*.
+import { API_INDEX } from './apiindex.js';
 import { WmsError } from '../wms/errors.js';
 export function makeMfgRouter({ authenticate, services: s, readBody }) {
   const J = (res, code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
@@ -82,6 +83,11 @@ export function makeMfgRouter({ authenticate, services: s, readBody }) {
       if (r[0] === 'schedules' && r[1] && r[2] === 'cancel' && m === 'POST') return J(res, 200, await s.schedCancel(u, d(r[1])));
       if (r[0] === 'capacity' && m === 'GET') return J(res, 200, await s.capacity(u, sp('from'), sp('to')));
       if (r[0] === 'rough-cut' && m === 'GET') return J(res, 200, await s.roughCut(u, sp('from'), sp('to')));
+      if (r[0] === 'dashboard' && m === 'GET') return J(res, 200, await s.dashboard(u));
+      if (r[0] === 'alerts' && m === 'GET') return J(res, 200, await s.alerts(u));
+      if (r[0] === 'consolidated' && m === 'GET') return J(res, 200, await s.consolidated(u));
+      if (r[0] === 'reports' && m === 'GET') return J(res, 200, r[1] ? await s.report(u, d(r[1]), sp('from'), sp('to')) : await s.reportList(u));
+      if (r[0] === 'api' && m === 'GET') return J(res, 200, API_INDEX);
       if (r[0] === 'quality') {
         if (r[1] && !r[2] && m === 'GET') return J(res, 200, await s.qlist(u, r[1]));
         if (r[1] === 'plans' && !r[2] && m === 'POST') return J(res, 200, await s.qcPlan(u, await body()));
