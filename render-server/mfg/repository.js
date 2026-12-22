@@ -111,6 +111,23 @@ export function makeMfgRepo(pool) {
     wipReport: (u) => one('select public.mfg_wip_report($1) r', [u.branch]).then(x => x.r),
     downReport: (u, f, t) => one('select public.mfg_downtime_report($1,$2::date,$3::date) r', [u.branch, f, t]).then(x => x.r),
     downList: async (branch) => (await pool.query("select * from public.mfg_downtime where branch_id=$1 order by start_at desc limit 200", [branch])).rows,
+    // ---- Phase 4: quality, genealogy, variance, maintenance, safety
+    qlist: async (branch, kind) => (await one('select public.mfg_quality_lists($1,$2) r', [branch, kind])).r,
+    qcPlanSave: (u, b) => one('select public.mfg_qc_plan_save($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) r', [...a(u), b.product, b.name, b.kind || 'number', b.min == null || b.min === '' ? null : b.min, b.max == null || b.max === '' ? null : b.max, b.mandatory !== false, b.active !== false]).then(x => x.r),
+    decide: (key, hash, u, id, b) => once(key, 'mfg.qc.decide', hash, 'select public.mfg_inspection_decide($1,$2,$3,$4,$5,$6,$7,$8,$9) r', [...a(u), id, b.accept, JSON.stringify(b.results || []), b.dest || null, b.note || null, b.defect || null]),
+    dispose: (u, id, b) => one('select public.mfg_ncr_dispose($1,$2,$3,$4,$5,$6,$7) r', [...a(u), id, b.disposition, b.note, b.dest || null]).then(x => x.r),
+    capaCreate: (u, b) => one('select public.mfg_capa_create($1,$2,$3,$4,$5,$6,$7,$8::date) r', [...a(u), b.ncr || null, b.kind || 'corrective', b.action, b.owner, b.due || null]).then(x => x.r),
+    capaStep: (u, id, step, note) => one('select public.mfg_capa_step($1,$2,$3,$4,$5,$6) r', [...a(u), id, step, note || null]).then(x => x.r),
+    trace: (u, product, lot) => one('select public.mfg_trace($1,$2,$3) r', [u.branch, product, lot]).then(x => x.r),
+    variance: async (u, id) => (await one('select public.mfg_variance($1,$2) r', [u.branch, id])).r,
+    varianceReport: (u, f, t) => one('select public.mfg_variance_report($1,$2::date,$3::date) r', [u.branch, f, t]).then(x => x.r),
+    maintPlan: (u, b) => one('select public.mfg_maint_plan_save($1,$2,$3,$4,$5,$6) r', [...a(u), b.machine, b.task, b.days]).then(x => x.r),
+    maintOpen: (u, b) => one('select public.mfg_maint_open($1,$2,$3,$4,$5,$6,$7) r', [...a(u), b.machine, b.kind || 'corrective', b.description, b.plan || null]).then(x => x.r),
+    maintDone: (u, id, note) => one('select public.mfg_maint_done($1,$2,$3,$4,$5) r', [...a(u), id, note]).then(x => x.r),
+    maintDue: (u, ahead) => one('select public.mfg_maint_due($1,$2) r', [u.branch, ahead]).then(x => x.r),
+    incCreate: (u, b) => one('select public.mfg_incident_create($1,$2,$3,$4,$5,$6) r', [...a(u), b.workcentre || null, b.severity, b.description]).then(x => x.r),
+    incClose: (u, id, action) => one('select public.mfg_incident_close($1,$2,$3,$4,$5) r', [...a(u), id, action]).then(x => x.r),
+    control: (u) => one('select public.mfg_control_check($1) r', [u.branch]).then(x => x.r),
     async audit(e) { await pool.query('insert into public.mfg_audit(actor, role, branch_id, action, entity, entity_id, detail, ok) values ($1,$2,$3,$4,$5,$6,$7,$8)', [e.actor, e.role, e.branch, e.action, e.entity || null, e.entityId || null, e.detail || {}, e.ok !== false]); },
   };
 }

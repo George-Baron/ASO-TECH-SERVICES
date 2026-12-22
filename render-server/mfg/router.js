@@ -82,6 +82,28 @@ export function makeMfgRouter({ authenticate, services: s, readBody }) {
       if (r[0] === 'schedules' && r[1] && r[2] === 'cancel' && m === 'POST') return J(res, 200, await s.schedCancel(u, d(r[1])));
       if (r[0] === 'capacity' && m === 'GET') return J(res, 200, await s.capacity(u, sp('from'), sp('to')));
       if (r[0] === 'rough-cut' && m === 'GET') return J(res, 200, await s.roughCut(u, sp('from'), sp('to')));
+      if (r[0] === 'quality') {
+        if (r[1] && !r[2] && m === 'GET') return J(res, 200, await s.qlist(u, r[1]));
+        if (r[1] === 'plans' && !r[2] && m === 'POST') return J(res, 200, await s.qcPlan(u, await body()));
+        if (r[1] === 'inspections' && r[2] && r[3] === 'decide' && m === 'POST') return J(res, 200, await s.decide(u, d(r[2]), await body(), key));
+        if (r[1] === 'ncrs' && r[2] && r[3] === 'dispose' && m === 'POST') return J(res, 200, await s.dispose(u, d(r[2]), await body()));
+        if (r[1] === 'capas' && !r[2] && m === 'POST') return J(res, 200, await s.capaCreate(u, await body()));
+        if (r[1] === 'capas' && r[2] && r[3] && m === 'POST') return J(res, 200, await s.capaStep(u, d(r[2]), r[3], await body()));
+      }
+      if (r[0] === 'trace' && m === 'GET') return J(res, 200, await s.trace(u, sp('product'), sp('lot')));
+      if (r[0] === 'variance' && m === 'GET') return J(res, 200, await s.varianceReport(u, sp('from'), sp('to')));
+      if (r[0] === 'orders' && r[1] && r[2] === 'variance' && m === 'GET') return J(res, 200, await s.variance(u, d(r[1])));
+      if (r[0] === 'maintenance') {
+        if (r[1] === 'due' && m === 'GET') return J(res, 200, await s.maintDue(u, sp('ahead')));
+        if (r[1] === 'plans' && m === 'POST') return J(res, 200, await s.maintPlan(u, await body()));
+        if (!r[1] && m === 'POST') return J(res, 200, await s.maintOpen(u, await body()));
+        if (r[1] && r[2] === 'done' && m === 'POST') return J(res, 200, await s.maintDone(u, d(r[1]), await body()));
+      }
+      if (r[0] === 'incidents') {
+        if (!r[1] && m === 'POST') return J(res, 200, await s.incCreate(u, await body()));
+        if (r[1] && r[2] === 'close' && m === 'POST') return J(res, 200, await s.incClose(u, d(r[1]), await body()));
+      }
+      if (r[0] === 'control' && m === 'GET') return J(res, 200, await s.control(u));
       if (r[0] === 'orders') {
         if (!r[1] && m === 'GET') return J(res, 200, await s.orders(u, sp('status')));
         if (!r[1] && m === 'POST') return J(res, 200, await s.orderCreate(u, await body(), key));

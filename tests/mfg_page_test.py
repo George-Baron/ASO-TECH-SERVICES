@@ -8,10 +8,11 @@ H = functools.partial(http.server.SimpleHTTPRequestHandler, directory=tmp); H.lo
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
 URL = 'http://127.0.0.1:%d/mfg.html' % srv.server_address[1]
 fails = []
+shot = lambda n: pg.screenshot(path=os.path.join(os.environ['SHOTS'], n + '.png'), full_page=True) if os.environ.get('SHOTS') else None
 def chk(n, c, d=''):
     print(('PASS ' if c else 'FAIL ') + n + ('' if c else '  ' + str(d)))
     if not c: fails.append(n)
-PERMS = {'production': ['mfg.view', 'mfg.edit', 'mfg.plan', 'mfg.order', 'mfg.stock', 'mfg.floor'], 'manager': ['mfg.view', 'mfg.edit', 'mfg.plan', 'mfg.order', 'mfg.stock', 'mfg.floor', 'mfg.approve', 'mfg.config'], 'warehouse': ['mfg.view']}
+PERMS = {'production': ['mfg.view', 'mfg.edit', 'mfg.plan', 'mfg.order', 'mfg.stock', 'mfg.floor'], 'manager': ['mfg.view', 'mfg.edit', 'mfg.plan', 'mfg.order', 'mfg.stock', 'mfg.floor', 'mfg.quality', 'mfg.approve', 'mfg.config'], 'warehouse': ['mfg.view']}
 S = {'role': 'production', 'calls': [], 'status': 'draft', 'reqd': False, 'ostatus': 'draft'}
 def ODET(): return {'order': {'id': 'O1', 'no': 'MO-HQ-0001', 'product_id': 'FG', 'product_name': 'Widget', 'qty': 1000, 'received_qty': 0, 'status': S['ostatus'], 'std_total': 19787.5, 'std_material': 16000, 'std_conversion': 3037.5, 'std_applied': 750, 'wip': 0}, 'lines': [{'component': 'RM1', 'name': 'Steel', 'req_qty': 2000, 'net_issued': 0, 'scrapped_qty': 0}], 'ops': [{'seq': 10, 'name': 'Press', 'workcentre': 'WC1', 'status': 'pending', 'good_qty': 0, 'hours': 0}], 'tx': []}
 def ver(): return {'bom': {'id': 'B1', 'no': 'BOM-HQ-0001', 'product_id': 'FG'}, 'ver': {'id': 'V1', 'ver': 1, 'status': S['status'], 'out_qty': 10, 'yield_pct': 100, 'scrap_pct': 0, 'labour': 0, 'overhead': 0, 'maker': 'u'},
@@ -44,6 +45,15 @@ def mock(route):
         S['ostatus'] = 'released'; return js(ODET())
     if path == '/orders/O1/issue': return js({'ok': True}) if body.get('qty') != '9999' else js({'error': 'the order needs 2000 of RM1 and 2000 is already issued. Issuing more needs a manager and a reason', 'code': 'MFG_OVER_ISSUE'}, 409)
     if path == '/wip': return js({'orders': [{'id': 'O1', 'no': 'MO-HQ-0001', 'status': 'released', 'qty': 1000, 'received': 0, 'material': 16000, 'conversion': 0, 'wip': 16000}], 'total_wip': 16000})
+    if path == '/quality/inspections': return js([{'id': 'QI1', 'no': 'QC-HQ-0001', 'product_id': 'FG', 'lot': 'FG-L1', 'qty': 1000, 'loc': 'QUAR', 'status': 'pending'}])
+    if path == '/quality/plans': return js([{'product_id': 'FG', 'name': 'Weight', 'kind': 'number', 'min_v': 98, 'max_v': 102, 'active': True}, {'product_id': 'FG', 'name': 'Seal', 'kind': 'passfail', 'min_v': None, 'max_v': None, 'active': True}])
+    if path == '/quality/ncrs': return js([{'id': 'NC1', 'no': 'NCR-HQ-0001', 'product_id': 'FG', 'qty': 50, 'defect': 'cracked <b>seals</b>', 'status': 'open'}])
+    if path == '/quality/capas': return js([])
+    if path in ('/quality/incidents', '/quality/maint'): return js([])
+    if path == '/maintenance/due': return js([{'plan': 'MP1', 'machine': 'PR1', 'machine_id': 'M1', 'task': 'Grease bearings', 'due': '2026-12-01', 'overdue': True}])
+    if path == '/control' and S['role'] == 'production': return js({'error': 'Not allowed', 'code': 'WMS_FORBIDDEN'}, 403)
+    if path == '/control': return js({'all_pass': True, 'rules': [{'rule': i, 'name': 'Rule %d' % i, 'violations': 0} for i in range(1, 16)]})
+    if path == '/quality/inspections/QI1/decide': return js({'inspection': {'status': 'partial'}, 'ncr': 'NC2'})
     if path == '/machines': return js([])
     if path == '/demands': return js([{'id': 'D1', 'no': 'DMD-HQ-0001', 'product_id': 'FG', 'qty': 100, 'due': '2027-01-30', 'ref': 'SO-77', 'status': 'open'}])
     if path == '/params': return js([{'product_id': 'RM1', 'source': 'buy', 'lead_days': 7, 'lot_multiple': 25, 'min_order': 0, 'safety_stock': 10, 'supplier': 'Acme'}])
@@ -65,7 +75,7 @@ def sb(route):
     if req.method == 'OPTIONS': return route.fulfill(status=204, headers={'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*'})
     route.fulfill(status=200, content_type='application/json', body=json.dumps({'access_token': 'TOK'}), headers={'access-control-allow-origin': '*'})
 with sync_playwright() as p:
-    br = p.chromium.launch(); ctx = br.new_context(viewport={'width': 1100, 'height': 900}); pg = ctx.new_page(); errs = []
+    br = p.chromium.launch(); ctx = br.new_context(viewport={'width': 1100, 'height': 900}, device_scale_factor=2 if os.environ.get('SHOTS') else 1); pg = ctx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('dialog', lambda d: d.accept('reason'))
     ctx.route('https://wms.test/**', mock); ctx.route('https://sb.test/**', sb)
     txt = lambda: pg.evaluate('document.body.innerText'); go = lambda l: (pg.click('button:has-text("%s")' % l), pg.wait_for_timeout(300))
@@ -106,10 +116,21 @@ with sync_playwright() as p:
     chk('refusal shown in plain words', 'Issuing more needs a manager and a reason' in txt(), txt()[:300])
     iss = [c for c in S['calls'] if c[1] == '/orders/O1/issue'][-1]; chk('issue sends component, quantity, location and an idempotency key', iss[2]['component'] == 'RM1' and iss[2]['loc'] == 'BIN1' and iss[3], iss)
     go('Show work in process'); pg.wait_for_selector('text=Total value in process'); chk('work in process shown', '16,000' in txt())
+    shot('mfg3_orders')
+    go('Quality & control'); pg.wait_for_selector('text=QC-HQ-0001')
+    chk('quality tab: defect text escaped, nothing injected', pg.locator('b:has-text("seals")').count() == 0 and 'cracked <b>seals</b>' in txt(), txt()[:200])
+    chk('production cannot inspect', pg.locator('button[data-a=qopen]').count() == 0)
+    chk('overdue maintenance shown', 'overdue' in txt() and 'Grease bearings' in txt())
+    chk('control rules not shown to production', 'Control rules' not in txt())
     S['calls'].clear(); S['role'] = 'manager'; go('Sign out'); pg.fill('#un', 'mgr'); pg.fill('#pw', 'x'); pg.click('button:has-text("Sign in")'); pg.wait_for_selector('text=Machines'); go('Bills of materials'); pg.wait_for_selector('text=BOM-HQ-0001')
     chk('manager sees approve and import', pg.locator('button:has-text("Approve")').count() == 1 and pg.locator('button:has-text("Import earlier BOMs")').count() == 1)
     go('Approve'); chk('approved', 'Approved.' in txt(), txt())
     S['ostatus'] = 'draft'; go('Production orders'); pg.wait_for_selector('text=MO-HQ-0001'); go('Open'); pg.wait_for_selector('button[data-a=ordrel]'); pg.click('button[data-a=ordrel]'); pg.wait_for_timeout(300); chk('manager releases an order', 'Order released.' in txt(), txt()[:300])
+    go('Quality & control'); pg.wait_for_selector('button[data-a=qopen]'); pg.click('button[data-a=qopen]'); pg.wait_for_selector('#qa_q')
+    pg.fill('#r0', '100'); pg.fill('#qa_q', '950'); pg.fill('#qa_d', 'STORE'); pg.fill('#qa_x', 'cracked seals'); shot('mfg4_quality'); pg.click('button[data-a=qdecide]'); pg.wait_for_timeout(300)
+    d = [c for c in S['calls'] if c[1] == '/quality/inspections/QI1/decide'][-1]
+    chk('decision sends results, accepted quantity, destination and a key', d[2]['accept'] == '950' and d[2]['results'][0] == {'name': 'Weight', 'value': '100'} and d[2]['results'][1] == {'name': 'Seal', 'pass': True} and d[2]['dest'] == 'STORE' and d[3], d)
+    chk('manager sees control rules, all pass', 'all pass' in txt() and 'Rule 15' in txt(), txt()[:200]); shot('mfg4_control')
     go('Bills of materials')
     go('Capacity & schedule'); pg.wait_for_selector('text=Days off'); chk('manager sees day-off tools', pg.locator('button:has-text("Add day off")').count() == 1); go('Work centres'); chk('work centres tab', 'WC1' in txt() and '80%' in txt(), txt())
     S['role'] = 'warehouse'; go('Sign out'); pg.fill('#un', 'wh'); pg.fill('#pw', 'x'); pg.click('button:has-text("Sign in")'); pg.wait_for_selector('text=Machines'); go('Bills of materials')

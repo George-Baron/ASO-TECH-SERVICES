@@ -1,3 +1,10 @@
+## Manufacturing phase 4: quality, genealogy, variance, maintenance, safety
+- New `supabase_mfg_004_quality.sql` (+ `_down`): quality plans, inspection with quarantine hold and release by a different person, partial release, non-conformances (scrap, rework, use-as-is), corrective actions with independent verification, batch genealogy both ways, cost variance split, maintenance plans and orders, safety incidents, and a check of the fifteen control rules. Adds a `quality` profile role.
+- `mfg_receive`, `mfg_order_complete` and `mfg_order_close` re-declared only to add the quality rules; the rollback restores the earlier versions.
+- New routes `/mfg/v1/quality/*`, `/trace`, `/variance`, `/maintenance*`, `/incidents*`, `/control`; new tab Quality & control in `mfg.html`.
+- Fix: operations in progress now show Report and Finish buttons (the screens looked for a wrong status name).
+- Tests: `mfg_quality.test.mjs` (7 tests including the full 1,000-unit run with quality), extended page tests, migration round trip covers 004.
+
 ## Manufacturing phase 3: execution
 - New `supabase_mfg_003_execution.sql` (+ `_down`): production orders with frozen BOM, routing and standard cost; release by a second person; material issue, return and scrap through the one warehouse engine with balanced journals to 1260 Work in Process; operations, labour and machine hours; subcontracting; downtime; finished-goods receipt at standard cost with lots and average cost; completion; close with variance to 5120; reversals; work-in-process and downtime reports. `wms_post_move` is widened only to accept the `mfg-*` stock types.
 - New API routes `/mfg/v1/orders`, `/downtime`, `/wip`; new permissions `mfg.order`, `mfg.stock`, `mfg.floor` and a `supervisor` role; new tab Production orders in `mfg.html`; new tablet page `shopfloor.html`.

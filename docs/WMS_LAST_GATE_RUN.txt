@@ -1,4 +1,4 @@
-WMS release gate, 2026-12-22T02:38Z, commit 6618178
+WMS release gate, 2026-12-22T08:20Z, commit 1421ddc
 PASS  server suites (api, wms, locations, inbound, mobile, picking, packing, replenish, counting, command, readiness, manufacturing engineering, planning and execution)
 PASS  migrations: build, run twice, roll back 009 to 001, rebuild
 PASS  phone page (scan.html)

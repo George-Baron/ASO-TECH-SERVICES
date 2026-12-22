@@ -8,6 +8,7 @@ H = functools.partial(http.server.SimpleHTTPRequestHandler, directory=tmp); H.lo
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
 URL = 'http://127.0.0.1:%d/shopfloor.html' % srv.server_address[1]
 fails = []
+shot = lambda n: pg.screenshot(path=os.path.join(os.environ['SHOTS'], n + '.png'), full_page=True) if os.environ.get('SHOTS') else None
 def chk(n, c, d=''):
     print(('PASS ' if c else 'FAIL ') + n + ('' if c else '  ' + str(d)))
     if not c: fails.append(n)
@@ -24,7 +25,7 @@ def mock(route):
     if path == '/me': return js({'id': 'u', 'role': S['role'], 'branch': 'B1', 'perms': PERMS[S['role']]})
     if path == '/orders': return js([{'id': 'O1', 'no': 'MO-HQ-0001', 'product_id': 'FG', 'product_name': 'Widget', 'qty': 1000, 'due': '2027-01-30', 'status': 'released'}, {'id': 'O2', 'no': 'MO-HQ-0002', 'product_id': 'FG', 'qty': 5, 'due': '2027-01-30', 'status': 'draft'}])
     if path == '/orders/O1': return js(odet())
-    if path == '/orders/O1/ops/10/start': S['op'] = 'running'; return js({'ok': True})
+    if path == '/orders/O1/ops/10/start': S['op'] = 'in_progress'; return js({'ok': True})
     if path == '/orders/O1/ops/10/report': return js({'ok': True})
     if path == '/orders/O1/ops/10/finish': S['op'] = 'done'; return js({'ok': True})
     if path == '/workcentres': return js([{'id': 'W1', 'code': 'WC1', 'name': 'Press'}])
@@ -36,7 +37,7 @@ def sb(route):
     if route.request.method == 'OPTIONS': return route.fulfill(status=204, headers={'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*'})
     route.fulfill(status=200, content_type='application/json', body=json.dumps({'access_token': 'TOK'}), headers={'access-control-allow-origin': '*'})
 with sync_playwright() as p:
-    br = p.chromium.launch(); ctx = br.new_context(viewport={'width': 800, 'height': 1000}); pg = ctx.new_page(); errs = []
+    br = p.chromium.launch(); ctx = br.new_context(viewport={'width': 800, 'height': 1000}, device_scale_factor=2 if os.environ.get('SHOTS') else 1); pg = ctx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
     ctx.route('https://wms.test/**', mock); ctx.route('https://sb.test/**', sb)
     txt = lambda: pg.evaluate('document.body.innerText'); go = lambda l: (pg.click('button:has-text("%s")' % l), pg.wait_for_timeout(300))
@@ -45,12 +46,15 @@ with sync_playwright() as p:
     go('Open'); pg.wait_for_selector('text=Press')
     chk('product name escaped', pg.evaluate('window.__z') is None and pg.locator('img[src="x"]').count() == 0)
     chk('outside operation cannot be worked on the floor', 'Outside work: the office sends and receives this one.' in txt())
+    shot('shop_order')
     go('Start'); pg.wait_for_selector('#g10'); chk('start called, report form shown', any(c[1].endswith('/ops/10/start') for c in S['calls']))
     go('Save report'); chk('empty report refused on the page', 'Enter what was made or the hours.' in txt() and not any(c[1].endswith('/report') for c in S['calls']))
     pg.fill('#g10', '1000'); pg.fill('#h10', '42.5'); go('Save report'); r = [c for c in S['calls'] if c[1].endswith('/report')][-1]
     chk('report sends numbers and an idempotency key', r[2]['good'] == 1000 and r[2]['hours'] == 42.5 and r[3], r)
     go('Finish operation'); chk('finished', 'Operation finished.' in txt(), txt()[:300])
+    shot('shop_running')
     go('← Orders'); pg.fill('#d_r', 'belt broke'); go('Report a stoppage'); chk('stoppage listed', 'belt broke' in txt(), txt()[:400])
+    shot('shop_stoppage')
     go('Back running'); chk('stoppage cleared', 'belt broke' not in txt())
     pg.set_viewport_size({'width': 390, 'height': 800}); chk('no sideways scroll on a phone', pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 2'))
     S['role'] = 'warehouse'; go('Sign out'); pg.fill('#un', 'wh'); pg.fill('#pw', 'x'); pg.click('button:has-text("Sign in")'); pg.wait_for_selector('text=MO-HQ-0001')

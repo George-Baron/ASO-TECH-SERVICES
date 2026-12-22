@@ -19,12 +19,12 @@ export function makeMfgServices(repo) {
   const edit = (u) => { inBranch(u); guard(u, 'mfg.edit'); };
   const plan = (u) => { inBranch(u); guard(u, 'mfg.plan'); };
   const need = (perm) => (u) => { inBranch(u); guard(u, perm); };
-  const ordr = need('mfg.order'), stock = need('mfg.stock'), floor = need('mfg.floor');
+  const ordr = need('mfg.order'), qual = need('mfg.quality'), cfg = need('mfg.config'), stock = need('mfg.stock'), floor = need('mfg.floor');
   const seqn = (v) => { if (!Number.isInteger(+v) || +v < 1) throw bad('operation number is required'); return +v; };
   const nn = (v, what) => { const n = +v; if (!isFinite(n) || n < 0 || n > 1e8) throw bad(what + ' must be zero or more'); return n; };
   const approve = (u) => { inBranch(u); guard(u, 'mfg.approve'); };
   return {
-    me: async (u) => ({ id: u.id, role: u.role, branch: u.branch, name: u.name, perms: ['mfg.view', 'mfg.edit', 'mfg.plan', 'mfg.order', 'mfg.stock', 'mfg.floor', 'mfg.approve', 'mfg.config'].filter(p => can(u.role, p)) }),
+    me: async (u) => ({ id: u.id, role: u.role, branch: u.branch, name: u.name, perms: ['mfg.view', 'mfg.edit', 'mfg.plan', 'mfg.order', 'mfg.stock', 'mfg.floor', 'mfg.quality', 'mfg.approve', 'mfg.config'].filter(p => can(u.role, p)) }),
     health: async () => ({ ok: true, schema: await repo.version() }),
     async list(u, kind) { view(u); if (!['plants', 'workcentres', 'machines', 'products', 'changes', 'boms', 'routings', 'params', 'calendar', 'demands', 'mps', 'mrp', 'reservations', 'schedules'].includes(kind)) throw new WmsError('MFG_NOT_FOUND', 'No such list', 404); return repo.list(kind, u.branch); },
     async audit(u) { view(u); if (!(u.role === 'admin' || u.role === 'manager' || u.role === 'auditor')) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); return repo.list('audit', u.branch); },
@@ -101,6 +101,23 @@ export function makeMfgServices(repo) {
     async txReverse(u, tx, body) { approve(u); obj(body, 'body'); txt(body.reason, 300, 'reason'); return run(u, 'tx.reverse', 'order', () => repo.txReverse(u, tx, body.reason), { tx }); },
     async wipReport(u) { view(u); return repo.wipReport(u); },
     async downReport(u, f, t) { view(u); if (!date(f) || !date(t)) throw bad('from and to dates are required'); return repo.downReport(u, f, t); },
+    // ---- Phase 4
+    async qlist(u, kind) { view(u); if (!['plans', 'inspections', 'ncrs', 'capas', 'maint', 'maintplans', 'incidents'].includes(kind)) throw new WmsError('MFG_NOT_FOUND', 'No such list', 404); return repo.qlist(u.branch, kind); },
+    async qcPlan(u, b) { qual(u); obj(b, 'body'); txt(b.product, 80, 'product'); txt(b.name, 80, 'name'); if (b.kind && !['number', 'passfail'].includes(b.kind)) throw bad('kind must be number or passfail'); return run(u, 'qc.plan', 'qc_plan', () => repo.qcPlanSave(u, b), { product: b.product }); },
+    async decide(u, id, b, key) { qual(u); obj(b, 'body'); nn(b.accept, 'accepted quantity'); if (b.results != null && !Array.isArray(b.results)) throw bad('results must be a list'); return run(u, 'qc.decide', 'inspection', () => repo.decide(key, hash([id, b]), u, id, b), { id }); },
+    async dispose(u, id, b) { qual(u); obj(b, 'body'); txt(b.disposition, 20, 'disposition'); txt(b.note, 300, 'note'); return run(u, 'ncr.dispose', 'ncr', () => repo.dispose(u, id, b), { id }); },
+    async capaCreate(u, b) { qual(u); obj(b, 'body'); txt(b.action, 500, 'action'); txt(b.owner, 80, 'owner'); date(b.due); return run(u, 'capa.create', 'capa', () => repo.capaCreate(u, b), {}); },
+    async capaStep(u, id, step, b) { qual(u); obj(b, 'body'); return run(u, 'capa.' + step, 'capa', () => repo.capaStep(u, id, step, b.note), { id }); },
+    async trace(u, product, lot) { view(u); txt(product, 80, 'product'); return repo.trace(u, product, lot || ''); },
+    async variance(u, id) { view(u); return run(u, 'variance', 'order', () => repo.variance(u, id), { id }); },
+    async varianceReport(u, f, t) { view(u); if (!date(f) || !date(t)) throw bad('from and to dates are required'); return repo.varianceReport(u, f, t); },
+    async maintPlan(u, b) { cfg(u); obj(b, 'body'); txt(b.machine, 80, 'machine'); txt(b.task, 200, 'task'); if (!Number.isInteger(+b.days)) throw bad('interval must be whole days'); return run(u, 'maint.plan', 'machine', () => repo.maintPlan(u, b), { machine: b.machine }); },
+    async maintOpen(u, b) { floor(u); obj(b, 'body'); txt(b.machine, 80, 'machine'); txt(b.description, 300, 'description'); return run(u, 'maint.open', 'machine', () => repo.maintOpen(u, b), { machine: b.machine }); },
+    async maintDone(u, id, b) { floor(u); obj(b, 'body'); txt(b.note, 300, 'note'); return run(u, 'maint.done', 'machine', () => repo.maintDone(u, id, b.note), { id }); },
+    async maintDue(u, ahead) { view(u); return repo.maintDue(u, Math.max(0, Math.min(365, +ahead || 0))); },
+    async incCreate(u, b) { floor(u); obj(b, 'body'); txt(b.description, 500, 'description'); txt(b.severity, 20, 'severity'); return run(u, 'incident.create', 'incident', () => repo.incCreate(u, b), {}); },
+    async incClose(u, id, b) { qual(u); obj(b, 'body'); txt(b.action, 500, 'action'); return run(u, 'incident.close', 'incident', () => repo.incClose(u, id, b.action), { id }); },
+    async control(u) { view(u); if (!['admin', 'manager', 'auditor'].includes(u.role)) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); return repo.control(u); },
     async importLegacy(u) { inBranch(u); guard(u, 'mfg.config'); return run(u, 'import.legacy', 'bom', () => repo.importLegacy(u), {}); },
   };
 }
