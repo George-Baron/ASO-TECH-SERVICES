@@ -28,6 +28,7 @@ const dos = async (id) => (await sql(`select data from records where coll='dos' 
 const M = (method, path, who, body, key) => call(method, '/mfg/v1' + path, who, body, key);
 const ok = (r) => { assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body; };
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + ' vs ' + b);
+const TODAY = (await sql("select to_char(current_date,'YYYY-MM-DD') d")).rows[0].d;
 const S = {};
 // builds, submits and approves a BOM: made by prod, approved by mgr
 async function bom(product, name, head, lines, outs, opts = {}) {
@@ -47,7 +48,7 @@ test('health, sign-in and role checks', async () => {
   assert.equal((await M('POST', '/boms', 'wh', { product: 'FG', name: 'x' })).status, 403, 'warehouse cannot edit');
   assert.equal((await M('POST', '/plants', 'prod', { code: 'P1', name: 'x' })).status, 403, 'production cannot configure');
   assert.equal((await M('GET', '/boms', 'admin', null, null)).status, 200);
-  assert.deepEqual((await M('GET', '/me', 'prod')).body.perms, ['mfg.view', 'mfg.edit', 'mfg.plan']);
+  assert.deepEqual((await M('GET', '/me', 'prod')).body.perms, ['mfg.view', 'mfg.edit', 'mfg.plan', 'mfg.order', 'mfg.stock', 'mfg.floor']);
   assert.equal((await M('GET', '/nothing', 'mgr')).status, 404);
 });
 
@@ -170,9 +171,9 @@ test('cost roll-up and routing time', async () => {
   near(c.ops[0].work_min, 287.5); near(c.ops[0].cost, 287.5); near(c.ops[1].work_min, 100); near(c.ops[1].cost, 50); near(c.cost, 337.5); near(c.queue_min, 15); near(c.lead_min, 402.5);
   assert.equal((await M('GET', '/products/FG2/routing-calc?qty=1', 'prod')).body.code, 'MFG_NO_ROUTING');
   // FG v1: out 10, yield 80, scrap 5, labour 40, overhead 10. For 1000: RM1 288.75 x5 + RM2 393.75 x2 + labour 4000 + overhead 1000 + routing
-  const k = ok(await M('GET', '/products/FG/cost?qty=1000&date=2026-12-21', 'prod'));
+  const k = ok(await M('GET', '/products/FG/cost?qty=1000&date=' + TODAY, 'prod'));
   near(k.materials, 288.75 * 5 + 393.75 * 2); near(k.labour, 4000); near(k.overhead, 1000);
-  const rt = ok(await M('GET', '/products/FG/routing-calc?qty=1000&date=2026-12-21', 'prod')).cost; near(k.routing, rt); near(k.total, k.materials + 5000 + rt); near(k.unit, k.total / 1000);
+  const rt = ok(await M('GET', '/products/FG/routing-calc?qty=1000&date=' + TODAY, 'prod')).cost; near(k.routing, rt); near(k.total, k.materials + 5000 + rt); near(k.unit, k.total / 1000);
   assert.deepEqual(k.no_cost_recorded, [], 'every material has a cost');
   const k2 = ok(await M('GET', '/products/FG2/cost?qty=1', 'prod')); assert.deepEqual(k2.no_cost_recorded, [], 'SUB leaf RM2 has cost');
 });
@@ -188,7 +189,7 @@ test('import of the earlier simple BOMs: version 1, idempotent, bad ones reporte
   assert.equal((await M('POST', '/boms/import', 'prod')).status, 403);
   const row = (await sql(`select v.status, v.imported, v.out_qty::float8 q from mfg_bom b join mfg_bom_ver v on v.bom_id=b.id where b.legacy_id='OLD1'`)).rows[0];
   assert.deepEqual(row, { status: 'approved', imported: true, q: 5 });
-  assert.equal((await M('GET', '/products/SUB/explode?qty=10&date=2026-12-21', 'prod')).status, 200);
+  assert.equal((await M('GET', '/products/SUB/explode?qty=10&date=' + TODAY, 'prod')).status, 200);
 });
 
 test('idempotency, failure audit and database lockdown', async () => {

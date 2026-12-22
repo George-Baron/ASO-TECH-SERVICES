@@ -66,7 +66,7 @@ test('access, planning parameters, calendar', async () => {
   assert.equal((await M('GET', '/mps', 'wh')).status, 200);
   assert.equal((await M('POST', '/mps', 'wh', { name: 'x' })).status, 403, 'viewer cannot plan');
   assert.equal((await M('POST', '/calendar', 'prod', { day: ymd(5) })).status, 403, 'only config roles change the calendar');
-  assert.deepEqual((await M('GET', '/me', 'prod')).body.perms, ['mfg.view', 'mfg.edit', 'mfg.plan']);
+  assert.deepEqual((await M('GET', '/me', 'prod')).body.perms, ['mfg.view', 'mfg.edit', 'mfg.plan', 'mfg.order', 'mfg.stock', 'mfg.floor']);
   ok(await M('POST', '/params/RM1', 'prod', { source: 'buy', lead_days: 7, lot_multiple: 25, safety_stock: 10, supplier: 'Acme' }));
   ok(await M('POST', '/params/SUB', 'prod', { source: 'make', lead_days: 2 }));
   ok(await M('POST', '/params/RM2', 'prod', { source: 'buy', lead_days: 5, min_order: 250, supplier: 'Bolt Ltd' }));

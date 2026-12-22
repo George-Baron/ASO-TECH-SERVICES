@@ -11,8 +11,9 @@ fails = []
 def chk(n, c, d=''):
     print(('PASS ' if c else 'FAIL ') + n + ('' if c else '  ' + str(d)))
     if not c: fails.append(n)
-PERMS = {'production': ['mfg.view', 'mfg.edit', 'mfg.plan'], 'manager': ['mfg.view', 'mfg.edit', 'mfg.plan', 'mfg.approve', 'mfg.config'], 'warehouse': ['mfg.view']}
-S = {'role': 'production', 'calls': [], 'status': 'draft', 'reqd': False}
+PERMS = {'production': ['mfg.view', 'mfg.edit', 'mfg.plan', 'mfg.order', 'mfg.stock', 'mfg.floor'], 'manager': ['mfg.view', 'mfg.edit', 'mfg.plan', 'mfg.order', 'mfg.stock', 'mfg.floor', 'mfg.approve', 'mfg.config'], 'warehouse': ['mfg.view']}
+S = {'role': 'production', 'calls': [], 'status': 'draft', 'reqd': False, 'ostatus': 'draft'}
+def ODET(): return {'order': {'id': 'O1', 'no': 'MO-HQ-0001', 'product_id': 'FG', 'product_name': 'Widget', 'qty': 1000, 'received_qty': 0, 'status': S['ostatus'], 'std_total': 19787.5, 'std_material': 16000, 'std_conversion': 3037.5, 'std_applied': 750, 'wip': 0}, 'lines': [{'component': 'RM1', 'name': 'Steel', 'req_qty': 2000, 'net_issued': 0, 'scrapped_qty': 0}], 'ops': [{'seq': 10, 'name': 'Press', 'workcentre': 'WC1', 'status': 'pending', 'good_qty': 0, 'hours': 0}], 'tx': []}
 def ver(): return {'bom': {'id': 'B1', 'no': 'BOM-HQ-0001', 'product_id': 'FG'}, 'ver': {'id': 'V1', 'ver': 1, 'status': S['status'], 'out_qty': 10, 'yield_pct': 100, 'scrap_pct': 0, 'labour': 0, 'overhead': 0, 'maker': 'u'},
     'lines': [{'component': 'RM1', 'qty': 2, 'loss_pct': 0, 'alt_priority': 1}], 'outs': []}
 def mock(route):
@@ -35,6 +36,14 @@ def mock(route):
     if path == '/products/FG/explode': return js({'product': 'FG', 'qty': 1000, 'flat': [{'product': 'RM1', 'qty': 288.75}], 'tree': [{'level': 1, 'parent': 'FG', 'product': 'RM1', 'qty': 288.75, 'primary': True}]})
     if path == '/products/FG/cost': return js({'materials': 1443.75, 'labour': 0, 'overhead': 0, 'routing': 0, 'total': 1443.75, 'unit': 1.44375, 'no_cost_recorded': ['RM9']})
     if path == '/products/NOPE/explode': return js({'error': 'no approved bill of materials applies', 'code': 'MFG_NO_BOM'}, 404)
+    if path == '/orders' and req.method == 'GET': return js([{'id': 'O1', 'no': 'MO-HQ-0001', 'product_id': 'FG', 'product_name': 'Widget <img src=x onerror=window.__z=1>', 'qty': 1000, 'due': '2027-01-30', 'status': S['ostatus'], 'std_unit': 19.7875}])
+    if path == '/orders' and req.method == 'POST': S['ostatus'] = 'draft'; return js(ODET())
+    if path == '/orders/O1': return js(ODET())
+    if path == '/orders/O1/release':
+        if S['role'] != 'manager': return js({'error': 'Your role (production) is not allowed to do this', 'code': 'WMS_FORBIDDEN'}, 403)
+        S['ostatus'] = 'released'; return js(ODET())
+    if path == '/orders/O1/issue': return js({'ok': True}) if body.get('qty') != '9999' else js({'error': 'the order needs 2000 of RM1 and 2000 is already issued. Issuing more needs a manager and a reason', 'code': 'MFG_OVER_ISSUE'}, 409)
+    if path == '/wip': return js({'orders': [{'id': 'O1', 'no': 'MO-HQ-0001', 'status': 'released', 'qty': 1000, 'received': 0, 'material': 16000, 'conversion': 0, 'wip': 16000}], 'total_wip': 16000})
     if path == '/machines': return js([])
     if path == '/demands': return js([{'id': 'D1', 'no': 'DMD-HQ-0001', 'product_id': 'FG', 'qty': 100, 'due': '2027-01-30', 'ref': 'SO-77', 'status': 'open'}])
     if path == '/params': return js([{'product_id': 'RM1', 'source': 'buy', 'lead_days': 7, 'lot_multiple': 25, 'min_order': 0, 'safety_stock': 10, 'supplier': 'Acme'}])
@@ -86,9 +95,22 @@ with sync_playwright() as p:
     go('Create purchase requisition'); chk('requisition message says it needs approval', 'PRQ-MRP-0001' in txt() and 'waiting for approval' in txt(), txt()[:300]); chk('button gone once converted', pg.locator('button:has-text("Create purchase requisition")').count() == 0)
     go('Capacity & schedule'); pg.fill('#c_f', '2027-01-18'); pg.fill('#c_t', '2027-01-22'); go('Show capacity')
     chk('capacity and rough cut shown', '47.08' in txt() and 'over capacity' in txt() and 'No approved routing for: SUB' in txt(), txt()[:500]); chk('schedule listed as unable to meet due date', 'cannot meet due date' in txt() and 'Press' in txt()); chk('no config tools for production', pg.locator('button:has-text("Add day off")').count() == 0)
+    go('Production orders'); pg.wait_for_selector('text=MO-HQ-0001')
+    chk('orders tab lists orders, product name escaped', '19.7875' in txt() and pg.evaluate('window.__z') is None and pg.locator('img[src="x"]').count() == 0, txt()[:300])
+    go('Open'); pg.wait_for_selector('text=Materials')
+    chk('draft order: production sees no release button, but can cancel', pg.locator('button[data-a=ordrel]').count() == 0 and pg.locator('button[data-a=ordcan]').count() == 1)
+    chk('standard cost shown', '19,787.5' in txt() and 'material 16,000' in txt(), txt()[:400])
+    chk('no issue form until released', pg.locator('button[data-a=xissue]').count() == 0)
+    S['ostatus'] = 'released'; pg.click('button[data-a=openord]:has-text("Refresh")'); pg.wait_for_selector('button[data-a=xissue]')
+    pg.fill('#x_q', '9999'); pg.fill('#x_l', 'BIN1'); pg.click('button[data-a=xissue]'); pg.wait_for_timeout(300)
+    chk('refusal shown in plain words', 'Issuing more needs a manager and a reason' in txt(), txt()[:300])
+    iss = [c for c in S['calls'] if c[1] == '/orders/O1/issue'][-1]; chk('issue sends component, quantity, location and an idempotency key', iss[2]['component'] == 'RM1' and iss[2]['loc'] == 'BIN1' and iss[3], iss)
+    go('Show work in process'); pg.wait_for_selector('text=Total value in process'); chk('work in process shown', '16,000' in txt())
     S['calls'].clear(); S['role'] = 'manager'; go('Sign out'); pg.fill('#un', 'mgr'); pg.fill('#pw', 'x'); pg.click('button:has-text("Sign in")'); pg.wait_for_selector('text=Machines'); go('Bills of materials'); pg.wait_for_selector('text=BOM-HQ-0001')
     chk('manager sees approve and import', pg.locator('button:has-text("Approve")').count() == 1 and pg.locator('button:has-text("Import earlier BOMs")').count() == 1)
     go('Approve'); chk('approved', 'Approved.' in txt(), txt())
+    S['ostatus'] = 'draft'; go('Production orders'); pg.wait_for_selector('text=MO-HQ-0001'); go('Open'); pg.wait_for_selector('button[data-a=ordrel]'); pg.click('button[data-a=ordrel]'); pg.wait_for_timeout(300); chk('manager releases an order', 'Order released.' in txt(), txt()[:300])
+    go('Bills of materials')
     go('Capacity & schedule'); pg.wait_for_selector('text=Days off'); chk('manager sees day-off tools', pg.locator('button:has-text("Add day off")').count() == 1); go('Work centres'); chk('work centres tab', 'WC1' in txt() and '80%' in txt(), txt())
     S['role'] = 'warehouse'; go('Sign out'); pg.fill('#un', 'wh'); pg.fill('#pw', 'x'); pg.click('button:has-text("Sign in")'); pg.wait_for_selector('text=Machines'); go('Bills of materials')
     go('Production plan'); pg.wait_for_selector('text=MPS-HQ-0001'); chk('viewer cannot plan', pg.locator('button:has-text("Add demand")').count() == 0 and pg.locator('button:has-text("New plan")').count() == 0)

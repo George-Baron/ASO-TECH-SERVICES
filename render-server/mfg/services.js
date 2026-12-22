@@ -18,9 +18,13 @@ export function makeMfgServices(repo) {
   const view = (u) => { inBranch(u); guard(u, 'mfg.view'); };
   const edit = (u) => { inBranch(u); guard(u, 'mfg.edit'); };
   const plan = (u) => { inBranch(u); guard(u, 'mfg.plan'); };
+  const need = (perm) => (u) => { inBranch(u); guard(u, perm); };
+  const ordr = need('mfg.order'), stock = need('mfg.stock'), floor = need('mfg.floor');
+  const seqn = (v) => { if (!Number.isInteger(+v) || +v < 1) throw bad('operation number is required'); return +v; };
+  const nn = (v, what) => { const n = +v; if (!isFinite(n) || n < 0 || n > 1e8) throw bad(what + ' must be zero or more'); return n; };
   const approve = (u) => { inBranch(u); guard(u, 'mfg.approve'); };
   return {
-    me: async (u) => ({ id: u.id, role: u.role, branch: u.branch, name: u.name, perms: ['mfg.view', 'mfg.edit', 'mfg.plan', 'mfg.approve', 'mfg.config'].filter(p => can(u.role, p)) }),
+    me: async (u) => ({ id: u.id, role: u.role, branch: u.branch, name: u.name, perms: ['mfg.view', 'mfg.edit', 'mfg.plan', 'mfg.order', 'mfg.stock', 'mfg.floor', 'mfg.approve', 'mfg.config'].filter(p => can(u.role, p)) }),
     health: async () => ({ ok: true, schema: await repo.version() }),
     async list(u, kind) { view(u); if (!['plants', 'workcentres', 'machines', 'products', 'changes', 'boms', 'routings', 'params', 'calendar', 'demands', 'mps', 'mrp', 'reservations', 'schedules'].includes(kind)) throw new WmsError('MFG_NOT_FOUND', 'No such list', 404); return repo.list(kind, u.branch); },
     async audit(u) { view(u); if (!(u.role === 'admin' || u.role === 'manager' || u.role === 'auditor')) throw new WmsError('WMS_FORBIDDEN', 'Not allowed', 403); return repo.list('audit', u.branch); },
@@ -73,6 +77,30 @@ export function makeMfgServices(repo) {
     async schedCancel(u, id) { plan(u); return run(u, 'schedule.cancel', 'sched', () => repo.schedCancel(u, id), { id }); },
     async capacity(u, f, t) { view(u); if (!date(f) || !date(t)) throw bad('from and to dates are required'); return run(u, 'capacity', 'capacity', () => repo.capacity(u, f, t), {}); },
     async roughCut(u, f, t) { view(u); if (!date(f) || !date(t)) throw bad('from and to dates are required'); return run(u, 'roughcut', 'capacity', () => repo.roughCut(u, f, t), {}); },
+    // ---- Phase 3: execution
+    async orders(u, status) { view(u); return repo.orderList(u.branch, status || null); },
+    async orderGet(u, id) { view(u); const r = await repo.orderGet(u, id); if (!r) throw new WmsError('MFG_NOT_FOUND', 'Order not found', 404); return r; },
+    async orderCreate(u, body, key) { ordr(u); obj(body, 'body'); txt(body.product, 80, 'product'); qty(body.qty); date(body.due); return run(u, 'order.create', 'order', () => repo.orderCreate(key, hash(body), u, body), { product: body.product }); },
+    async orderRelease(u, id) { approve(u); return run(u, 'order.release', 'order', () => repo.orderRelease(u, id), { id }); },
+    async orderCancel(u, id, body) { ordr(u); obj(body, 'body'); txt(body.reason, 300, 'reason'); return run(u, 'order.cancel', 'order', () => repo.orderCancel(u, id, body.reason), { id }); },
+    async issue(u, id, body, key) { stock(u); obj(body, 'body'); txt(body.component, 80, 'component'); qty(body.qty); txt(body.loc, 80, 'location'); return run(u, 'issue', 'order', () => repo.issue(key, hash([id, body]), u, id, body), { id, component: body.component }); },
+    async ret(u, id, body, key) { stock(u); obj(body, 'body'); txt(body.component, 80, 'component'); qty(body.qty); txt(body.loc, 80, 'location'); return run(u, 'return', 'order', () => repo.ret(key, hash([id, body]), u, id, body), { id, component: body.component }); },
+    async scrap(u, id, body, key) { stock(u); obj(body, 'body'); txt(body.component, 80, 'component'); qty(body.qty); txt(body.reason, 300, 'reason'); return run(u, 'scrap', 'order', () => repo.scrap(key, hash([id, body]), u, id, body), { id }); },
+    async opStart(u, id, seq, body) { floor(u); obj(body, 'body'); return run(u, 'op.start', 'order', () => repo.opStart(u, id, seqn(seq), body.machine), { id, seq }); },
+    async opReport(u, id, seq, body, key) { floor(u); obj(body, 'body'); nn(body.good || 0, 'good'); nn(body.scrap || 0, 'scrap'); nn(body.hours || 0, 'hours'); if (body.people != null && !Array.isArray(body.people)) throw bad('people must be a list'); return run(u, 'op.report', 'order', () => repo.opReport(key, hash([id, seq, body]), u, id, seqn(seq), body), { id, seq }); },
+    async opFinish(u, id, seq) { floor(u); return run(u, 'op.finish', 'order', () => repo.opFinish(u, id, seqn(seq)), { id, seq }); },
+    async opSkip(u, id, seq, body) { floor(u); obj(body, 'body'); txt(body.reason, 300, 'reason'); return run(u, 'op.skip', 'order', () => repo.opSkip(u, id, seqn(seq), body.reason), { id, seq }); },
+    async subSend(u, id, seq, body, key) { floor(u); obj(body, 'body'); qty(body.qty); return run(u, 'subcon.send', 'order', () => repo.subSend(key, hash([id, seq, body]), u, id, seqn(seq), body), { id, seq }); },
+    async subReceive(u, id, seq, body, key) { floor(u); obj(body, 'body'); qty(body.qty); nn(body.fee || 0, 'fee'); return run(u, 'subcon.receive', 'order', () => repo.subReceive(key, hash([id, seq, body]), u, id, seqn(seq), body), { id, seq }); },
+    async downStart(u, body) { floor(u); obj(body, 'body'); txt(body.workcentre, 80, 'work centre'); txt(body.reason, 300, 'reason'); return run(u, 'downtime.start', 'downtime', () => repo.downStart(u, body), {}); },
+    async downEnd(u, id) { floor(u); return run(u, 'downtime.end', 'downtime', () => repo.downEnd(u, id), { id }); },
+    async downtime(u) { view(u); return repo.downList(u.branch); },
+    async receive(u, id, body, key) { stock(u); obj(body, 'body'); qty(body.qty); txt(body.loc, 80, 'location'); return run(u, 'receive', 'order', () => repo.receive(key, hash([id, body]), u, id, body), { id }); },
+    async complete(u, id) { ordr(u); return run(u, 'order.complete', 'order', () => repo.complete(u, id), { id }); },
+    async close(u, id, body) { approve(u); obj(body, 'body'); return run(u, 'order.close', 'order', () => repo.close(u, id, body.note), { id }); },
+    async txReverse(u, tx, body) { approve(u); obj(body, 'body'); txt(body.reason, 300, 'reason'); return run(u, 'tx.reverse', 'order', () => repo.txReverse(u, tx, body.reason), { tx }); },
+    async wipReport(u) { view(u); return repo.wipReport(u); },
+    async downReport(u, f, t) { view(u); if (!date(f) || !date(t)) throw bad('from and to dates are required'); return repo.downReport(u, f, t); },
     async importLegacy(u) { inBranch(u); guard(u, 'mfg.config'); return run(u, 'import.legacy', 'bom', () => repo.importLegacy(u), {}); },
   };
 }

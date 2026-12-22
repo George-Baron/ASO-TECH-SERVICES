@@ -82,6 +82,37 @@ export function makeMfgRouter({ authenticate, services: s, readBody }) {
       if (r[0] === 'schedules' && r[1] && r[2] === 'cancel' && m === 'POST') return J(res, 200, await s.schedCancel(u, d(r[1])));
       if (r[0] === 'capacity' && m === 'GET') return J(res, 200, await s.capacity(u, sp('from'), sp('to')));
       if (r[0] === 'rough-cut' && m === 'GET') return J(res, 200, await s.roughCut(u, sp('from'), sp('to')));
+      if (r[0] === 'orders') {
+        if (!r[1] && m === 'GET') return J(res, 200, await s.orders(u, sp('status')));
+        if (!r[1] && m === 'POST') return J(res, 200, await s.orderCreate(u, await body(), key));
+        if (r[1] === 'tx' && r[2] && r[3] === 'reverse' && m === 'POST') return J(res, 200, await s.txReverse(u, d(r[2]), await body()));
+        const id = r[1] && d(r[1]);
+        if (id && !r[2] && m === 'GET') return J(res, 200, await s.orderGet(u, id));
+        if (id && r[2] === 'release' && m === 'POST') return J(res, 200, await s.orderRelease(u, id));
+        if (id && r[2] === 'cancel' && m === 'POST') return J(res, 200, await s.orderCancel(u, id, await body()));
+        if (id && r[2] === 'issue' && m === 'POST') return J(res, 200, await s.issue(u, id, await body(), key));
+        if (id && r[2] === 'return' && m === 'POST') return J(res, 200, await s.ret(u, id, await body(), key));
+        if (id && r[2] === 'scrap' && m === 'POST') return J(res, 200, await s.scrap(u, id, await body(), key));
+        if (id && r[2] === 'receive' && m === 'POST') return J(res, 200, await s.receive(u, id, await body(), key));
+        if (id && r[2] === 'complete' && m === 'POST') return J(res, 200, await s.complete(u, id));
+        if (id && r[2] === 'close' && m === 'POST') return J(res, 200, await s.close(u, id, await body()));
+        if (id && r[2] === 'ops' && r[3] && r[4] && m === 'POST') {
+          const seq = d(r[3]), act = r[4], b = await body();
+          if (act === 'start') return J(res, 200, await s.opStart(u, id, seq, b));
+          if (act === 'report') return J(res, 200, await s.opReport(u, id, seq, b, key));
+          if (act === 'finish') return J(res, 200, await s.opFinish(u, id, seq));
+          if (act === 'skip') return J(res, 200, await s.opSkip(u, id, seq, b));
+          if (act === 'subcon-send') return J(res, 200, await s.subSend(u, id, seq, b, key));
+          if (act === 'subcon-receive') return J(res, 200, await s.subReceive(u, id, seq, b, key));
+        }
+      }
+      if (r[0] === 'downtime') {
+        if (!r[1] && m === 'GET') return J(res, 200, await s.downtime(u));
+        if (r[1] === 'start' && m === 'POST') return J(res, 200, await s.downStart(u, await body()));
+        if (r[1] === 'report' && m === 'GET') return J(res, 200, await s.downReport(u, sp('from'), sp('to')));
+        if (r[1] && r[2] === 'end' && m === 'POST') return J(res, 200, await s.downEnd(u, d(r[1])));
+      }
+      if (r[0] === 'wip' && m === 'GET') return J(res, 200, await s.wipReport(u));
       throw new WmsError('MFG_NOT_FOUND', 'No such manufacturing route', 404);
     } catch (e) {
       if (e instanceof WmsError) return J(res, e.status, { error: e.message, code: e.code });

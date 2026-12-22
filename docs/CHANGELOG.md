@@ -1,3 +1,9 @@
+## Manufacturing phase 3: execution
+- New `supabase_mfg_003_execution.sql` (+ `_down`): production orders with frozen BOM, routing and standard cost; release by a second person; material issue, return and scrap through the one warehouse engine with balanced journals to 1260 Work in Process; operations, labour and machine hours; subcontracting; downtime; finished-goods receipt at standard cost with lots and average cost; completion; close with variance to 5120; reversals; work-in-process and downtime reports. `wms_post_move` is widened only to accept the `mfg-*` stock types.
+- New API routes `/mfg/v1/orders`, `/downtime`, `/wip`; new permissions `mfg.order`, `mfg.stock`, `mfg.floor` and a `supervisor` role; new tab Production orders in `mfg.html`; new tablet page `shopfloor.html`.
+- Posted manufacturing entries cannot be edited or deleted (database triggers); closed periods, expired lots, quarantine locations and negative stock are refused.
+- Tests: `render-server/test/mfg_execution.test.mjs` (7 tests, real Postgres, includes the exact 1,000-unit order run), `tests/shopfloor_page_test.py`, extended page test, migration round trip covers 003 (apply twice, roll back, restore `wms_post_move`).
+
 ## Manufacturing phase 2: planning and material
 - New `supabase_mfg_002_planning.sql` (+ `_down`): demand, master production schedule (maker-checker, locked once approved), MRP runs and suggestions, requisitions with two-way traceability, material reservations, finite-capacity backward scheduling with a working calendar, machine availability rules, capacity report, rough-cut load.
 - New API routes under `/mfg/v1` (demands, mps, mrp, params, calendar, schedules, capacity, rough-cut), new permission `mfg.plan`, three new tabs in `mfg.html`.

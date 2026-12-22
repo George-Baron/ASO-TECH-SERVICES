@@ -23,7 +23,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const sess={get(k){try{return sessionStorage.getItem(k)||''}catch(e){return''}},set(k,v){try{v?sessionStorage.setItem(k,v):sessionStorage.removeItem(k)}catch(e){}}};
 const uid=()=>{const a=new Uint8Array(12);crypto.getRandomValues(a);return'c'+[...a].map(x=>x.toString(16).padStart(2,'0')).join('')};
 const num=n=>Number(n).toLocaleString(undefined,{maximumFractionDigits:4});
-let token=sess.get('asoMfgTok'),user=null,branch=sess.get('asoMfgBranch'),tab='boms',L={},open=null,pl=null,mr=null,cp=null,tool=null,tin={p:'',q:'1000',d:''},msg='',ok='';
+let token=sess.get('asoMfgTok'),user=null,branch=sess.get('asoMfgBranch'),tab='boms',L={},open=null,pl=null,mr=null,cp=null,od=null,wipr=null,tool=null,tin={p:'',q:'1000',d:''},msg='',ok='';
 async function api(method,path,body,key){
   if(!API)throw new Error('This page is not set up: add the server address (wms) in config.js.');
   const h={'content-type':'application/json'};if(token)h.authorization='Bearer '+token;if(branch)h['x-branch']=branch;if(key)h['idempotency-key']=key;
@@ -34,7 +34,7 @@ async function api(method,path,body,key){
 async function login(un,pw){const email=String(un).trim().toLowerCase()+'@'+(C.emailDomain||'aso-tech.app');
   const r=await fetch(SB+'/auth/v1/token?grant_type=password',{method:'POST',headers:{'content-type':'application/json',apikey:C.key},body:JSON.stringify({email,password:pw})});
   const j=await r.json().catch(()=>({}));if(!r.ok||!j.access_token)throw new Error('Wrong username or password');token=j.access_token;sess.set('asoMfgTok',token)}
-const TABS=[['boms','Bills of materials'],['routings','Routings'],['products','Products'],['workcentres','Work centres'],['machines','Machines'],['changes','Changes'],['plan','Production plan'],['mrp','Material planning'],['capacity','Capacity & schedule'],['audit','Audit']];
+const TABS=[['boms','Bills of materials'],['routings','Routings'],['products','Products'],['workcentres','Work centres'],['machines','Machines'],['changes','Changes'],['plan','Production plan'],['mrp','Material planning'],['capacity','Capacity & schedule'],['orders','Production orders'],['audit','Audit']];
 const can=p=>user&&user.perms.includes(p);
 const st=s=>`<span class="st ${esc(s)}">${esc(s)}</span>`;
 const fld=(id,l,v,t)=>`<div><label for="${id}">${esc(l)}</label><input id="${id}" ${t==='n'?'type="number" step="any"':''} value="${esc(v==null?'':v)}"></div>`;
@@ -75,6 +75,7 @@ function body(){
   if(tab==='plan')return planHtml();
   if(tab==='mrp')return mrpHtml();
   if(tab==='capacity')return capHtml();
+  if(tab==='orders')return ordHtml();
   return tbl([['When',r=>esc(String(r.at).replace('T',' ').slice(0,19))],['Who',r=>esc(r.actor)],['Action',r=>esc(r.action)],['Result',r=>r.ok?'ok':'<b class="err">refused</b>'],['Detail',r=>esc(JSON.stringify(r.detail)).slice(0,160)]],L.audit||[])}
 const dt=v=>esc(v?String(v).slice(0,10):'');
 function planHtml(){const P=can('mfg.plan');let h='';
@@ -101,6 +102,25 @@ function capHtml(){const P=can('mfg.plan');let h=`<div class="card"><div class="
   h+='<h2>Schedules</h2>'+tbl([['Product',r=>esc(r.product_id)],['Qty',r=>esc(num(r.qty))],['Start',r=>dt(r.start_date)],['Finish',r=>dt(r.end_date)],['Due',r=>dt(r.due)],['',r=>(r.late?'<b class="err">cannot meet due date</b> ':'')+(P?`<button class="sec" data-a="cansch" data-id="${esc(r.id)}">Cancel</button>`:'')],['Steps',r=>esc((r.ops||[]).map(o=>o.name+' '+dt(o.start)+'→'+dt(o.end)).join('; '))]],L.schedules||[]);
   if(can('mfg.config'))h+=`<h2>Days off</h2><div class="card"><div class="frm">${fld('o_d','Date','')}${fld('o_r','Reason','')}<button data-a="addoff">Add day off</button></div></div>`;
   return h+tbl([['Day',r=>dt(r.day)],['Reason',r=>esc(r.reason||'')],['',r=>can('mfg.config')?`<button class="sec" data-a="rmoff" data-id="${dt(r.day)}">Remove</button>`:'']],L.calendar||[])+'<p class="mu">Saturdays and Sundays are always off.</p>'}
+function ordHtml(){let h='';
+  if(can('mfg.order'))h+=`<div class="card"><div class="frm">${fld('q_p','Product ID','')}${fld('q_q','Quantity',1,'n')}${fld('q_d','Due date (2026-12-31)','')}<button data-a="neword">+ New production order</button></div><p class="mu">A new order is a draft. A different person with approval rights must release it before any material can be issued. The bill of materials, routing and standard cost are frozen when the order is created.</p></div>`;
+  h+=tbl([['Order',r=>esc(r.no)],['Product',r=>esc(r.product_id)+' <span class="mu">'+esc(r.product_name||'')+'</span>'],['Qty',r=>esc(num(r.qty))],['Due',r=>dt(r.due)],['Status',r=>st(r.status)],['Standard / unit',r=>esc(num(r.std_unit))],['',r=>`<button class="sec" data-a="openord" data-id="${esc(r.id)}">Open</button>`]],L.orders||[]);
+  if(od)h+=ordDetail();
+  if(wipr)h+=`<h2>Work in process</h2><div class="card">Total value in process: <b>${esc(num(wipr.total_wip))}</b></div>`+tbl([['Order',r=>esc(r.no)],['Status',r=>st(r.status)],['Made / planned',r=>esc(num(r.received))+' / '+esc(num(r.qty))],['Material',r=>esc(num(r.material))],['Conversion',r=>esc(num(r.conversion))],['In process',r=>'<b>'+esc(num(r.wip))+'</b>']],wipr.orders);
+  else h+='<p><button class="sec" data-a="wipview">Show work in process</button></p>';
+  return h}
+function ordDetail(){const o=od.order,S=can('mfg.stock'),F=can('mfg.floor'),live=o.status==='released'||o.status==='in_progress';
+  let h=`<h2>${esc(o.no)} · ${esc(o.product_name||o.product_id)} ${st(o.status)}</h2><div class="card">Quantity ${esc(num(o.qty))}, made ${esc(num(o.received_qty))}. Standard cost ${esc(num(o.std_total))} (material ${esc(num(o.std_material))}, operations ${esc(num(o.std_conversion))}, labour and overhead ${esc(num(o.std_applied))}). In process now: <b>${esc(num(o.wip))}</b>.`+(o.close_summary?`<br>Closed: actual ${esc(num(o.close_summary.actual_cost))}, variance <b>${esc(num(o.close_summary.variance))}</b>`:'')+
+    `<div class="acts" style="margin-top:8px">${o.status==='draft'&&can('mfg.approve')?`<button data-a="ordrel" data-id="${esc(o.id)}">Release</button>`:''}${(o.status==='draft'||o.status==='released')&&can('mfg.order')?`<button class="sec" data-a="ordcan" data-id="${esc(o.id)}">Cancel order</button>`:''}${live&&can('mfg.order')?`<button class="sec" data-a="ordcmp" data-id="${esc(o.id)}">Mark complete</button>`:''}${o.status==='completed'&&can('mfg.approve')?`<button data-a="ordcls" data-id="${esc(o.id)}">Close and settle variance</button>`:''}<button class="sec" data-a="openord" data-id="${esc(o.id)}">Refresh</button></div></div>`;
+  h+='<h2>Materials</h2>'+tbl([['Component',r=>esc(r.component)+' <span class="mu">'+esc(r.name||'')+'</span>'],['Needed',r=>esc(num(r.req_qty))],['Issued (net)',r=>esc(num(r.net_issued))],['Scrapped',r=>esc(num(r.scrapped_qty))]],od.lines);
+  if(live&&S)h+=`<div class="card"><div class="frm"><div><label for="x_c">Component</label><select id="x_c">${od.lines.map(l=>`<option>${esc(l.component)}</option>`).join('')}</select></div>${fld('x_q','Quantity',1,'n')}${fld('x_l','Location ID','')}${fld('x_t','Lot (if tracked)','')}${fld('x_r','Reason (returns, scrap, over-issue)','')}<button data-a="xissue">Issue</button><button class="sec" data-a="xreturn">Return</button><button class="sec" data-a="xscrap">Scrap</button></div></div>`;
+  h+='<h2>Operations</h2>'+tbl([['Op',r=>esc(r.seq)],['Name',r=>esc(r.name)+(r.outside?' <span class="mu">(outside)</span>':'')],['Work centre',r=>esc(r.workcentre)],['Status',r=>st(r.status)],['Good',r=>esc(num(r.good_qty))],['Hours',r=>esc(num(r.hours))],['',r=>!F||!live?'':r.outside?`<button class="sec" data-a="opsend" data-id="${esc(r.seq)}">Send out</button><button class="sec" data-a="oprecv" data-id="${esc(r.seq)}">Receive back</button>`:r.status==='pending'?`<button data-a="opstart" data-id="${esc(r.seq)}">Start</button><button class="sec" data-a="opskip" data-id="${esc(r.seq)}">Skip</button>`:r.status==='running'?`<button data-a="oprep" data-id="${esc(r.seq)}">Report</button><button class="sec" data-a="opfin" data-id="${esc(r.seq)}">Finish</button>`:'']],od.ops);
+  if(live&&S)h+=`<div class="card"><div class="frm">${fld('y_q','Finished quantity',od.order.qty,'n')}${fld('y_l','Put into location ID','')}${fld('y_t','Lot','')}${fld('y_r','Reason (only if over the order quantity)','')}<button data-a="xreceive">Receive finished goods</button></div><p class="mu">Receive into a quarantine location if the goods must wait for a quality check.</p></div>`;
+  h+='<h2>Ledger of this order</h2>'+tbl([['No.',r=>esc(r.no)],['Kind',r=>esc(r.kind)],['Item',r=>esc(r.product_id||'')],['Qty',r=>esc(num(r.qty))],['Value effect',r=>esc(num(r.amount))],['Why',r=>esc(r.reason||'')],['',r=>['conversion','subcon','scrap'].includes(r.kind)&&!r.reversal_of&&can('mfg.approve')&&live?`<button class="sec" data-a="txrev" data-id="${esc(r.id)}">Reverse</button>`:r.reversal_of?'<span class="mu">reversal</span>':'']],od.tx);
+  return h}
+const refOrd=async()=>{if(od)od=await api('GET','/orders/'+encodeURIComponent(od.order.id));L.orders=await api('GET','/orders')};
+const ask=(q)=>{const v=prompt(q);if(!v||!v.trim())throw new Error('That needs an answer');return v.trim()};
+const post=async(p,b,k)=>{await api('POST','/orders/'+encodeURIComponent(od.order.id)+p,b||{},k);await refOrd()};
 function render(){
   if(!SB||!C.key){app.innerHTML='<h1>Manufacturing engineering</h1><div class="card">This page is not set up yet (config.js).</div>';return}
   if(!token){app.innerHTML=`<h1>Manufacturing engineering</h1><form class="card" id="lf"><label for="un">Username</label><input id="un" autocomplete="username"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password"><label for="br">Branch ID (head office only)</label><input id="br" value="${esc(branch)}"><p><button>Sign in</button></p>${msg?`<div class="err" role="alert">${esc(msg)}</div>`:''}</form>`;
@@ -110,7 +130,7 @@ function render(){
   app.querySelectorAll('button[data-a]').forEach(b=>b.onclick=()=>run(b.dataset.a,b.dataset));
   app.querySelectorAll('select[data-a]').forEach(s=>s.onchange=()=>run(s.dataset.a,{id:s.dataset.id,v:s.value}))}
 function lines(){return [...document.querySelectorAll('#lines tr')].slice(1).map(tr=>{const o={};tr.querySelectorAll('[data-f]').forEach(i=>{if(i.value!=='')o[i.dataset.f]=i.value});return o})}
-async function load(){try{if(!user)user=await api('GET','/me');const want=tab==='plan'?['mps','demands','params']:tab==='mrp'?['mrp']:tab==='capacity'?['schedules','calendar']:tab==='machines'?['machines','workcentres']:tab==='routings'?['routings','workcentres']:tab==='audit'?['audit']:[tab==='workcentres'?'workcentres':tab];
+async function load(){try{if(!user)user=await api('GET','/me');const want=tab==='plan'?['mps','demands','params']:tab==='mrp'?['mrp']:tab==='capacity'?['schedules','calendar']:tab==='machines'?['machines','workcentres']:tab==='routings'?['routings','workcentres']:tab==='orders'?['orders']:tab==='audit'?['audit']:[tab==='workcentres'?'workcentres':tab];
   await Promise.all(want.map(async k=>{L[k]=await api('GET','/'+k)}));}catch(e){msg=e.message}render()}
 async function run(a,d){msg='';ok='';try{await ACT[a](d)}catch(e){msg=e.message}render()}
 const refreshOpen=async()=>{if(!open)return;const p=open.kind==='boms'?'/boms/versions/':'/routings/versions/';open.data=await api('GET',p+encodeURIComponent(open.id))};
@@ -118,6 +138,24 @@ function syncPl(){if(!pl||!document.getElementById('plines'))return;const ls=[..
 const plBody=()=>pl.lines.map(l=>({product:l.product_id,qty:l.qty,due:String(l.due).slice(0,10),demand_id:l.demand_id||undefined}));
 const refMps=async()=>{L.mps=await api('GET','/mps');if(pl){const k=pl.resv;pl=await api('GET','/mps/'+encodeURIComponent(pl.mps.id));pl.resv=k}};
 const ACT={
+ async neword(){const r=await api('POST','/orders',{product:val('q_p'),qty:val('q_q'),due:val('q_d')},uid());L.orders=await api('GET','/orders');od=r;ok='Order created as a draft.'},
+ async openord(d){od=await api('GET','/orders/'+encodeURIComponent(d.id))},
+ async ordrel(){await post('/release');ok='Order released.'},
+ async ordcan(){await post('/cancel',{reason:ask('Why is this order cancelled?')});ok='Order cancelled.'},
+ async ordcmp(){await post('/complete');ok='Order marked complete.'},
+ async ordcls(){await post('/close',{note:prompt('Note (optional)')||''});ok='Order closed. Variance posted.'},
+ async xissue(){await post('/issue',{component:val('x_c'),qty:val('x_q'),loc:val('x_l'),lot:val('x_t')||undefined,over_reason:val('x_r')||undefined},uid());ok='Material issued.'},
+ async xreturn(){await post('/return',{component:val('x_c'),qty:val('x_q'),loc:val('x_l'),lot:val('x_t')||undefined,reason:val('x_r')},uid());ok='Material returned.'},
+ async xscrap(){await post('/scrap',{component:val('x_c'),qty:val('x_q'),reason:val('x_r')},uid());ok='Scrap recorded.'},
+ async xreceive(){await post('/receive',{qty:val('y_q'),loc:val('y_l'),lot:val('y_t')||undefined,over_reason:val('y_r')||undefined},uid());ok='Finished goods received.'},
+ async opstart(d){await post('/ops/'+d.id+'/start');ok='Operation started.'},
+ async opfin(d){await post('/ops/'+d.id+'/finish');ok='Operation finished.'},
+ async opskip(d){await post('/ops/'+d.id+'/skip',{reason:ask('Why is this operation skipped?')});ok='Operation skipped.'},
+ async oprep(d){const good=ask('Good quantity made'),hours=ask('Hours worked');await post('/ops/'+d.id+'/report',{good,scrap:0,hours},uid());ok='Reported.'},
+ async opsend(d){const q=ask('Quantity sent out'),s=prompt('Supplier')||'';await post('/ops/'+d.id+'/subcon-send',{qty:q,supplier:s},uid());ok='Sent to the subcontractor.'},
+ async oprecv(d){const q=ask('Quantity received back'),f=prompt('Fee charged (0 if none)')||'0';await post('/ops/'+d.id+'/subcon-receive',{qty:q,fee:f},uid());ok='Received back.'},
+ async txrev(d){const reason=ask('Why is this entry reversed?');await api('POST','/orders/tx/'+encodeURIComponent(d.id)+'/reverse',{reason});await refOrd();ok='Entry reversed.'},
+ async wipview(){wipr=await api('GET','/wip')},
  async newdm(){await api('POST','/demands',{product:val('d_p'),qty:val('d_q'),due:val('d_d'),ref:val('d_r'),source:'order'},uid());L.demands=await api('GET','/demands');ok='Demand added.'},
  async candm(d){await api('POST','/demands/'+encodeURIComponent(d.id)+'/cancel',{});L.demands=await api('GET','/demands');ok='Demand cancelled.'},
  async newmps(){const r=await api('POST','/mps',{name:val('m_n')},uid());L.mps=await api('GET','/mps');pl=r;ok='Plan created. Add lines and save.'},
