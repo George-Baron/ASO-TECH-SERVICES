@@ -271,3 +271,6 @@ Audit correction first: the app already had a VAT return (date range or period, 
 
 ## Branch types
 - Warehouse or Shop per branch. Only the warehouse has Receiving Bay, zones and put-away; shops receive straight onto the Shop Floor. See docs/BRANCH_TYPES.md.
+
+## Stock overview
+- New Inventory > Overview tab: by product and by location/lot, filters, CSV export, balance check. See docs/STOCK_OVERVIEW.md.
