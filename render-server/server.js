@@ -4,9 +4,9 @@
 // It connects with the database connection string (DATABASE_URL), so keep it only in the host's environment settings.
 // UNTESTED on a real Render or Supabase account. Tested against a local Postgres with the project's SQL files.
 import http from 'node:http';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import pg from 'pg';
-import { mountWms } from './wms/index.js';
+import { mountWms, makeAlertCycle } from './wms/index.js';
 import { mountMfg } from './mfg/index.js';
 import {
   allowed, allowedActions, bearer, checkRefs, closed, dailyRemaining, escalated, requestFromProposal, safeEqual,
@@ -234,6 +234,7 @@ export async function tick() {
 /* ---------------- HTTP ---------------- */
 export function makeServer(opts = {}) {
   const wms = mountWms({ pool, env, readBody, verify: opts.wmsVerify });
+  const alertCycle = makeAlertCycle({ pool, env, createHmac, fetchImpl: opts.alertFetch, resolve: opts.alertResolve });
   const mfg = mountMfg({ pool, env, readBody, verify: opts.wmsVerify });
   return http.createServer(async (req, res) => {
     try {
@@ -250,7 +251,10 @@ export function makeServer(opts = {}) {
         if (parts[1] === 'engine') return J(res, 200, await runEngine());
         if (parts[1] === 'wms-agents') {   // runs the warehouse assistants for every branch; call from a cron every 15-60 minutes
           const { rows: br } = await q("select id from records where coll='branches' and not coalesce((data->>'del')::boolean,false)"); const out = {};
-          for (const b of br) { try { out[b.id] = (await q("select public.wms_agent_run('cron','agent',$1,null) as r", [b.id])).rows[0].r; } catch (e) { out[b.id] = { error: String(e.message).slice(0, 120) }; } }
+          for (const b of br) {
+            try { out[b.id] = (await q("select public.wms_agent_run('cron','agent',$1,null) as r", [b.id])).rows[0].r; } catch (e) { out[b.id] = { error: String(e.message).slice(0, 120) }; }
+            try { out[b.id] = { ...(out[b.id] || {}), alerts: await alertCycle(b.id) }; } catch (e) { out[b.id] = { ...(out[b.id] || {}), alerts: { error: String(e.message).slice(0, 120) } }; }
+          }
           return J(res, 200, { branches: out });
         }
         if (parts[1] === 'ai') {

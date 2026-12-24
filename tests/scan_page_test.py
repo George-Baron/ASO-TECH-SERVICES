@@ -17,6 +17,7 @@ EVIL = '<img src=x onerror="window.__x=1">Bolt'
 PRODUCTS = {'PKG-1': {'kind': 'package', 'package': {'id': 'PK1', 'no': 'PKG-1', 'status': 'closed', 'do_no': 'DO-1'}},
             'P1CODE': {'kind': 'product', 'product': {'id': 'P1', 'name': EVIL, 'sku': 'B1', 'track': ''}, 'units': 1},
             'MILK': {'kind': 'product', 'product': {'id': 'P2', 'name': 'Milk', 'sku': 'M', 'track': 'lot'}, 'units': 1, 'lot': 'L9', 'expiry': '2027-05-01'},
+            'PHONE': {'kind': 'product', 'product': {'id': 'P3', 'name': 'Phone', 'sku': 'PH', 'track': 'serial'}, 'units': 1},
             'LOC-A': {'kind': 'location', 'location': {'id': 'BIN1', 'name': 'A-01', 'type': 'bin', 'status': 'active'}},
             'LOC-B': {'kind': 'location', 'location': {'id': 'BIN2', 'name': 'A-02', 'type': 'bin', 'status': 'active'}}}
 state = {'batches': [], 'offline': False, 'refuse': False, 'logins': 0}
@@ -28,7 +29,7 @@ def wms(route):
     if hdr.get('authorization') != 'Bearer TOKEN123': return js({'error': 'Sign in first', 'code': 'WMS_UNAUTHENTICATED'}, 401)
     body = json.loads(req.post_data) if req.post_data else {}
     if path == '/me': return js({'id': 'u1', 'role': 'warehouse', 'branch': 'B1', 'name': 'Ada'})
-    if path == '/inbound/orders': return js([{'id': 'PO1', 'no': 'PO-1', 'items': [{'line': 0, 'p': 'P1', 'name': EVIL, 'sku': 'B1', 'track': '', 'q': 50, 'rec': 0}, {'line': 1, 'p': 'P2', 'name': 'Milk', 'sku': 'M', 'track': 'lot', 'q': 10, 'rec': 0}]}])
+    if path == '/inbound/orders': return js([{'id': 'PO1', 'no': 'PO-1', 'items': [{'line': 0, 'p': 'P1', 'name': EVIL, 'sku': 'B1', 'track': '', 'q': 50, 'rec': 0}, {'line': 1, 'p': 'P2', 'name': 'Milk', 'sku': 'M', 'track': 'lot', 'q': 10, 'rec': 0}, {'line': 2, 'p': 'P3', 'name': 'Phone', 'sku': 'PH', 'track': 'serial', 'qc': True, 'q': 5, 'rec': 0}]}])
     if path == '/inbound/waiting': return js([{'product': 'P1', 'pname': 'Bolt', 'lot': '', 'qty': 20, 'loc': 'RB'}])
     if path == '/inbound/suggest/P1': return js({'product': 'P1', 'loc': 'BIN1'})
     if path == '/locations': return js([{'id': 'BIN1', 'name': 'A-01'}, {'id': 'BIN2', 'name': 'A-02'}])
@@ -116,6 +117,14 @@ with sync_playwright() as p:
     chk('refused item is kept with the reason', '1 refused' in txt(), txt()); go('Waiting and refused'); chk('reason visible', 'At most 5 more' in txt())
     state['refuse'] = False; n0 = len(state['batches']); go('Send again'); pg.wait_for_timeout(400); chk('send again works', len(state['batches']) == n0 + 1 and 'Nothing waiting' in txt(), txt())
     go('Menu')
+    # serial numbers, quality-check note and pallet number on the receiving screen
+    go('Receive a delivery'); pg.wait_for_selector('text=PO-1'); go('Receive this order'); scan('PHONE')
+    chk('serial item asks for serial numbers and shows the quality note', pg.locator('#sn').count() == 1 and 'quarantine bin' in txt() and pg.locator('#pl').count() == 1, txt())
+    pg.fill('#sn', 'S1\nS2\nS1'); go('Add to this delivery'); chk('repeated serial refused on the phone', 'repeated' in txt(), txt())
+    pg.fill('#sn', 'S1\nS2'); pg.fill('#sn', 'S1\nS2'); pg.fill('#pl', '123'); go('Add to this delivery'); chk('short pallet number refused', '18 digits' in txt(), txt())
+    pg.fill('#sn', 'S1\nS2'); pg.fill('#pl', '061412340000000014'); go('Add to this delivery'); pg.fill('#dn', 'D7'); n0 = len(state['batches']); go('Post receipt'); pg.wait_for_timeout(500)
+    sent = [i for bt in state['batches'][n0:] for i in bt['items']]; ln = sent[-1]['body']['lines'][0] if sent else {}
+    chk('serials and pallet number are sent, quantity is the number of serials', ln.get('serials') == ['S1', 'S2'] and ln.get('accept') == 2 and ln.get('sscc') == '061412340000000014', sent)
     # put-away
     go('Put away'); pg.wait_for_selector('#sc'); scan('P1CODE'); t = txt(); chk('suggested bin shown', 'Suggested bin' in t and 'A-01' in t, t)
     scan('LOC-B'); chk('other bin warns', 'Not the suggested bin' in txt()); pg.fill('#qn', '15'); go('Confirm put-away'); pg.wait_for_timeout(300)

@@ -79,7 +79,8 @@ test('receive: refused cases change nothing (all or nothing)', async () => {
   await bad({ lines: [{ line: 0, accept: 5, reject: 1 }] }, 'WMS_REASON_REQUIRED', 'r3');
   await bad({ lines: [{ line: 1, accept: 5 }] }, 'WMS_LOT_REQUIRED', 'r4');
   await bad({ lines: [{ line: 0, accept: 5 }, { line: 1, accept: 5 }] }, 'WMS_LOT_REQUIRED', 'r5');   // first line valid, second not: nothing may post
-  await bad({ lines: [{ line: 2, accept: 1 }] }, 'WMS_UNSUPPORTED', 'r6'); await bad({ lines: [{ line: 3, accept: 1 }] }, 'WMS_UNSUPPORTED', 'r7');
+  await bad({ lines: [{ line: 2, accept: 1 }] }, 'WMS_NO_LOCATION', 'r6');   // needs a quality check but this branch has no quarantine location
+  await bad({ lines: [{ line: 3, accept: 1 }] }, 'WMS_SERIAL_COUNT', 'r7');   // serial-tracked goods need their serial numbers
   await bad({ lines: [{ line: 0, accept: -1 }] }, 'WMS_BAD_QTY', 'r8'); await bad({ lines: [{ line: 0, accept: 0 }] }, 'WMS_BAD_LINES', 'r9'); await bad({ lines: [{ line: 7, accept: 1 }] }, 'WMS_BAD_LINES', 'r10');
   await bad({ po: 'PO2', lines: [{ line: 0, accept: 1 }] }, 'WMS_PO_STATE', 'r11'); await bad({ po: 'zzz', lines: [{ line: 0, accept: 1 }] }, 'WMS_NO_PO', 'r12');
   assert.equal((await recv({ po: 'PO1', dn: 'D', lines: [{ line: 0, accept: 1 }] }, 'r13', 'sales')).status, 403);

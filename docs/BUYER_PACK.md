@@ -4,7 +4,7 @@
 One business system for a trading, warehousing and manufacturing company: point of sale (works offline), sales, purchasing, inventory, deliveries, accounting, HR, CRM, projects, online store and customer portal, a warehouse management layer (WMS) and a manufacturing layer. Web based, runs in a browser or phone, data in Supabase (Postgres), optional always-on server on Render.
 
 ## 2. What is new since the last pack
-**Warehouse management (10 phases):** bins and capacity, receiving against purchase orders, put-away, phone scanning with offline queue, wave picking with first-expiry-first-out reservations, packing and dispatch with proof of delivery, cross-dock and replenishment, blind counts with approval, returns and quarantine, a command centre with seven rule-based assistants (off / observe / suggest / auto).
+**Warehouse management (10 phases plus the gaps round):** serial and inspection receiving, pallets with SSCC, labels, carrier tracking links, alert inbox with webhook, draft credit notes from returns (manager approval by a second person). Original ten phases: bins and capacity, receiving against purchase orders, put-away, phone scanning with offline queue, wave picking with first-expiry-first-out reservations, packing and dispatch with proof of delivery, cross-dock and replenishment, blind counts with approval, returns and quarantine, a command centre with seven rule-based assistants (off / observe / suggest / auto).
 
 **Manufacturing (5 phases):**
 1. Engineering: versioned bills of materials and routings, maker-checker approval, work centres, machines, change control, import of old BOMs as version 1.
@@ -33,7 +33,7 @@ One business system for a trading, warehousing and manufacturing company: point 
 Everything above is **proven on a local test environment**. It is **not yet proven** on the live Supabase project, a live Render server, or real phones and tablets. Before calling it production-proven the owner must: run the SQL files on live Supabase; deploy Render with secrets; run the release checklist with real data including a restore drill; test on at least two real phones/tablets with signal loss; run the real-system checklist.
 
 ## 6. Known limits
-- Warehouse: serial-number and inspection receiving, pallets (SSCC), label printing, carrier links and signature capture not built; returns do not raise credit notes automatically.
+- Warehouse: no live carrier connections, no email or SMS alerts (webhook only), no direct printer drivers (browser print and ZPL file), no signature capture.
 - Manufacturing: standard costing only; OEE is an estimate from reported data (no machine sensing); no supplier quality scoring, statistical process control or calibration; factories are branches, not separate tenants.
 - Platform: no standalone/offline-install mode for the whole ERP, no webhooks or API keys for outside parties yet, no statutory payroll rules, report builder is read-only with browser-saved definitions (see REPORT_BUILDER.md), no demand forecasting beyond recent-rate rules, main app is one large file (splitting approved, not done).
 - Speed numbers are from a laptop-class database, not Supabase's hosted tiers.

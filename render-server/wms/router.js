@@ -119,6 +119,38 @@ export function makeRouter({ authenticate, services, readBody }) {
         if (r[1] === 'suggest' && r[2] && m === 'GET') return J(res, 200, await services.putawaySuggest(u, decodeURIComponent(r[2]), url.searchParams.get('qty')));
         if (r[1] === 'putaway' && m === 'POST') return J(res, 200, await services.putaway(u, await body(), req.headers['idempotency-key']));
       }
+      if (r[0] === 'inspections') {
+        if (!r[1] && m === 'GET') return J(res, 200, await services.inspections(u, url.searchParams.get('status')));
+        if (r[1] === 'decide' && m === 'POST') return J(res, 200, await services.inspectDecide(u, await body(), req.headers['idempotency-key']));
+      }
+      if (r[0] === 'pallets') {
+        if (!r[1] && m === 'GET') return J(res, 200, await services.pallets(u, url.searchParams.get('status')));
+        if (!r[1] && m === 'POST') return J(res, 200, await services.palletCreate(u));
+        if (r[1] && !r[2] && m === 'GET') return J(res, 200, await services.palletGet(u, decodeURIComponent(r[1])));
+        if (r[1] && r[2] === 'add' && m === 'POST') return J(res, 200, await services.palletAdd(u, decodeURIComponent(r[1]), await body()));
+        if (r[1] && r[2] === 'remove' && m === 'POST') return J(res, 200, await services.palletRemove(u, decodeURIComponent(r[1]), await body()));
+        if (r[1] && r[2] === 'close' && m === 'POST') return J(res, 200, await services.palletClose(u, decodeURIComponent(r[1]), await body()));
+        if (r[1] && r[2] === 'cancel' && m === 'POST') return J(res, 200, await services.palletCancel(u, decodeURIComponent(r[1])));
+      }
+      if (r[0] === 'shipments' && r[1] && r[2] === 'pallet' && m === 'POST') return J(res, 200, await services.shipmentAddPallet(u, decodeURIComponent(r[1]), await body()));
+      if (r[0] === 'shipments' && r[1] && r[2] === 'unpallet' && m === 'POST') return J(res, 200, await services.shipmentRemovePallet(u, decodeURIComponent(r[1]), await body()));
+      if (r[0] === 'shipments' && r[1] && r[2] === 'track' && m === 'POST') return J(res, 200, await services.shipmentTrack(u, decodeURIComponent(r[1]), await body()));
+      if (r[0] === 'shipments' && r[1] && r[2] === 'tracking' && m === 'GET') return J(res, 200, await services.shipmentTracking(u, decodeURIComponent(r[1])));
+      if (r[0] === 'carriers') {
+        if (!r[1] && m === 'GET') return J(res, 200, await services.carriers(u));
+        if (!r[1] && m === 'POST') return J(res, 200, await services.carrierSave(u, await body()));
+      }
+      if (r[0] === 'alerts') {
+        if (!r[1] && m === 'GET') return J(res, 200, await services.alerts(u, url.searchParams.get('open')));
+        if (r[1] === 'rule' && m === 'GET') return J(res, 200, await services.alertRule(u));
+        if (r[1] === 'rule' && m === 'POST') return J(res, 200, await services.alertRuleSave(u, await body()));
+        if (r[1] && r[2] === 'ack' && m === 'POST') return J(res, 200, await services.alertAck(u, decodeURIComponent(r[1])));
+      }
+      if (r[0] === 'credit-notes') {
+        if (!r[1] && m === 'GET') return J(res, 200, await services.creditNotes(u, url.searchParams.get('status')));
+        if (r[1] === 'decide' && m === 'POST') return J(res, 200, await services.creditDecide(u, await body(), req.headers['idempotency-key']));
+      }
+      if (r[0] === 'labels' && r[1] && r[2] && m === 'GET') return J(res, 200, await services.label(u, decodeURIComponent(r[1]), decodeURIComponent(r[2]), url.searchParams.get('format')));
       if (r[0] === 'moves' && m === 'POST') return J(res, 200, await services.postMove(u, await body(), req.headers['idempotency-key']));
       if (r[0] === 'scan' && r[1] === 'resolve' && m === 'POST') return J(res, 200, await services.resolve(u, await body()));
       if (r[0] === 'batch' && m === 'POST') return J(res, 200, await services.batch(u, await body()));

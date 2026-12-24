@@ -141,7 +141,7 @@ const SCREENS={
   if(!st.po)return top('Receive')+(st.orders.map(o=>`<div class="card"><b>${esc(o.no)}</b><div class="mu">${o.items.length} lines</div><button data-go="pickPO" data-arg="${esc(o.id)}">Receive this order</button></div>`).join('')||'<p class="mu">No open orders.</p>');
   const o=st.po;let h=top('Receive '+o.no)+scanBox('sc','Scan each item');
   h+=`<div class="card">${o.items.map(i=>{const got=(st.got[i.line]||{}).n||0;return `<div class="row"><span>${esc(i.name)}<div class="mu">${esc(i.sku)} · ordered ${esc(i.q)} · before ${esc(i.rec)}</div></span><b class="${got?'good':''}">${esc(got)}</b></div>`}).join('')}</div>`;
-  if(st.cur){const i=st.cur;h+=`<div class="card"><b>${esc(i.name)}</b><label for="qn">Quantity accepted</label><input id="qn" type="number" inputmode="decimal" value="${esc(st.units||1)}">${i.track==='lot'?`<label for="lt">Lot number</label><input id="lt" value="${esc(st.lot||'')}"><label for="ex">Expiry date</label><input id="ex" type="date" value="${esc(st.exp||'')}">`:''}<button data-go="add">Add to this delivery</button></div>`}
+  if(st.cur){const i=st.cur;h+=`<div class="card"><b>${esc(i.name)}</b><label for="qn">Quantity accepted</label><input id="qn" type="number" inputmode="decimal" value="${esc(st.units||1)}">${i.track==='lot'?`<label for="lt">Lot number</label><input id="lt" value="${esc(st.lot||'')}"><label for="ex">Expiry date</label><input id="ex" type="date" value="${esc(st.exp||'')}">`:''}${i.track==='serial'?`<label for="sn">Serial numbers, one per line (the quantity is the number of lines)</label><textarea id="sn" rows="4" style="width:100%;font:inherit"></textarea>`:''}${i.qc?`<div class="mu">This item needs a quality check. It goes to the quarantine bin until a manager inspects it.</div>`:''}<label for="pl">Pallet number (SSCC), if it came on a labelled pallet</label><input id="pl" inputmode="numeric" placeholder="optional, 18 digits"><button data-go="add">Add to this delivery</button></div>`}
   h+=`<label for="dn">Supplier delivery note number</label><input id="dn" value="${esc(st.dn||'')}"><button data-go="post" ${Object.keys(st.got).length?'':'disabled'}>Post receipt</button>`;return h},
  putaway(){
   if(!st.rows)return top('Put away')+'<p class="mu">Loading…</p>';
@@ -243,10 +243,13 @@ const GO={
   try{const r=await api('POST','/picking/confirm',body,key);st.done[l.id]=1;st.binOk=st.itemOk=false;msg=r.short?'Short by '+r.short+(r.reallocated?'. The rest was found in another bin.':'. No other stock: tell your supervisor.'):'';
    if(r.short&&r.reallocated||r.order_complete)await loadLines(st.q);render()}
   catch(e){if(!e.offline)return say(e.message);Q.push({id:key,op:'pick',body,label:'Pick '+l.pname+' from '+l.loc_name,state:'pending',err:''});saveQ();st.done[l.id]=1;st.binOk=st.itemOk=false;render()}},
- add(){const i=st.cur,n=+document.getElementById('qn').value;if(!(n>0))return say('Enter a quantity above zero.');
-  const g={n,line:i.line};if(i.track==='lot'){g.lot=document.getElementById('lt').value.trim();g.expiry=document.getElementById('ex').value;if(!g.lot)return say('Enter the lot number.')}
-  st.dn=(document.getElementById('dn')||{}).value||st.dn;const old=st.got[i.line];if(old&&old.lot===g.lot)g.n+=old.n;st.got[i.line]=g;st.cur=null;msg='';render()},
- post(){const dn=document.getElementById('dn').value.trim();const lines=Object.values(st.got).map(g=>({line:g.line,accept:g.n,lot:g.lot,expiry:g.expiry||undefined}));
+ add(){const i=st.cur;let n=+document.getElementById('qn').value;let sn=null;
+  if(i.track==='serial'){sn=document.getElementById('sn').value.split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean);if(!sn.length)return say('Enter the serial numbers, one per line.');if(new Set(sn).size!==sn.length)return say('A serial number is repeated.');n=sn.length}
+  if(!(n>0))return say('Enter a quantity above zero.');
+  const pl=(document.getElementById('pl')||{}).value||'';if(pl.trim()&&!/^\d{18}$/.test(pl.trim()))return say('A pallet number has 18 digits. Scan it again.');
+  const g={n,line:i.line};if(sn)g.serials=sn;if(pl.trim())g.sscc=pl.trim();if(i.track==='lot'){g.lot=document.getElementById('lt').value.trim();g.expiry=document.getElementById('ex').value;if(!g.lot)return say('Enter the lot number.')}
+  st.dn=(document.getElementById('dn')||{}).value||st.dn;const old=st.got[i.line];if(old&&old.lot===g.lot){g.n+=old.n;if(g.serials)g.serials=(old.serials||[]).concat(g.serials)}st.got[i.line]=g;st.cur=null;msg='';render()},
+ post(){const dn=document.getElementById('dn').value.trim();const lines=Object.values(st.got).map(g=>({line:g.line,accept:g.n,lot:g.lot,expiry:g.expiry||undefined,serials:g.serials,sscc:g.sscc}));
   enqueue('receive',{po:st.po.id,dn,lines},'Receive '+st.po.no+' ('+lines.length+' lines)');set('home')},
  confirm(){const q=+document.getElementById('qn').value;if(!(q>0))return say('Enter a quantity above zero.');
   if(mode==='putaway'){enqueue('putaway',{product:st.item.product,lot:st.item.lot,qty:q,to:st.to.id},'Put away '+st.item.pname+' to '+st.to.name)}

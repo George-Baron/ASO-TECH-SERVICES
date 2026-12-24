@@ -265,3 +265,6 @@ Audit correction first: the app already had a VAT return (date range or period, 
 
 ## Report builder
 - New read-only page reports.html (filters, grouping, totals, names, CSV, saved reports). See docs/REPORT_BUILDER.md. Added to the release gate and escape scan.
+
+## WMS gaps (migration 010)
+- Serial and inspection receiving, pallets with SSCC, labels (SVG and ZPL), carrier tracking links, alert inbox with signed webhook, draft credit notes from returns, new warehouse_plus.html page. See docs/WMS_PHASE11_GAPS.md.

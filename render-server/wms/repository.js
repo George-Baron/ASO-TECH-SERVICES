@@ -82,7 +82,7 @@ export function makeRepo(pool) {
         on conflict (id) do update set last_seen = now(), branch_id = excluded.branch_id, user_id = excluded.user_id, name = coalesce(nullif(excluded.name,''), wms_device.name),
         ops_ok = wms_device.ops_ok + excluded.ops_ok, ops_failed = wms_device.ops_failed + excluded.ops_failed`, [d.id, d.branch, d.user, String(d.name || '').slice(0, 40), d.ok || 0, d.failed || 0]);
     },
-    async productNames(ids) { const { rows } = await q("select id, data->>'name' as name, data->>'sku' as sku, coalesce(data->>'track','') as track from public.records where coll='products' and id = any($1)", [ids]); return rows; },
+    async productNames(ids) { const { rows } = await q("select id, data->>'name' as name, data->>'sku' as sku, coalesce(data->>'track','') as track, coalesce((data->>'qc')::boolean,false) as qc from public.records where coll='products' and id = any($1)", [ids]); return rows; },
     // Picking
     async reserve(u, key, doId) { const { rows } = await q('select public.wms_reserve($1,$2,$3,$4,$5) as r', [key, u.id, u.role, u.branch, doId]); return rows[0].r; },
     async waveCreate(u, key, dos) { const { rows } = await q('select public.wms_wave_create($1,$2,$3,$4,$5) as r', [key, u.id, u.role, u.branch, dos]); return rows[0].r; },

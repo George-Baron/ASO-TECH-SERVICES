@@ -2,7 +2,7 @@
 import re,sys
 FIELDS='name|title|note|memo|address|phone|email|label|why|descr|city|byName|reason|txt|desc|ref'
 bad=[]
-for f in ['index.html','store.html','portal.html','apply.html','reports.html']:
+for f in ['index.html','store.html','portal.html','apply.html','reports.html','warehouse_plus.html']:
     for n,line in enumerate(open(f,encoding='utf8').read().split('\n'),1):
         for m in re.finditer(r"\$\{\s*([A-Za-z_][A-Za-z_0-9]*\.(?:%s))\s*\}"%FIELDS,line):
             ctx=line[max(0,m.start()-60):m.end()+10]

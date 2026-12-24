@@ -64,7 +64,7 @@ export function makeServices(repo) {
     async openOrders(u) {
       inBranch(u); guard(u, 'po.receive'); const os = await repo.openOrders(u.branch);
       const names = new Map((await repo.productNames([...new Set(os.flatMap((o) => (o.lines || []).map((l) => l.p)))])).map((p) => [p.id, p]));
-      return os.map((o) => ({ ...o, items: (o.lines || []).map((l, i) => ({ line: i, p: l.p, name: (names.get(l.p) || {}).name || '?', sku: (names.get(l.p) || {}).sku || '', track: (names.get(l.p) || {}).track || '', q: l.q, rec: l.rec || 0 })) }));
+      return os.map((o) => ({ ...o, items: (o.lines || []).map((l, i) => ({ line: i, p: l.p, name: (names.get(l.p) || {}).name || '?', sku: (names.get(l.p) || {}).sku || '', track: (names.get(l.p) || {}).track || '', qc: !!(names.get(l.p) || {}).qc, q: l.q, rec: l.rec || 0 })) }));
     },
     async receive(u, body, key) {
       inBranch(u); guard(u, 'po.receive');
