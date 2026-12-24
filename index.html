@@ -126,6 +126,8 @@ const tx=p=>p.tax??S.settings.taxRate;
 const lc=l=>l.c*(1-(l.d||0)/100);
 const locName=id=>(getById('locations',id)||{name:id}).name;
 const locOf=(type,b)=>S.locations.find(l=>l.branchId===(b||cur())&&l.type===type);
+const isWH=b=>{const x=S.branches.find(y=>y.id===(b||cur()));return !!(x&&x.kind==='warehouse')};/* only a Warehouse branch has a receiving bay, zones and put-away; a Shop branch receives straight onto its Shop Floor */
+const recLoc=b=>isWH(b)?locOf('receiving',b):(locOf('shop',b)||locOf('receiving',b));
 const touch=o=>(o.u=now(),o);
 /* Paid and credited amounts per document, grouped once and remembered until a payment or return is added (otherwise every invoice rescans every payment). */
 const sumIdx=(get,key,val)=>{let m=null,a=null,n=-1,last='';const f=k=>{const arr=get(),l=arr.length?arr[arr.length-1].id:'';if(m===null||a!==arr||n!==arr.length||last!==l){m=new Map();for(const x of arr){const kk=key(x);m.set(kk,(m.get(kk)||0)+val(x))}a=arr;n=arr.length;last=l}return m.get(k)||0};f.bust=()=>{m=null};return f};
@@ -583,7 +585,7 @@ const IMP={
    const d=r.date||today();if(!/^\d{4}-\d{2}-\d{2}$/.test(d))e.push('date must be YYYY-MM-DD');else try{chkPeriod(d)}catch(x){e.push('period closed')}return e},
   apply(rows){const ref=nextNo('OPN');let val=0;const T=tot();
    rows.forEach(r=>{const p=S.products.find(x=>x.sku===r.sku),q=+r.quantity,c=r.unit_cost===''?p.cost:+r.unit_cost,
-    loc=(S.locations.find(l=>l.branchId===cur()&&l.name.toLowerCase()===(r.location||'').toLowerCase())||locOf('shop')||locOf('receiving')||S.locations.find(l=>l.branchId===cur())).id;
+    loc=(S.locations.find(l=>l.branchId===cur()&&l.name.toLowerCase()===(r.location||'').toLowerCase())||locOf('shop')||recLoc()||S.locations.find(l=>l.branchId===cur())).id;
     const old=Math.max(0,totalQty(p.id));p.cost=r2((old*p.cost+q*c)/(old+q));p.u=now();mv(p.id,loc,q,'opening',ref,c,cleanLot(r.lot));val+=q*c});
    val=r2(val);je(ref,'Opening stock',[{acc:'1200',dr:val},{acc:'3000',cr:val}],{date:rows[0].date||today()});return rows.length+' lines, value '+money(val)}},
  balances:{label:'Opening account balances',perm:'je.manual',cols:['account','debit','credit','date'],sample:[['1000','500000','0',''],['3000','0','500000','']],
@@ -772,7 +774,7 @@ function retForm(srcType,id){if(!need('return.make'))return;let src,lines,cid;
    items.push({i,p:l.p,q:k,net:r2(l.net*f),tax:r2(l.tax*f),g:r2(l.g*f),cost:r2(l.cost*k),rv:r2((l.rv||0)*f)})});
   if(!items.length)return alert('Enter a quantity to return');
   const o={reason:$('#rr').value,restock:$('#rs').value,method:$('#rm').value},total=r2(items.reduce((a,x)=>a+x.net+x.tax,0));
-  const loc=srcType==='sale'?locOf('shop'):locOf('receiving');if(o.restock!=='damaged'&&!loc)return alert('No location to put the goods back (SHOP FLOOR / RECEIVING BAY).');
+  const loc=srcType==='sale'?locOf('shop'):recLoc();if(o.restock!=='damaged'&&!loc)return alert('No location to put the goods back (SHOP FLOOR / RECEIVING BAY).');
   const run=u=>{try{retDone(postCustReturn(src,srcType,cid,items,o,u))}catch(e){alert(e.message)}};
   if(total>S.settings.refundAbove&&!can('return.approve'))approve('return.approve',run);else run(null)};
  const mopts=srcType==='sale'?[['1000','Refund in cash'],['1010','Refund to bank / card'],['2300','Store credit (new gift card)']]:[['credit','Credit note only (settle later)'],['1000','Refund in cash'],['1010','Refund to bank']];
@@ -784,7 +786,7 @@ function postCustReturn(src,srcType,cid,items,o,appr){
  const r={id:nid('R'),no:nextNo('RTN'),kind:'cust',branchId:cur(),date:today(),t:now(),srcType,srcId:src.id,srcNo:src.no,partnerId:cid||'P_walkin',lines:items,net,tax,total,reason:o.reason,restock:o.restock,method:o.method,by:U.id,byName:U.name,apprBy:appr&&appr.id!==U.id?appr.name:'',docKind:srcType==='inv'?'inv':'',docId:srcType==='inv'?src.id:'',credit:srcType==='inv'?total:0,u:now()};
  S.returns.push(r);bustSums();
  items.forEach(x=>{x.lots=retLots(src,srcType,x)});
- if(o.restock!=='damaged'){const loc=srcType==='sale'?locOf('shop'):locOf('receiving');items.forEach(x=>x.lots.forEach(y=>{mv(x.p,loc.id,y.q,'return',r.no,x.cost/x.q,y.lot);if(o.restock==='inspect')qcHold(x.p,y.q,y.lot,r.no,'',loc.id,x.cost/x.q)}))}
+ if(o.restock!=='damaged'){const loc=srcType==='sale'?locOf('shop'):recLoc();items.forEach(x=>x.lots.forEach(y=>{mv(x.p,loc.id,y.q,'return',r.no,x.cost/x.q,y.lot);if(o.restock==='inspect')qcHold(x.p,y.q,y.lot,r.no,'',loc.id,x.cost/x.q)}))}
  const rm=rmaFor(src);if(rm){rm.status='used';rm.ret=r.no;r.rma=rm.no;touch(rm)}
  let cp=0;if(srcType==='sale'&&src.invId){const iv=getById('invoices',src.invId);if(iv){cp=r2(Math.min(total,Math.max(0,invDue(iv))));if(cp>0){r.docKind='inv';r.docId=iv.id;r.credit=cp;bustSums()}}}
  const L=[{acc:'4020',dr:net},{acc:'2200',dr:tax},srcType==='sale'?{acc:o.method,cr:r2(total-cp)}:{acc:'1100',cr:total}];if(cp>0)L.push({acc:'1100',cr:cp});
@@ -1218,7 +1220,7 @@ function posAlloc(av,p,q){const parts=[];let n=q;const t0=today();
  if(n>0)parts.push({lot:'',q:n});return parts}
 
 /* receiving */
-function postReceipt(o,plan){const rec=locOf('receiving');if(!rec)throw new Error('No RECEIVING BAY location. Add one in Settings.');let val=0;
+function postReceipt(o,plan){const rec=recLoc();if(!rec)throw new Error('No RECEIVING BAY location. Add one in Settings.');let val=0;
  for(const {l,parts} of plan)for(const x of parts){const rc=recallHit(l.p,x.lot||'');if(rc)throw new Error(prod(l.p).name+(x.lot?' lot '+x.lot:'')+' is under an open recall ('+(rc.no||'recall')+') and cannot be received. Close the recall first, or receive a different lot.')}
  plan.forEach(({l,n,parts})=>{const p=prod(l.p),T=Math.max(totalQty(l.p),0),c=lc(l);p.cost=r2((T*p.cost+n*c)/(T+n));p.u=now();
   parts.forEach(x=>{if(x.lot&&!S.lots.some(z=>z.p===l.p&&z.no===x.lot))S.lots.push({id:nid('LT'),p:l.p,no:x.lot,exp:x.exp||'',recv:today(),po:o.no,u:now()});mv(l.p,rec.id,x.q,'receipt',o.no,c,x.lot);if(p.qc)qcHold(l.p,x.q,x.lot,o.no,o.vendorId,rec.id,c)});
@@ -1308,7 +1310,7 @@ function xfSend(){if(!need('xfer'))return;const to=$('#xf_to').value;if(!xfDraft
  catch(e){S.moves.length=n0;S.journals.length=j0;alert(e.message)}}
 async function xfRecv(id,opts){if(!need('xfer'))return;if(CLOUD&&navigator.onLine){try{await pullNow(true)}catch(e){}}
  const x=getById('xfers',id);if(!x)return;if(x.status!=='sent')return alert('This transfer is already '+x.status+'.');if(x.to!==cur())return alert('Only '+brName(x.to)+' can receive this transfer.');
- const rec=locOf('receiving')||S.locations.find(l=>l.branchId===cur());if(!rec)return alert('This branch has no storage location. Add one in Settings.');
+ const rec=recLoc()||S.locations.find(l=>l.branchId===cur());if(!rec)return alert('This branch has no storage location. Add one in Settings.');
  if(!opts&&!confirm('Receive '+x.no+' from '+brName(x.from)+' into '+rec.name+'?'))return;
  const n0=S.moves.length,j0=S.journals.length;
  try{if(!opts){x.lines.forEach(l=>mv(l.p,rec.id,l.q,'xfer-in',x.no,l.cost,l.lot));je(x.no,'Transfer received from '+brName(x.from),[{acc:'1200',dr:x.val},{acc:'1250',cr:x.val}]);
@@ -1326,12 +1328,16 @@ async function xfCancel(id){if(!need('xfer'))return;if(CLOUD&&navigator.onLine){
  try{x.lines.forEach(l=>mv(l.p,l.loc,l.q,'xfer-cancel',x.no,l.cost,l.lot));je(x.no,'Transfer cancelled',[{acc:'1200',dr:x.val},{acc:'1250',cr:x.val}]);
   x.status='cancelled';touch(x);log('transfer cancelled',x.no);save();render();if(CLOUD)pushNow()}
  catch(e){S.moves.length=n0;S.journals.length=j0;alert(e.message)}}
-function putawayAll(){if(!need('stock.move'))return;const rec=locOf('receiving');if(!rec)return alert('No RECEIVING BAY location.');
+function putawayAll(){if(!need('stock.move'))return;if(!isWH())return alert('Put-away only happens in the warehouse. This branch is a shop: stock goes straight to the Shop Floor.');const rec=locOf('receiving');if(!rec)return alert('No RECEIVING BAY location.');
  const m=lotStock(cur()),jobs=[],skip=[];
  for(const k in m){const [l,p,lot]=k.split('|'),q=r3(m[k]);if(l!==rec.id||q<=0)continue;const to=suggestLoc(p);if(!to){skip.push(prod(p).name);continue}jobs.push({p,lot,q,to})}
  if(!jobs.length)return alert(skip.length?'No suggested location for: '+skip.join(', ')+'. Add a putaway rule or a free storage location.':'Nothing waiting for putaway.');
  if(!confirm('Put away '+jobs.length+' line(s) to their suggested locations?'+(skip.length?'\n\nNo location found for: '+skip.join(', '):'')))return;
  const ref=nextNo('TR');jobs.forEach(j=>{mv(j.p,rec.id,-j.q,'transfer',ref,0,j.lot);mv(j.p,j.to,j.q,'transfer',ref,0,j.lot)});log('putaway',ref+' '+jobs.length+' lines');save();render()}
+function sweepToShop(){if(!need('stock.move'))return;const rec=locOf('receiving'),shop=locOf('shop');if(!rec||!shop)return alert('This branch needs a Shop Floor location.');
+ const m=lotStock(cur()),jobs=[];for(const k in m){const [l,p,lot]=k.split('|'),q=r3(m[k]);if(l===rec.id&&q>0)jobs.push({p,lot,q})}
+ if(!jobs.length)return alert('Nothing is left in the Receiving Bay.');if(!confirm('Move '+jobs.length+' line(s) from the Receiving Bay to the Shop Floor?'))return;
+ const ref=nextNo('TR');jobs.forEach(j=>{mv(j.p,rec.id,-j.q,'transfer',ref,0,j.lot);mv(j.p,shop.id,j.q,'transfer',ref,0,j.lot)});log('moved to shop floor',ref+' '+jobs.length+' lines');save();render()}
 function ruleForm(){if(!need('putaway.edit'))return;
  openForm('New putaway rule',[{k:'p',label:'Product (leave blank to use a category)',type:'select',opts:[['','—']].concat(prodOpts())},{k:'cat',label:'Category (if no product)'},{k:'loc',label:'Put in location',type:'select',opts:locOpts(['storage'])},{k:'cap',label:'Max units of the product at this location (0 = no limit)',type:'number',val:0},{k:'prio',label:'Priority (lower runs first)',type:'number',val:10}],o=>{
   if(!o.p&&!o.cat.trim())throw new Error('Choose a product or enter a category');if(o.p&&o.cat.trim())throw new Error('Use either a product or a category, not both');if(!o.loc)throw new Error('Choose a location');
@@ -1450,7 +1456,8 @@ function stockPage(){if((invTab==='price'&&!can('prod.edit'))||(invTab==='xfer'&
  const hist=lastN(S.moves,inS,40).map(m=>`<tr><td>${m.date}</td><td>${esc(prod(m.p).name)}</td><td>${esc(m.lot||'')}</td><td>${esc(locName(m.loc))}</td><td>${m.q>0?'+':''}${+m.q.toFixed(3)}</td><td>${m.type}</td><td>${esc(m.ref||'')}</td></tr>`).join('');
  const rr=can('po.create')?reorderRows():[],pr=S.putrules.filter(r=>r.branchId===cur()),cn=S.counts.filter(inS).sort((a,b)=>b.t-a.t).slice(0,8);
  return `<h2>Inventory</h2>${ro()}${tabs}<div class="tb">${search('Search product or lot')}${B('stock.move','<button onclick="xferForm()">Transfer</button>')}${B('stock.adjust','<button class="b2" onclick="adjForm()">Stock count / adjust</button><button class="b2" onclick="countForm()">Cycle count</button>')}</div>
- ${wait.length?`<div class="pn"><h3>Waiting for putaway (Receiving Bay)</h3><div class="tb">${B('stock.move','<button onclick="putawayAll()">Put away all to suggested locations</button>')}</div><div class="tw"><table>${wait.map(w=>{const sug=suggestLoc(w.p);return `<tr><td>${esc(prod(w.p).name)}</td><td>${lotLabel(w.p,w.lot)}</td><td>${w.q}</td><td class="mu">${sug?'suggested: '+esc(locName(sug)):'no suggestion'}</td><td class="ra">${B('stock.move',`<button class="sm" onclick="xferForm('${w.p}','${rec.id}','${w.lot}')">Put away</button>`)}</td></tr>`}).join('')}</table></div></div>`:''}
+ ${wait.length&&!isWH()?`<div class="pn"><h3>Old stock left in the Receiving Bay</h3><p class="mu">This branch is a shop, so there is no put-away. Move this stock to the Shop Floor once.</p><div class="tb">${B('stock.move','<button onclick="sweepToShop()">Move all to Shop Floor</button>')}</div><div class="tw"><table>${wait.map(w=>`<tr><td>${esc(prod(w.p).name)}</td><td>${lotLabel(w.p,w.lot)}</td><td>${w.q}</td></tr>`).join('')}</table></div></div>`:''}
+ ${wait.length&&isWH()?`<div class="pn"><h3>Waiting for putaway (Receiving Bay)</h3><div class="tb">${B('stock.move','<button onclick="putawayAll()">Put away all to suggested locations</button>')}</div><div class="tw"><table>${wait.map(w=>{const sug=suggestLoc(w.p);return `<tr><td>${esc(prod(w.p).name)}</td><td>${lotLabel(w.p,w.lot)}</td><td>${w.q}</td><td class="mu">${sug?'suggested: '+esc(locName(sug)):'no suggestion'}</td><td class="ra">${B('stock.move',`<button class="sm" onclick="xferForm('${w.p}','${rec.id}','${w.lot}')">Put away</button>`)}</td></tr>`}).join('')}</table></div></div>`:''}
  ${rr.length?`<div class="pn"><h3>Replenishment (below reorder level)</h3><div class="tw"><table id="rp"><tr><th></th><th>Product</th><th>On hand</th><th>On order</th><th>Min / max</th><th>Vendor</th><th>Order qty</th></tr>${rr.map(r=>`<tr data-p="${r.p.id}"><td><input type="checkbox" class="rk" style="width:auto" checked></td><td>${esc(r.p.name)}</td><td>${r.on}</td><td>${r.inc}</td><td>${r.p.reorder} / ${r.p.max||'auto'}</td><td>${r.p.vendor?esc(pn(r.p.vendor)):'<span class="low">none set</span>'}</td><td><input class="rn dn" type="number" step="any" value="${r.need}"></td></tr>`).join('')}</table></div><div class="ac"><button onclick="makeReorder()">Create RFQs</button></div></div>`:''}
  <div class="tw pn"><table><tr><th>SKU</th><th>Product</th><th>On hand</th><th>Value</th><th>By location</th></tr>${rows||'<tr><td colspan="5" class="mu">No products.</td></tr>'}</table>${allS.length>stockLim?`<p class="mu" style="padding:8px">Showing ${stockLim} of ${allS.length}. Search to narrow the list, or <a href="#" onclick="stockLim+=500;render();return false">show 500 more</a>.</p>`:''}</div>
  ${lots.length?`<div class="pn"><h3>Lots &amp; serials</h3><div class="tw"><table><tr><th>Product</th><th>Lot / serial</th><th>Qty</th><th>Expiry</th><th></th><th>Where</th></tr>${lots.map(r=>`<tr><td>${esc(prod(r.p).name)}</td><td>${esc(r.lot)||'<span class="mu">no lot</span>'}</td><td class="${r.q<0?'low':''}">${r.q}</td><td>${r.exp||''}</td><td>${r.exp?expTag(r.exp):''}</td><td class="mu">${esc(r.locs.join(' · '))}</td></tr>`).join('')}</table></div></div>`:''}
@@ -1719,7 +1726,7 @@ function mfgDone(mo,scrap,lot,lab,ovh){
  if(mo.status!=='confirmed')throw new Error('Confirm the order before completing it.');if(mo.branchId!==cur())throw new Error('This order belongs to another branch. Complete it on that branch.');
  const fp=prod(mo.p);if(fp.track==='serial')throw new Error('Serial-tracked finished goods are not supported in manufacturing yet.');
  lot=cleanLot(lot);if(fp.track==='lot'&&!lot)throw new Error('Enter a lot number for the finished product.');
- const rec=locOf('receiving');if(!rec)throw new Error('No RECEIVING BAY location. Add one in Settings.');
+ const rec=recLoc();if(!rec)throw new Error('No RECEIVING BAY location. Add one in Settings.');
  chkPeriod(today());
  const plan=[];let C=0,Sc=0;
  for(const c of mo.comps){const sq=r3(+scrap[c.p]||0);if(sq<0)throw new Error('Scrap cannot be negative');const t=takeStock(c.p,c.q+sq);
@@ -1757,7 +1764,7 @@ function qcHold(p,q,lot,src,vendorId,fromLoc,cost){const ql=qLoc();mv(p,fromLoc,
 function qcDecide(id){if(!need('qm.manage'))return;const q=S.qcs.find(x=>x.id===id);if(!q||q.status!=='pending')return;
  window._qOk=()=>{try{const acc=+$('#qc_a').value,rej=r3(q.q-acc);if(!(acc>=0&&acc<=q.q))throw new Error('Accepted quantity must be between 0 and '+q.q);
   const reason=$('#qc_r').value.trim(),disp=$('#qc_d').value;if(rej>0&&!reason)throw new Error('Write the reason for rejecting '+rej);
-  const ql=qLoc(),rec=locOf('receiving');if(acc>0){if(!rec)throw new Error('No RECEIVING BAY location.');}
+  const ql=qLoc(),rec=recLoc();if(acc>0){if(!rec)throw new Error('No RECEIVING BAY location.');}
   if(rej>0&&disp==='scrap')chkPeriod(today());
   if(acc>0){mv(q.p,ql.id,-acc,'qc-pass',q.no,q.cost,q.lot);mv(q.p,rec.id,acc,'qc-pass',q.no,q.cost,q.lot)}
   let ncr=null;
@@ -1768,7 +1775,7 @@ function qcDecide(id){if(!need('qm.manage'))return;const q=S.qcs.find(x=>x.id===
 function ncrScrap(n){const ql=qLoc(),c=n.q*(prod(n.p).cost||0);je('Scrap '+n.no,'Failed inspection '+prod(n.p).name,[{acc:'5100',dr:r2(c)},{acc:'1200',cr:r2(c)}]);mv(n.p,ql.id,-n.q,'qc-scrap',n.no,prod(n.p).cost,n.lot);n.disposition='scrap';n.u=now()}
 function ncrClose(id){if(!need('qm.manage'))return;const n=S.ncrs.find(x=>x.id===id);if(!n||n.status!=='open')return;
  window._ncOk=()=>{try{const cause=$('#nc_c').value.trim(),cor=$('#nc_k').value.trim(),pre=$('#nc_p').value.trim(),d=$('#nc_d').value;if(!cause||!cor||!pre)throw new Error('Fill in the cause, the corrective action and the preventive action before closing.');
-  if(!n.disposition){if(d==='scrap')ncrScrap(n);else{const ql=qLoc(),rec=locOf('receiving');if(!rec)throw new Error('No RECEIVING BAY location.');mv(n.p,ql.id,-n.q,'qc-release',n.no,prod(n.p).cost,n.lot);mv(n.p,rec.id,n.q,'qc-release',n.no,prod(n.p).cost,n.lot);n.disposition='use as is'}}
+  if(!n.disposition){if(d==='scrap')ncrScrap(n);else{const ql=qLoc(),rec=recLoc();if(!rec)throw new Error('No RECEIVING BAY location.');mv(n.p,ql.id,-n.q,'qc-release',n.no,prod(n.p).cost,n.lot);mv(n.p,rec.id,n.q,'qc-release',n.no,prod(n.p).cost,n.lot);n.disposition='use as is'}}
   Object.assign(n,{cause,corrective:cor,preventive:pre,status:'closed',closedOn:today(),closedBy:U.name,u:now()});log('ncr closed',n.no);save();closeM();render()}catch(e){alert(e.message)}};
  modal(`<h3>Close ${n.no}</h3><p>${n.q} x ${esc(prod(n.p).name)}: ${esc(n.reason)}</p>${n.disposition?`<p>Stock already dealt with: ${n.disposition}.</p>`:`<label>What happens to the stock<select id="nc_d"><option value="scrap">Scrap it (write off)</option><option value="release">Use as is (concession)</option></select></label>`}<label>Root cause<input id="nc_c"></label><label>Corrective action<input id="nc_k"></label><label>Preventive action<input id="nc_p"></label><div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="_ncOk()">Close report</button></div>`)}
 function qcToggle(id){if(!need('qm.manage'))return;const p=prod(id);p.qc=!p.qc;touch(p);log('qc flag',p.name+' '+(p.qc?'on':'off'));save();render()}
@@ -1870,6 +1877,7 @@ function crmPage(){const tabs=[['pipe','Pipeline'],['list','All leads'],['cust',
 
 /* ---- companies ---- */
 function coNew(){if(!can('*'))return alert('Only an administrator can manage companies.');openForm('New company',[{k:'name',label:'Company name'}],o=>{if(!o.name.trim())throw new Error('Name is required');if(S.companies.some(c=>c.name.toLowerCase()===o.name.trim().toLowerCase()))throw new Error('That company already exists');S.companies.push({id:nid('CO').replace(/_/g,''),name:o.name.trim(),u:now()});log('company created',o.name)})}
+function branchKind(bid,k){if(!can('*'))return;const b=getById('branches',bid);b.kind=k==='warehouse'?'warehouse':'shop';touch(b);log('branch type',b.name+' → '+b.kind);save();render()}
 function coAssign(bid,cid){if(!can('*'))return;const b=getById('branches',bid);b.companyId=cid;touch(b);log('branch company',b.name+' → '+(cid?(S.companies.find(c=>c.id===cid)||{}).name:'none'));save();render()}
 function coFigures(cid,from,to){const bs=S.branches.filter(b=>(b.companyId||'')===cid).map(b=>b.id),ok=x=>bs.includes(x.branchId)&&(!from||x.date>=from)&&(!to||x.date<=to),acc={};S.accounts.forEach(a=>acc[a.id]=a.type);
  let inc=0,exp=0;S.journals.filter(ok).forEach(j=>j.lines.forEach(l=>{if(acc[l.acc]==='income')inc+=l.cr-l.dr;if(acc[l.acc]==='expense')exp+=l.dr-l.cr}));
@@ -1880,7 +1888,7 @@ function coTab(){const rows=[...S.companies.map(c=>[c.id,c.name]),['','No compan
  const tot=k=>r2(rows.reduce((a,r)=>a+r[1][k],0));
  return `<p class="mu">Group your branches into companies. Each company's sales, profit, stock, receivables and payables are shown separately and as a group. The View selector (top right) can show a single company. Companies share one chart of accounts and one product list. Inter-company trading and separate legal books are not built.</p><div class="tb">${can('*')?'<button onclick="coNew()">+ Company</button>':''}<label>From <input type="date" value="${coF}" onchange="coF=this.value;render()"></label><label>To <input type="date" value="${coT}" onchange="coT=this.value;render()"></label></div>
  <div class="tw pn"><table><tr><th>Company</th><th>Branches</th><th>Sales</th><th>Income</th><th>Expenses</th><th>Profit</th><th>Stock value</th><th>Receivable</th><th>Payable</th></tr>${rows.map(([n,f])=>`<tr><td>${esc(n)}</td><td>${f.branches}</td><td class="ra">${money(f.sales)}</td><td class="ra">${money(f.income)}</td><td class="ra">${money(f.expense)}</td><td class="ra">${money(f.profit)}</td><td class="ra">${money(f.stock)}</td><td class="ra">${money(f.ar)}</td><td class="ra">${money(f.ap)}</td></tr>`).join('')}<tr><th>Group total</th><th>${S.branches.length}</th><th class="ra">${money(tot('sales'))}</th><th class="ra">${money(tot('income'))}</th><th class="ra">${money(tot('expense'))}</th><th class="ra">${money(tot('profit'))}</th><th class="ra">${money(tot('stock'))}</th><th class="ra">${money(tot('ar'))}</th><th class="ra">${money(tot('ap'))}</th></tr></table></div>
- <h3>Branches</h3><div class="tw pn"><table><tr><th>Branch</th><th>Company</th></tr>${S.branches.map(b=>`<tr><td>${esc(b.name)}</td><td><select ${can('*')?'':'disabled'} onchange="coAssign('${b.id}',this.value)" style="width:auto"><option value="">None</option>${S.companies.map(c=>`<option value="${c.id}" ${b.companyId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></td></tr>`).join('')}</table></div>`}
+ <h3>Branches</h3><div class="tw pn"><table><tr><th>Branch</th><th>Type</th><th>Company</th></tr>${S.branches.map(b=>`<tr><td>${esc(b.name)}</td><td><select ${can('*')?'':'disabled'} onchange="branchKind('${b.id}',this.value)" style="width:auto"><option value="shop" ${b.kind==='warehouse'?'':'selected'}>Shop</option><option value="warehouse" ${b.kind==='warehouse'?'selected':''}>Warehouse</option></select></td><td><select ${can('*')?'':'disabled'} onchange="coAssign('${b.id}',this.value)" style="width:auto"><option value="">None</option>${S.companies.map(c=>`<option value="${c.id}" ${b.companyId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></td></tr>`).join('')}</table></div>`}
 
 /* ============ oversell control: device shares while offline, approval to sell below zero, repair after sync ============ */
 if(!COLL.includes('devices'))COLL.push('devices');
@@ -1930,7 +1938,7 @@ const lw=v=>String(v==null?'':v).trim().toLowerCase();
 const scanP=(p,v)=>{v=lw(v);if(!v)return false;const q=prod(p);return v===lw(q.barcode)&&v!==''||v===lw(q.sku)||(q.packs||[]).some(k=>k.barcode&&lw(k.barcode)===v)||(()=>{const h=bcFind(v);return !!h&&h.p.id===p})()};
 const scanL=(l,v)=>{v=lw(v);const L=getById('locations',l);return !!v&&!!L&&(v===lw(L.name)||v===lw(L.id)||(L.code&&v===lw(L.code)))};
 function wmsSync(){if(!can('wms.work'))return false;const b=cur(),rec=locOf('receiving'),shop=locOf('shop'),m=lotStock(b),idx=stockIdx(b),want=new Map();let ch=false;
- if(rec)for(const k in m){const [l,p,lot]=k.split('|'),q=r3(m[k]);if(l!==rec.id||q<=0)continue;const to=suggestLoc(p)||'';want.set('pa:'+p+':'+lot,{type:'putaway',p,lot,q,from:rec.id,to,title:'Put away '+q+' x '+prod(p).name+(to?' to '+locName(to):' (no location found)'),priority:'normal'})}
+ if(rec&&isWH())for(const k in m){const [l,p,lot]=k.split('|'),q=r3(m[k]);if(l!==rec.id||q<=0)continue;const to=suggestLoc(p)||'';want.set('pa:'+p+':'+lot,{type:'putaway',p,lot,q,from:rec.id,to,title:'Put away '+q+' x '+prod(p).name+(to?' to '+locName(to):' (no location found)'),priority:'normal'})}
  S.dos.filter(d=>d.branchId===b&&['draft','picked'].includes(d.status)).forEach(d=>{const pk=d.status==='draft';want.set((pk?'pk:':'ld:')+d.id,{type:pk?'pick':'load',ref:d.id,title:(pk?'Pick ':'Load check ')+d.no+' for '+pn(d.custId),priority:'normal'})});
  if(shop)S.products.forEach(p=>{if(!(p.reorder>0))return;const on=idx[shop.id+'|'+p.id]||0;if(on>p.reorder)return;let src=null,sq=0;S.locations.filter(l=>l.branchId===b&&l.type==='storage').forEach(l=>{const q=idx[l.id+'|'+p.id]||0;if(q>sq){sq=q;src=l}});if(!src)return;const target=p.max>0?p.max:p.reorder*2,q=Math.min(r3(sq),r3(target-on));if(q>0)want.set('rp:'+p.id+':'+today(),{type:'replenish',p:p.id,q,from:src.id,to:shop.id,lot:'',title:'Move '+q+' x '+p.name+' from '+locName(src.id)+' to the shop floor',priority:'high'})});
  want.forEach((w,key)=>{const id='WT_'+hash(key+':'+b),t=S.wtasks.find(x=>x.id===id);
@@ -2698,7 +2706,7 @@ window.recallHold=id=>{if(!need('stock.adjust'))return;const rc=getById('recalls
  try{rows.forEach(r=>{mv(rc.p,r.loc,-r.q,'recall-hold',rc.no,c,r.lot);mv(rc.p,ql.id,r.q,'recall-hold',rc.no,c,r.lot)})}catch(e){S.moves.length=n0;return alert(e.message)}
  const b=rc.br[cur()]=rc.br[cur()]||{held:[],done:[]};rows.forEach(r=>b.held.push({lot:r.lot,q:r.q,cost:c}));b.date=today();b.by=U.name;touch(rc);log('recall stock held',rc.no+' '+rows.length+' lot row(s)');save();if(CLOUD)pushNow();render()};
 window.recallDispose=(id,mode)=>{if(!need('qm.manage'))return;const rc=getById('recalls',id),b=rc&&rc.br[cur()];if(!b)return;const held=b.held.filter(h=>!h.gone);if(!held.length)return alert('Nothing held at this branch.');
- const ql=qLoc(),rec=locOf('receiving');if(mode==='release'&&!rec)return alert('No RECEIVING BAY location.');
+ const ql=qLoc(),rec=recLoc();if(mode==='release'&&!rec)return alert('No RECEIVING BAY location.');
  if(!confirm((mode==='writeoff'?'Write off ':'Release ')+held.length+' held lot row(s)?'))return;
  const n0=S.moves.length,j0=S.journals.length;let val=0;
  try{held.forEach(h=>{mv(rc.p,ql.id,-h.q,'recall-'+mode,rc.no,h.cost,h.lot);if(mode==='release')mv(rc.p,rec.id,h.q,'recall-release',rc.no,h.cost,h.lot);else val+=h.q*h.cost});
@@ -3672,7 +3680,7 @@ function settingsPage(){const s=S.settings,A=can('settings.edit'),Um=can('users.
  const yn=v=>[['y','Yes'],['n','No']].map(o=>`<option value="${o[0]}" ${(v?'y':'n')===o[0]?'selected':''}>${o[1]}</option>`).join('');
  return `<h2>Settings</h2>${CLOUD?accountPanel():''}${brandPanel()}${importPanel()}
  ${A?`<div class="pn"><h3>Business</h3><div class="fg"><label>Company<input id="s_co" value="${esc(s.company)}"></label><label>Currency symbol<input id="s_cur" value="${esc(s.currency)}"></label><label>Default tax %<input id="s_tax" type="number" step="any" value="${s.taxRate}"></label>
- <label>This device is branch<select id="s_br">${S.branches.map(b=>`<option value="${b.id}" ${b.id===cur()?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label>
+ <label>This device is branch<select id="s_br">${S.branches.map(b=>`<option value="${b.id}" ${b.id===cur()?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label><label>Branch type (this branch)<select ${can('*')?'':'disabled'} onchange="branchKind('${cur()}',this.value)"><option value="shop" ${isWH()?'':'selected'}>Shop (shop floor only, no put-away)</option><option value="warehouse" ${isWH()?'selected':''}>Warehouse (zones, bins, put-away)</option></select></label>
  <label>Max discount cashiers may give (%)<input id="s_md" type="number" step="any" value="${s.maxDisc}"></label><label>Refunds above this need approval<input id="s_ra" type="number" step="any" value="${s.refundAbove}"></label>
  <label>Auto-lock after (minutes, 0 = never)<input id="s_lk" type="number" value="${s.lockMin}"></label><label>Loyalty points enabled<select id="s_lo">${yn(s.loyOn)}</select></label>
  <label>Points earned per spend unit<input id="s_lp" type="number" step="any" value="${s.loyPer}"></label><label>Spend unit (e.g. 100 = 1 point per 100)<input id="s_la" type="number" step="any" value="${s.loyAmt}"></label>
@@ -3697,13 +3705,14 @@ function userForm(id){if(!need('users.manage'))return;if(CLOUD)return userFormCl
   Object.assign(u,{name:o.name,role:o.role,branchId:o.branchId,active,u:now()});if(o.pw){u.salt=Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2);u.hash=hashPw(u,o.pw)}}
  else S.users.push(mkUser(o.name,un,o.role,o.branchId,o.pw));
  log('user '+(id?'edited':'created'),un+' ('+o.role+')')})}
-function branchForm(){if(!need('settings.edit'))return;openForm('New branch',[{k:'code',label:'Short code (e.g. LAG)'},{k:'name',label:'Branch name'},{k:'copy',label:'Copy storage layout from current branch?',type:'select',opts:[['y','Yes'],['n','No']]}],o=>{
+function branchForm(){if(!need('settings.edit'))return;openForm('New branch',[{k:'code',label:'Short code (e.g. LAG)'},{k:'name',label:'Branch name'},{k:'kind',label:'Branch type',type:'select',opts:[['shop','Shop (shop floor only, no put-away)'],['warehouse','Warehouse (zones, bins, put-away)']]},{k:'copy',label:'Copy storage layout from current branch? (warehouse only)',type:'select',opts:[['y','Yes'],['n','No']]}],o=>{
  if(!o.code||!o.name)throw new Error('Code and name required');if(S.branches.some(b=>b.code===o.code.toUpperCase()))throw new Error('Code already used');
- const id='B'+Math.random().toString(36).slice(2,7);S.branches.push({id,code:o.code.toUpperCase(),name:o.name,u:now()});
- if(o.copy==='y')S.locations.filter(l=>l.branchId===cur()&&l.type==='storage').forEach(l=>addLoc(S.locations,id,l.name,'storage'));
- [['RECEIVING BAY','receiving'],['ISSUING BAY','issuing'],['DISPATCH','dispatch'],['SHOP FLOOR','shop']].forEach(x=>addLoc(S.locations,id,x[0],x[1]));
+ const id='B'+Math.random().toString(36).slice(2,7);S.branches.push({id,code:o.code.toUpperCase(),name:o.name,kind:o.kind==='warehouse'?'warehouse':'shop',u:now()});
+ if(o.copy==='y'&&o.kind==='warehouse')S.locations.filter(l=>l.branchId===cur()&&l.type==='storage').forEach(l=>addLoc(S.locations,id,l.name,'storage'));
+ (o.kind==='warehouse'?[['RECEIVING BAY','receiving'],['ISSUING BAY','issuing'],['DISPATCH','dispatch'],['SHOP FLOOR','shop']]:[['ISSUING BAY','issuing'],['DISPATCH','dispatch'],['SHOP FLOOR','shop']]).forEach(x=>addLoc(S.locations,id,x[0],x[1]));
  alert('Branch created. Open this app on that branch\'s device, import a sync file, then choose it under "This device is branch".')})}
 function locForm(){if(!need('settings.edit'))return;openForm('Add locations',[{k:'prefix',label:'Name / prefix (e.g. HRF)'},{k:'from',label:'From number (0 = single, no number)',type:'number',val:1},{k:'to',label:'To number',type:'number',val:1},{k:'type',label:'Type',type:'select',opts:[['storage','Storage'],['receiving','Receiving'],['issuing','Issuing'],['dispatch','Dispatch'],['shop','Shop floor']]}],o=>{
+ if(!isWH()&&(o.type==='storage'||o.type==='receiving'))throw new Error('This branch is a shop. Zones, bins and the receiving bay belong to the warehouse. Change the branch type first if this is a warehouse.');
  if(!o.prefix)throw new Error('Name required');if(o.from===0)addLoc(S.locations,cur(),o.prefix,o.type);else for(let i=o.from;i<=Math.min(o.to,o.from+500);i++)addLoc(S.locations,cur(),o.prefix+i,o.type)})}
 function exportSync(){if(!need('sync'))return;const pkg={app:'stockroom',v:2,from:br().code,at:now()};COLL.forEach(c=>pkg[c]=S[c]);dl(`sync-${br().code}-${today()}.json`,JSON.stringify(pkg))}
 /* W7: read-only checks. Neither one changes any data. */

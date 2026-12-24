@@ -12,6 +12,7 @@ run "warehouse tools page" timeout 200 python3 tests/warehouse_plus_page_test.py
 run "manufacturing page" timeout 200 python3 tests/mfg_page_test.py
 run "shop-floor page" timeout 200 python3 tests/shopfloor_page_test.py
 run "report builder page" timeout 200 python3 tests/reports_page_test.py
+run "branch type rules (warehouse has put-away, shop does not)" bash -c 'cd tests && timeout 200 python3 branch_kind_test.py'
 run "output escaping scan" python3 tests/escape_scan_test.py
 run "SQL hardening (search_path, anon allow-list)" bash tests/hardening_sql_test.sh
 run "no secrets in tracked files" python3 scripts/wms_secret_scan.py
