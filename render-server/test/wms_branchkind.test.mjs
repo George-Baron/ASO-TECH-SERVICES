@@ -116,4 +116,11 @@ test('switching a branch to warehouse brings the old behaviour back', async () =
   const z = await call('POST', W + '/locations', 'admin', { name: 'Z-9', type: 'storage' }, null, 'B3'); assert.equal(z.status, 200, JSON.stringify(z.body));
 });
 
+test('migration 012: the stock-by-product index exists and a stock check can use it', async () => {
+  assert.equal(await count(`select count(*) n from pg_indexes where indexname='records_moves_prod_idx'`), 1);
+  await sql('set enable_seqscan = off');
+  const plan = (await sql(`explain select sum((data->>'q')::numeric) from records where coll='moves' and branch_id='B1' and data->>'p'='P1'`)).rows.map((r) => Object.values(r)[0]).join('\n');
+  await sql('reset enable_seqscan'); assert.match(plan, /records_moves_prod_idx/);
+});
+
 test.after(async () => { srv.close(); await pool.end(); });

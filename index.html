@@ -141,10 +141,13 @@ const ptBal=c=>S.points.filter(p=>p.cust===c).reduce((a,p)=>a+p.pts,0);
 /* Stock totals are worked out from the whole move ledger, so they are remembered until a move is added or removed.
    The ledger is append-only (a correction is a new move), so its length and last id are enough to know when to recalculate. Callers only read the result. */
 const _mm={};
-const memoM=(kind,b,f)=>{const mv=S.moves,n=mv.length,sg=n+'|'+(n?mv[n-1].id:'')+'|'+S.branches.map(x=>x.id+':'+(x.companyId||'')).join(','),k=kind+'|'+b,c=_mm[k];
- if(c&&c.a===mv&&c.sg===sg)return c.v;const v=f();_mm[k]={a:mv,sg,v};return v};
-function stockIdx(b){b=b||scope();return memoM('idx',b,()=>{const m={};for(const x of S.moves)if(inSc(x.branchId,b)){const k=x.loc+'|'+x.p;m[k]=(m[k]||0)+x.q}return m})}
-function tot(){const b=scope();return memoM('tot',b,()=>{const m={};for(const x of S.moves)if(inSc(x.branchId,b))m[x.p]=(m[x.p]||0)+x.q;return m})}
+const memoM=(kind,b,f,add)=>{const mv=S.moves,n=mv.length,bsig=S.branches.map(x=>x.id+':'+(x.companyId||'')).join(','),sg=n+'|'+(n?mv[n-1].id:'')+'|'+bsig,k=kind+'|'+b,c=_mm[k];
+ if(c&&c.a===mv&&c.sg===sg)return c.v;
+ /* new movements only added at the end: update a copy of the last answer instead of re-reading every movement ever made (a sale stays fast at millions of rows) */
+ if(add&&c&&c.a===mv&&c.bsig===bsig&&c.n>0&&c.n<n&&mv[c.n-1].id===c.last){const v=Object.assign({},c.v);for(let i=c.n;i<n;i++)add(v,mv[i]);_mm[k]={a:mv,sg,v,n,last:mv[n-1].id,bsig};return v}
+ const v=f();_mm[k]={a:mv,sg,v,n,last:n?mv[n-1].id:'',bsig};return v};
+function stockIdx(b){b=b||scope();return memoM('idx',b,()=>{const m={};for(const x of S.moves)if(inSc(x.branchId,b)){const k=x.loc+'|'+x.p;m[k]=(m[k]||0)+x.q}return m},(m,x)=>{if(inSc(x.branchId,b)){const k=x.loc+'|'+x.p;m[k]=(m[k]||0)+x.q}})}
+function tot(){const b=scope();return memoM('tot',b,()=>{const m={};for(const x of S.moves)if(inSc(x.branchId,b))m[x.p]=(m[x.p]||0)+x.q;return m},(m,x)=>{if(inSc(x.branchId,b))m[x.p]=(m[x.p]||0)+x.q})}
 function totalQty(p){let t=0;for(const x of S.moves)if(x.p===p)t+=x.q;return t}
 function je(ref,memo,lines,o){o=o||{};lines=lines.map(l=>{const x={acc:l.acc,dr:r2(l.dr||0),cr:r2(l.cr||0)};if(l.fa!==undefined)x.fa=r2(l.fa);if(l.an)x.an=l.an;return x}).filter(l=>l.dr||l.cr);
  {const dan=S.settings.anBranch&&S.settings.anBranch[cur()];if(dan)lines.forEach(l=>{if(!l.an){const ac=getById('accounts',l.acc);if(ac&&(ac.type==='income'||ac.type==='expense'))l.an=dan}})}
@@ -202,7 +205,7 @@ const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('stockroom',1);r.on
    so a sale at 100,000 products costs a few milliseconds instead of rewriting everything. A chunk counts as changed when its row count,
    first or last id, or newest update stamp changes. Everything is written in ONE transaction, so a power cut never leaves half a save.
    When the app is hidden or closed, everything is rewritten once as a safety net. Older single-blob data is converted on the first save. */
-const CH=2000;let lastS=null,SIGS={},LASTN={},saving=Promise.resolve();
+const CH=2000,BIGSAVE=600,BATCH=250;let lastS=null,SIGS={},LASTN={},saving=Promise.resolve();
 const chSig=(arr,i)=>{let m=0;const a=i*CH,e=Math.min(arr.length,a+CH);for(let k=a;k<e;k++){const r=arr[k],u=r.u||r.t||0;if(u>m)m=u}return (e-a)+'|'+m+'|'+(arr[a]&&arr[a].id)+'|'+(arr[e-1]&&arr[e-1].id)};
 const collsOf=o=>COLL.filter(c=>Array.isArray(o[c]));
 function primeSigs(o){SIGS={};LASTN={};for(const c of collsOf(o)){const n=Math.ceil(o[c].length/CH);LASTN[c]=n;for(let i=0;i<n;i++)SIGS['c:'+c+':'+i]=chSig(o[c],i)}lastS=o}
@@ -214,15 +217,19 @@ async function load(){try{const d=await idb();const get=(k,tx)=>new Promise(res=
   const parts=await Promise.all(jobs);const by={};parts.forEach(([c,i,v])=>{(by[c]=by[c]||[])[i]=v});for(const c in by)o[c]=[].concat(...by[c]);
   primeSigs(o);return o}catch(e){try{return JSON.parse(localStorage.getItem('sr'))}catch(e2){return null}}}
 function persist(force){const run=async()=>{
-  const snap=S;if(!snap)return;const d=await idb(),full=force||lastS!==snap,arrays=collsOf(snap),colls={},rest={},writes=[],newSigs={},newN={};
+  const snap=S;if(!snap)return;const d=await idb(),full=force||lastS!==snap,arrays=collsOf(snap),colls={},rest={},ops=[],newSigs={},newN={};
   for(const k of Object.keys(snap)){if(arrays.includes(k))colls[k]=Math.ceil(snap[k].length/CH);else rest[k]=snap[k]}
-  await new Promise((res,rej)=>{const tx=d.transaction(ST,'readwrite'),st=tx.objectStore(ST);tx.oncomplete=res;tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error||new Error('aborted'));
-   if(lastS!==snap)st.clear();                                   // a different data set (restore or first run): start clean, inside the same transaction
-   for(const c of arrays){const arr=snap[c],n=colls[c];newN[c]=n;for(let i=0;i<n;i++){const key='c:'+c+':'+i,sg=chSig(arr,i);newSigs[key]=sg;if(full||SIGS[key]!==sg)st.put(arr.slice(i*CH,(i+1)*CH),key)}
-    if(lastS===snap)for(let i=n;i<(LASTN[c]||0);i++)st.delete('c:'+c+':'+i)}   // list got shorter
-   st.put({fmt:2,colls,rest},'m');if(lastS!==snap||full)st.delete('s')});
+  for(const c of arrays){const arr=snap[c],n=colls[c];newN[c]=n;for(let i=0;i<n;i++){const key='c:'+c+':'+i,sg=chSig(arr,i);newSigs[key]=sg;if(full||SIGS[key]!==sg)ops.push([key,arr.slice(i*CH,(i+1)*CH)])}}
+  const stale=[];if(lastS===snap)for(const c of arrays)for(let i=colls[c];i<(LASTN[c]||0);i++)stale.push('c:'+c+':'+i);   // list got shorter
+  const run1=(fn)=>new Promise((res,rej)=>{const tx=d.transaction(ST,'readwrite'),st=tx.objectStore(ST);tx.oncomplete=res;tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error||new Error('aborted'));fn(st)});
+  if(ops.length<=BIGSAVE){   // normal size: everything in ONE transaction, so a power cut never leaves half a save
+   await run1(st=>{if(lastS!==snap)st.clear();for(const [k,v] of ops)st.put(v,k);for(const k of stale)st.delete(k);st.put({fmt:2,colls,rest},'m');if(lastS!==snap||full)st.delete('s')})}
+  else{   // very large data (about a million rows or more): one transaction would be refused by the browser, so write in batches and switch to the new index (m) last
+   for(let i=0;i<ops.length;i+=BATCH){const part=ops.slice(i,i+BATCH);await run1(st=>{for(const [k,v] of part)st.put(v,k)})}
+   const keep=new Set(Object.keys(newSigs));let old=[];if(lastS!==snap){old=await new Promise(res=>{const tx=d.transaction(ST),g=tx.objectStore(ST).getAllKeys();g.onsuccess=()=>res(g.result||[]);g.onerror=()=>res([])})}
+   await run1(st=>{for(const k of old)if(typeof k==='string'&&k.startsWith('c:')&&!keep.has(k))st.delete(k);for(const k of stale)st.delete(k);st.put({fmt:2,colls,rest},'m');st.delete('s')})}
   SIGS=newSigs;LASTN=newN;lastS=snap};
-  saving=saving.then(run).catch(e=>{try{localStorage.setItem('sr',JSON.stringify(S))}catch(e2){}});return saving}
+  saving=saving.then(run).catch(e=>{window._saveErr=String(e&&e.message||e);try{localStorage.setItem('sr',JSON.stringify(S))}catch(e2){try{toast('This device could not save your data ('+window._saveErr+'). Download a backup now (Settings).')}catch(e3){}}});return saving}
 let svT;function save(){clearTimeout(svT);svT=setTimeout(async()=>{await persist(false);if(CLOUD&&U)pushSoon()},150)}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&S)persist(true)});
 addEventListener('pagehide',()=>{if(S)persist(true)});
@@ -1195,7 +1202,7 @@ const lotLabel=(p,lot)=>lot?esc(lot)+(lotExp(p,lot)?' · exp '+lotExp(p,lot):'')
 const expTag=e=>{const d=daysTo(e);return d<0?'<span class="tag expired">expired</span>':d<=30?'<span class="tag partial">'+d+' days left</span>':''};
 const natCmp=(a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true});
 function mv(p,loc,qty,type,ref,cost,lot){{const L_=getById('locations',loc);if(L_&&CONT.has(L_.type))throw new Error(L_.name+' is a '+L_.type+', not a bin. Choose a bin inside it.')}S.moves.push({id:nid('M'),t:now(),date:today(),branchId:cur(),p,loc,q:+qty,type,ref,cost:cost||0,lot:lot||'',by:U?U.id:''})}
-function lotStock(b){b=b||scope();return memoM('lot',b,()=>{const m={};for(const x of S.moves)if(inSc(x.branchId,b)){const k=x.loc+'|'+x.p+'|'+(x.lot||'');m[k]=(m[k]||0)+x.q}return m})}
+function lotStock(b){b=b||scope();return memoM('lot',b,()=>{const m={};for(const x of S.moves)if(inSc(x.branchId,b)){const k=x.loc+'|'+x.p+'|'+(x.lot||'');m[k]=(m[k]||0)+x.q}return m},(m,x)=>{if(inSc(x.branchId,b)){const k=x.loc+'|'+x.p+'|'+(x.lot||'');m[k]=(m[k]||0)+x.q}})}
 function availList(b,type){const m=lotStock(b),out=[],lm={};S.lots.forEach(l=>lm[l.p+'|'+l.no]=l.exp||'');
  for(const k in m){const q=r3(m[k]);if(q<=0)continue;const [loc,p,lot]=k.split('|');if(type){const L=getById('locations',loc);if(!L||L.type!==type)continue}out.push({loc,p,lot,q,exp:lot?(lm[p+'|'+lot]||''):''})}
  return out}
@@ -1253,12 +1260,16 @@ function recvForm(id){if(!need('po.receive'))return;const o=getById('po',id);if(
  modal(`<h3>Receive ${o.no}</h3><div class="fg"><label>Supplier delivery note no.${S.settings.dnRequired?' *':''}<input id="gr_dn"></label><label>Driver<input id="gr_dr"></label><label>Vehicle<input id="gr_vh"></label><label>Note<input id="gr_nt"></label></div><div class="tw"><table id="rl"><tr><th>Product</th><th>Ordered</th><th>Received</th><th>Accept now</th><th>Reject</th><th>Reason</th></tr>${o.lines.map((l,i)=>`<tr><td>${esc(prod(l.p).name)}${tracked(l.p)?` <span class="tag">${prod(l.p).track}</span>`:''}</td><td>${l.q}</td><td>${l.rec}</td><td><input class="rq" type="number" step="any" data-i="${i}" value="${Math.max(0,l.q-l.rec)}" min="0" max="${Math.max(0,maxRecv(l))}"></td><td><input id="rj${i}" type="number" step="any" value="0" min="0" style="max-width:80px"></td><td><select id="rw${i}"><option value="">—</option>${REJ_WHY.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('')}</select></td></tr>${l.q-l.rec>0?lotRow(l,i):''}`).join('')}</table></div><div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button class="b2" onclick="_closeShort('${o.id}')">Close short</button><button onclick="_okRecv()">Post receipt</button></div>`,true)}
 
 /* putaway */
-function suggestLoc(p){const pr=prod(p),st=stockIdx(cur());
+let _sgC=null;
+function sgCtx(){const mv=S.moves,n=mv.length,sig=cur()+'|'+n+'|'+(n?mv[n-1].id:'')+'|'+S.locations.length+'|'+S.locations.reduce((a,l)=>Math.max(a,l.u||0),0);
+ if(_sgC&&_sgC.sig===sig)return _sgC;const st=stockIdx(cur()),lm=locQtyMap(),stor=S.locations.filter(l=>l.branchId===cur()&&l.type==='storage'&&!l.del&&!(l.cap>0&&(lm[l.id]||0)>=l.cap));
+ const used=new Set(Object.keys(st).filter(k=>st[k]>0).map(k=>k.split('|')[0])),free=stor.filter(l=>!used.has(l.id)).sort((a,b)=>natCmp(a.name,b.name));
+ return _sgC={sig,st,stor,free}}   /* built once per stock state: put-away suggestions for thousands of lines stay fast */
+function suggestLoc(p){const pr=prod(p),{st,stor,free}=sgCtx();
  const rules=S.putrules.filter(r=>r.active!==false&&r.branchId===cur()&&((r.kind==='product'&&r.ref===p)||(r.kind==='category'&&pr.category&&String(r.ref).toLowerCase()===String(pr.category).toLowerCase()))).sort((a,b)=>(a.kind===b.kind?0:a.kind==='product'?-1:1)||(a.prio||0)-(b.prio||0));
  for(const r of rules)if((!r.cap||(st[r.locId+'|'+p]||0)<r.cap)&&!(getById('locations',r.locId)||{}).del)return r.locId;
- const lm=locQtyMap(),stor=S.locations.filter(l=>l.branchId===cur()&&l.type==='storage'&&!l.del&&!(l.cap>0&&(lm[l.id]||0)>=l.cap));let best='',bq=0;
+ let best='',bq=0;
  stor.forEach(l=>{const q=st[l.id+'|'+p]||0;if(q>bq){bq=q;best=l.id}});if(best)return best;
- const used=new Set(Object.keys(st).filter(k=>st[k]>0).map(k=>k.split('|')[0])),free=stor.filter(l=>!used.has(l.id)).sort((a,b)=>natCmp(a.name,b.name));
  return free.length?free[0].id:''}
 function postTransfer(p,from,to,qty,lot){if(from===to)throw new Error('Choose different locations');if(!(qty>0))throw new Error('Quantity must be positive');lot=cleanLot(lot);
  const rows=rowsAt(from,p,lot),parts=[];let n=qty;for(const r of rows){if(n<=0)break;const t=r3(Math.min(r.q,n));parts.push({lot:r.lot,q:t});n=r3(n-t)}
@@ -1457,8 +1468,8 @@ function stockPage(){if((invTab==='price'&&!can('prod.edit'))||(invTab==='xfer'&
  const hist=lastN(S.moves,inS,40).map(m=>`<tr><td>${m.date}</td><td>${esc(prod(m.p).name)}</td><td>${esc(m.lot||'')}</td><td>${esc(locName(m.loc))}</td><td>${m.q>0?'+':''}${+m.q.toFixed(3)}</td><td>${m.type}</td><td>${esc(m.ref||'')}</td></tr>`).join('');
  const rr=can('po.create')?reorderRows():[],pr=S.putrules.filter(r=>r.branchId===cur()),cn=S.counts.filter(inS).sort((a,b)=>b.t-a.t).slice(0,8);
  return `<h2>Inventory</h2>${ro()}${tabs}<div class="tb">${search('Search product or lot')}${B('stock.move','<button onclick="xferForm()">Transfer</button>')}${B('stock.adjust','<button class="b2" onclick="adjForm()">Stock count / adjust</button><button class="b2" onclick="countForm()">Cycle count</button>')}</div>
- ${wait.length&&!isWH()?`<div class="pn"><h3>Old stock left in the Receiving Bay</h3><p class="mu">This branch is a shop, so there is no put-away. Move this stock to the Shop Floor once.</p><div class="tb">${B('stock.move','<button onclick="sweepToShop()">Move all to Shop Floor</button>')}</div><div class="tw"><table>${wait.map(w=>`<tr><td>${esc(prod(w.p).name)}</td><td>${lotLabel(w.p,w.lot)}</td><td>${w.q}</td></tr>`).join('')}</table></div></div>`:''}
- ${wait.length&&isWH()?`<div class="pn"><h3>Waiting for putaway (Receiving Bay)</h3><div class="tb">${B('stock.move','<button onclick="putawayAll()">Put away all to suggested locations</button>')}</div><div class="tw"><table>${wait.map(w=>{const sug=suggestLoc(w.p);return `<tr><td>${esc(prod(w.p).name)}</td><td>${lotLabel(w.p,w.lot)}</td><td>${w.q}</td><td class="mu">${sug?'suggested: '+esc(locName(sug)):'no suggestion'}</td><td class="ra">${B('stock.move',`<button class="sm" onclick="xferForm('${w.p}','${rec.id}','${w.lot}')">Put away</button>`)}</td></tr>`}).join('')}</table></div></div>`:''}
+ ${wait.length&&!isWH()?`<div class="pn"><h3>Old stock left in the Receiving Bay</h3><p class="mu">This branch is a shop, so there is no put-away. Move this stock to the Shop Floor once.</p><div class="tb">${B('stock.move','<button onclick="sweepToShop()">Move all to Shop Floor</button>')}</div><div class="tw"><table>${wait.slice(0,100).map(w=>`<tr><td>${esc(prod(w.p).name)}</td><td>${lotLabel(w.p,w.lot)}</td><td>${w.q}</td></tr>`).join('')}</table>${wait.length>100?`<p class="mu" style="padding:8px">Showing 100 of ${wait.length} lines.</p>`:''}</div></div>`:''}
+ ${wait.length&&isWH()?`<div class="pn"><h3>Waiting for putaway (Receiving Bay)</h3><div class="tb">${B('stock.move','<button onclick="putawayAll()">Put away all to suggested locations</button>')}</div><div class="tw"><table>${wait.slice(0,100).map(w=>{const sug=suggestLoc(w.p);return `<tr><td>${esc(prod(w.p).name)}</td><td>${lotLabel(w.p,w.lot)}</td><td>${w.q}</td><td class="mu">${sug?'suggested: '+esc(locName(sug)):'no suggestion'}</td><td class="ra">${B('stock.move',`<button class="sm" onclick="xferForm('${w.p}','${rec.id}','${w.lot}')">Put away</button>`)}</td></tr>`}).join('')}</table>${wait.length>100?`<p class="mu" style="padding:8px">Showing 100 of ${wait.length} waiting lines. "Put away all" handles every line.</p>`:''}</div></div>`:''}
  ${rr.length?`<div class="pn"><h3>Replenishment (below reorder level)</h3><div class="tw"><table id="rp"><tr><th></th><th>Product</th><th>On hand</th><th>On order</th><th>Min / max</th><th>Vendor</th><th>Order qty</th></tr>${rr.map(r=>`<tr data-p="${r.p.id}"><td><input type="checkbox" class="rk" style="width:auto" checked></td><td>${esc(r.p.name)}</td><td>${r.on}</td><td>${r.inc}</td><td>${r.p.reorder} / ${r.p.max||'auto'}</td><td>${r.p.vendor?esc(pn(r.p.vendor)):'<span class="low">none set</span>'}</td><td><input class="rn dn" type="number" step="any" value="${r.need}"></td></tr>`).join('')}</table></div><div class="ac"><button onclick="makeReorder()">Create RFQs</button></div></div>`:''}
  <div class="tw pn"><table><tr><th>SKU</th><th>Product</th><th>On hand</th><th>Value</th><th>By location</th></tr>${rows||'<tr><td colspan="5" class="mu">No products.</td></tr>'}</table>${allS.length>stockLim?`<p class="mu" style="padding:8px">Showing ${stockLim} of ${allS.length}. Search to narrow the list, or <a href="#" onclick="stockLim+=500;render();return false">show 500 more</a>.</p>`:''}</div>
  ${lots.length?`<div class="pn"><h3>Lots &amp; serials</h3><div class="tw"><table><tr><th>Product</th><th>Lot / serial</th><th>Qty</th><th>Expiry</th><th></th><th>Where</th></tr>${lots.map(r=>`<tr><td>${esc(prod(r.p).name)}</td><td>${esc(r.lot)||'<span class="mu">no lot</span>'}</td><td class="${r.q<0?'low':''}">${r.q}</td><td>${r.exp||''}</td><td>${r.exp?expTag(r.exp):''}</td><td class="mu">${esc(r.locs.join(' · '))}</td></tr>`).join('')}</table></div></div>`:''}

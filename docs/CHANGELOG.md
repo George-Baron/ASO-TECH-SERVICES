@@ -277,3 +277,8 @@ Audit correction first: the app already had a VAT return (date range or period, 
 
 ## WMS migration 011
 - Warehouse server knows branch types: shops receive onto the Shop Floor, put-away and zones refused for shops. See docs/BRANCH_TYPES.md.
+
+## Speed and scale (load test)
+- Browser: put-away suggestions built once (Stock tab with a big receipt went from 17 s to 0.09 s), stock index updated incrementally after each sale, safe batched saving above about 1 million rows (2 million rows used to fail silently), warning message if the device cannot save.
+- Warehouse server: WMS migration 012 index (stock check 110 ms to 3 ms at 1 million movements).
+- Tools: tests/load_test.py, tests/memo_incremental_test.py. Results in docs/LOAD_TEST.md.
