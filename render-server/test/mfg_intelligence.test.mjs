@@ -18,7 +18,7 @@ const ID = { admin: '00000000-0000-0000-0000-0000000000a1', mgr: '00000000-0000-
 await sql(`insert into auth.users(id) select unnest($1::uuid[])`, [Object.values(ID)]);
 await sql(`insert into profiles(id,username,name,role,branch_id,active) values ($1,'a','Ad','admin','ALL',true),($2,'m','Mg','manager','B1',true),($3,'p','Pr','production','B1',true),($4,'w','Wh','warehouse','B1',true),($5,'s','Sa','sales','B1',true),($6,'g','Go','production','B1',false),($7,'q1','Qa','quality','B1',true),($8,'q2','Qb','quality','B1',true),($9,'b2','Bb','manager','B2',true)`, Object.values(ID));
 const rec = (coll, id, data) => sql(`insert into records(coll,id,branch_id,data,u) values ($1,$2,'B1',$3,1)`, [coll, id, JSON.stringify({ branchId: 'B1', ...data })]);
-await rec('branches', 'B1', { name: 'Main', code: 'HQ' });
+await rec('branches', 'B1', { name: 'Main', code: 'HQ', kind: 'warehouse' });
 await sql(`insert into records(coll,id,branch_id,data,u) values ('branches','B2','B2',$1,1)`, [JSON.stringify({ name: 'Second', code: 'B2' })]);
 for (const [id, c] of [['FG', 0], ['SC', 0], ['RM1', 5], ['RM2', 2], ['RM9', 0]]) await rec('products', id, { name: id, sku: id, cost: c });
 const srv = makeServer({ wmsVerify: async (t) => ID[t.replace(/^tok-/, '').replace(/-+$/, '')] || null });

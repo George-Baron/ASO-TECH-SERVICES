@@ -12,7 +12,7 @@ const sql = (s, p) => pool.query(s, p);
 const ID = { admin: '00000000-0000-0000-0000-0000000000a1', wh: '00000000-0000-0000-0000-0000000000b2', sales: '00000000-0000-0000-0000-0000000000c3' };
 await sql(`insert into auth.users(id) values ($1),($2),($3)`, Object.values(ID));
 await sql(`insert into profiles(id,username,name,role,branch_id,active) values ($1,'a','Ad','admin','B1',true),($2,'w','Wh','warehouse','B1',true),($3,'s','Sa','sales','B1',true)`, Object.values(ID));
-await sql(`insert into records(coll,id,data,u) values ('branches','B1','{"name":"Main"}',1)`);
+await sql(`insert into records(coll,id,data,u) values ('branches','B1','{"name":"Main","kind":"warehouse"}',1)`);
 await sql(`insert into records(coll,id,data,u) values ('products','P1','{"name":"Bolt","branchId":"B1"}',1)`);
 await sql(`insert into records(coll,id,data,u) values ('locations','R1','{"name":"RECEIVING","type":"receiving","branchId":"B1"}',1),('locations','O2','{"name":"Other","type":"bin","branchId":"B2"}',1)`);
 const srv = makeServer({ wmsVerify: async (t) => ID[t.replace(/^tok-/, '').replace(/-+$/, '')] || null });

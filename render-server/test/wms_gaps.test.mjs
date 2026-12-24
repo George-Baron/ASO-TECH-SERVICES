@@ -17,7 +17,7 @@ const ID = { admin: '00000000-0000-0000-0000-0000000000a1', mgr: '00000000-0000-
 await sql(`insert into auth.users(id) select unnest($1::uuid[])`, [Object.values(ID)]);
 await sql(`insert into profiles(id,username,name,role,branch_id,active) values ($1,'a','Ad','admin','ALL',true),($2,'m','Mg','manager','B1',true),($3,'w','Wh','warehouse','B1',true),($4,'s','Sa','sales','B1',true),($5,'x','B2m','manager','B2',true)`, Object.values(ID));
 const rec = (coll, id, data, br = 'B1') => sql(`insert into records(coll,id,data,u,branch_id) values ($1,$2,$3,1,$4)`, [coll, id, JSON.stringify({ branchId: br, ...data }), br]);
-await rec('branches', 'B1', { name: 'Main', code: 'HQ' }); await rec('branches', 'B2', { name: 'Second', code: 'B2' }, 'B2');
+await rec('branches', 'B1', { name: 'Main', code: 'HQ', kind: 'warehouse' }); await rec('branches', 'B2', { name: 'Second', code: 'B2' }, 'B2');
 await rec('_settings', 'main', { gs1Prefix: '6141234' }, null);
 for (const [id, name, type] of [['RB', 'RECEIVING', 'receiving'], ['QL', 'QUARANTINE', 'quarantine'], ['IB', 'ISSUING', 'issuing'], ['DB', 'DISPATCH', 'dispatch'], ['BIN', 'A-01', 'bin'], ['DMG', 'DAMAGED', 'damaged']]) await rec('locations', id, { name, type });
 await rec('partners', 'V1', { name: 'Vendor One', type: 'vendor' }); await rec('partners', 'C1', { name: 'Acme Ltd', type: 'customer' });

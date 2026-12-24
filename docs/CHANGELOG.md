@@ -274,3 +274,6 @@ Audit correction first: the app already had a VAT return (date range or period, 
 
 ## Stock overview
 - New Inventory > Overview tab: by product and by location/lot, filters, CSV export, balance check. See docs/STOCK_OVERVIEW.md.
+
+## WMS migration 011
+- Warehouse server knows branch types: shops receive onto the Shop Floor, put-away and zones refused for shops. See docs/BRANCH_TYPES.md.

@@ -14,7 +14,7 @@ const ID = { admin: '00000000-0000-0000-0000-0000000000a1', mgr: '00000000-0000-
 await sql(`insert into auth.users(id) select unnest($1::uuid[])`, [Object.values(ID)]);
 await sql(`insert into profiles(id,username,name,role,branch_id,active) values ($1,'a','Ad','admin','ALL',true),($2,'m','Mg','manager','B1',true),($3,'p','Pr','production','B1',true),($4,'w','Wh','warehouse','B1',true),($5,'s','Sa','sales','B1',true),($6,'g','Go','production','B1',false)`, Object.values(ID));
 const rec = (coll, id, data) => sql(`insert into records(coll,id,branch_id,data,u) values ($1,$2,'B1',$3,1)`, [coll, id, JSON.stringify({ branchId: 'B1', ...data })]);
-await rec('branches', 'B1', { name: 'Main', code: 'HQ' });
+await rec('branches', 'B1', { name: 'Main', code: 'HQ', kind: 'warehouse' });
 for (const [id, c] of [['FG', 0], ['FG2', 0], ['PH', 0], ['SUB', 0], ['RM1', 5], ['RM2', 2], ['RM3', 1], ['RM4', 3], ['A', 0], ['B', 0]]) await rec('products', id, { name: id, sku: id, cost: c });
 const srv = makeServer({ wmsVerify: async (t) => ID[t.replace(/^tok-/, '').replace(/-+$/, '')] || null });
 await new Promise((r) => srv.listen(0, r)); const port = srv.address().port;

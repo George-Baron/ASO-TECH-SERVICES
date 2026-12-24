@@ -12,6 +12,16 @@ Rule: the warehouse owns put-away. Every other branch is a shop floor.
 - Stock already sitting in an old shop's Receiving Bay shows as "Old stock left in the Receiving Bay" with one button, Move all to Shop Floor.
 
 ## Not covered
-- The warehouse server (Render, WMS flags) is not branch-type aware. Turn the WMS flags on only for the warehouse branch.
+- (Closed by migration 011, see below.)
 - Nothing is deleted: a shop's old zones and bins stay in its list, they are just unused.
 - Tested in the browser with test data only. `index.html` changed on purpose, so `docs/WMS_INDEX_BASELINE.sha256` was updated.
+
+## Warehouse server (migration 011)
+Run `supabase_wms_011_branch_types.sql` after 001 to 010 (rollback: `_down`). The server reads the same branch type (`kind` on the branch record, set in Settings):
+- Receiving (purchase orders, returns put back in stock, accepted inspection goods) goes to the **Shop Floor** of a shop and to the Receiving Bay of a warehouse. A shop that still has an old Receiving Bay uses the Shop Floor for new stock.
+- Put-away is refused for a shop (`WMS_NOT_WAREHOUSE`, 409) and its suggestion returns nothing. A refused request does not use up its idempotency key.
+- Creating a zone, aisle, rack, shelf, bin, storage or receiving location in a shop is refused. Shop floor, quarantine, issuing and dispatch can still be created.
+- Quality-hold release can go to the Shop Floor.
+- The put-away assistant ignores shops.
+- Branches with no type are shops, so **set your warehouse branch to Warehouse before running 011 in production**, otherwise its receiving and put-away stop working.
+- Tested on the local test database only (`test/wms_branchkind.test.mjs`, 9 tests, plus the migration round trip).

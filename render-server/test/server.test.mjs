@@ -57,7 +57,7 @@ test('health and job auth', async () => {
 });
 
 test('API keys: auth, scope, write limits, rate limit', async () => {
-  await rec('branches', 'B1', { name: 'Main' });
+  await rec('branches', 'B1', { name: 'Main', kind: 'warehouse' });
   await rec('products', 'P1', { name: 'Oil', reorder: 10 });
   const mk = (raw, cols, w) => q('insert into api_keys(name,key_hash,collections,can_write) values ($1,$2,$3,$4)', [raw, createHash('sha256').update(raw).digest('hex'), cols, w]);
   await mk('asot_'+'a'.repeat(48)+'', ['products', 'moves', 'employees'], false);

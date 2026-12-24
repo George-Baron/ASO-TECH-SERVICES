@@ -13,7 +13,7 @@ const ID = { admin: '00000000-0000-0000-0000-0000000000a1', wh: '00000000-0000-0
 await sql(`insert into auth.users(id) values ($1),($2),($3)`, Object.values(ID));
 await sql(`insert into profiles(id,username,name,role,branch_id,active) values ($1,'a','Ad','admin','ALL',true),($2,'w','Wh','warehouse','B1',true),($3,'s','Sa','sales','B1',true)`, Object.values(ID));
 const rec = (coll, id, data) => sql(`insert into records(coll,id,data,u) values ($1,$2,$3,1)`, [coll, id, JSON.stringify({ branchId: 'B1', ...data })]);
-await rec('branches', 'B1', { name: 'Main', code: 'HQ' }); await rec('_settings', 'main', {});
+await rec('branches', 'B1', { name: 'Main', code: 'HQ', kind: 'warehouse' }); await rec('_settings', 'main', {});
 await rec('locations', 'RB', { name: 'RECEIVING', type: 'receiving' }); await rec('locations', 'BIN1', { name: 'A-01', type: 'bin', barcode: 'LOC-A01' }); await rec('locations', 'BIN2', { name: 'A-02', type: 'bin' });
 await rec('products', 'P1', { name: 'Bolt', sku: 'BOLT-1', barcode: '4006381333931', barcodes: [{ code: 'CARTON-12', n: 12 }], packs: [{ n: 6, barcode: 'PACK-6' }], cost: 5 });
 await rec('products', 'P2', { name: 'Milk', sku: 'MILK', barcode: '5012345678900', track: 'lot', cost: 5 });

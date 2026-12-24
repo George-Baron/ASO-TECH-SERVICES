@@ -13,7 +13,7 @@ const ID = { admin: '00000000-0000-0000-0000-0000000000a1', wh: '00000000-0000-0
 await sql(`insert into auth.users(id) values ($1),($2),($3)`, Object.values(ID));
 await sql(`insert into profiles(id,username,name,role,branch_id,active) values ($1,'a','Ad','admin','ALL',true),($2,'w','Wh','warehouse','B1',true),($3,'s','Sa','sales','B1',true)`, Object.values(ID));
 const rec = (coll, id, data) => sql(`insert into records(coll,id,data,u) values ($1,$2,$3,1)`, [coll, id, JSON.stringify({ branchId: 'B1', ...data })]);
-await rec('branches', 'B1', { name: 'Main', code: 'HQ' }); await rec('partners', 'C1', { name: 'Acme Ltd', type: 'customer' });
+await rec('branches', 'B1', { name: 'Main', code: 'HQ', kind: 'warehouse' }); await rec('partners', 'C1', { name: 'Acme Ltd', type: 'customer' });
 await rec('locations', 'IB', { name: 'ISSUING', type: 'issuing' }); await rec('locations', 'DB', { name: 'DISPATCH', type: 'dispatch' }); await rec('locations', 'LB1', { name: 'A-01', type: 'bin' });
 await rec('products', 'P1', { name: 'Bolt', sku: 'B1', cost: 5 }); await rec('products', 'P2', { name: 'Milk', sku: 'M1', track: 'lot', cost: 5 });
 const mv = (id, p, loc, q, lot = '') => rec('moves', id, { type: 'pick', p, loc, q, lot, cost: 0 });

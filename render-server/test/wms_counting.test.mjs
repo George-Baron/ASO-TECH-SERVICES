@@ -13,7 +13,7 @@ const ID = { admin: '00000000-0000-0000-0000-0000000000a1', wh: '00000000-0000-0
 await sql(`insert into auth.users(id) values ($1),($2),($3)`, Object.values(ID));
 await sql(`insert into profiles(id,username,name,role,branch_id,active) values ($1,'a','Ad','admin','ALL',true),($2,'w','Wh','warehouse','B1',true),($3,'s','Sa','sales','B1',true)`, Object.values(ID));
 const rec = (coll, id, data) => sql(`insert into records(coll,id,data,u) values ($1,$2,$3,1)`, [coll, id, JSON.stringify({ branchId: 'B1', ...data })]);
-await rec('branches', 'B1', { name: 'Main', code: 'HQ' });
+await rec('branches', 'B1', { name: 'Main', code: 'HQ', kind: 'warehouse' });
 await rec('locations', 'RB', { name: 'RECEIVING', type: 'receiving' }); await rec('locations', 'QZ', { name: 'QUARANTINE', type: 'quarantine' }); await rec('locations', 'DM', { name: 'DAMAGED', type: 'damaged' });
 for (const [id, n] of [['S1', 'A-01'], ['S2', 'A-02'], ['S3', 'A-03']]) await rec('locations', id, { name: n, type: 'bin' });
 await rec('locations', 'ZN', { name: 'ZONE-A', type: 'zone' });
