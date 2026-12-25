@@ -6,8 +6,8 @@ Rule being applied: every department except POS must keep its authoritative data
 1. **The main app does not call the Render server at all** (zero `fetch` calls in `js/`). It talks only to Supabase through `supabase.js`.
 2. **All authoritative data outside WMS and manufacturing is browser state.** 80 lists (`S.products`, `S.moves`, `S.journals`, `S.invoices`, ...) live in memory and IndexedDB, and are mirrored to one generic table `records(coll, id, data jsonb)`. Totals, tax, discounts, stock checks, approvals and journals are computed in the browser and stored as the browser sent them.
 3. **Two stock engines can exist at once.** The browser posts stock moves itself; the WMS server posts through `wms_post_move` when its flags are on. The existing flag design avoids double posting, but the browser path is still the default for everything else.
-4. **Two manufacturing implementations exist**: browser (`boms`, `mos`, 7 + 4 uses in `js/`) and the server `mfg_*` tables (about 45 tables, 150 routes). The browser version is the old one and is kept for the old screens.
-5. **Typed server tables exist only for**: WMS (`wms_*`, about 40), manufacturing (`mfg_*`, about 45), e-commerce (`web_*`), webhooks, API keys, AI (`ai_*`), and the new derived reporting tables (`gr_*`). Everything else is JSON in `records`.
+4. **Two manufacturing implementations exist**: browser (`boms`, `mos`, 7 + 4 uses in `js/`) and the server `mfg_*` tables (38 tables, about 92 routes). The browser version is the old one and is kept for the old screens.
+5. **Typed server tables exist only for**: WMS (`wms_*`, 31), manufacturing (`mfg_*`, 38), e-commerce (`web_*`), webhooks, API keys, AI (`ai_*`), and the new derived reporting tables (`gr_*`). Everything else is JSON in `records`.
 6. **Row-level security on `records` and what it enforces was not verified** (needs the live database). Treat branch and company isolation for browser-written data as unproven until tested.
 7. **Offline**: POS offline queue and sync already exist (`dirtyRows`, retry, daily verified sync, 24 h warning). Non-POS departments currently work offline too; under the new policy they will stop doing so.
 
@@ -18,13 +18,13 @@ Status key: S = server authoritative today, B = browser authoritative (JSON in `
 |---|---|---|---|---|---|---|---|---|
 | 0 | Shared foundation (company scope, access control, approvals, audit, notifications, files) | B | users, settings, audit, saved, devices, companies | 01, 06, 11 | WMS has its own auth, flags, audit, idempotency. Not shared. | approvals_app, worker_mode | XL | none |
 | 1 | Inventory | P | products, moves, lots, cats, adjreqs, counts, pcosts, recalls, dmgs, irules, xfers, grns | 01, 04, 07, 08, 09 | WMS owns stock posting when flags are on (`wms_post_move`); `/wms/v1/stock` | inventory, stock_engine, valuation, adjustment_rules, count_sessions, expiry_recall, stock_overview, forecast, memo_incremental | XL | 0 |
-| 2 | Warehouse (WMS) | S | wtasks, putrules, waves, locations, srules (browser copies) | 04, 06 | 165 routes, about 40 tables, 13 migrations | 193 server tests, scan/command/warehouse pages | M (clean-up only) | 0 |
+| 2 | Warehouse (WMS) | S | wtasks, putrules, waves, locations, srules (browser copies) | 04, 06 | about 106 routes, 31 tables, 13 migrations | 193 server tests, scan/command/warehouse pages | M (clean-up only) | 0 |
 | 3 | Procurement | B | po, preqs, bills, grns, vprices, partners (vendors), rmas | 02, 05, 08, 10 | none | receiving_grn, supplier_claims, transfers_returns | XL | 0, 1 |
 | 4 | Accounting | B | journals, accounts, periods, fxrates, bstmt, fassets, budgets, payments, analytics | 01, 03, 10 | read-only summaries in `gr_*` | accounting_reports, analytic_accounts | XL | 0 |
 | 5 | Sales management | B | invoices, quotes, dos, returns, partners (customers), prules, coupons | 02, 06, 08, 09 | none | price_rules, coupons_giftcards, refund_giftcard, variants | XL | 0, 1, 4 |
 | 6 | POS | B (kept) | sales, holds, csess, cashmoves, vouchers, points | 02, 11 | none (sales upload as `records`) | history_window, sync_safety, load | L (sync gateway only) | 0, 1, 4, 5 |
 | 7 | CRM | B | leads, comms, points | 05 | none | (covered inside other tests) | M | 0 |
-| 8 | Manufacturing | S (new) + B (old) | boms, mos | 05 | 150 routes, about 45 tables | mfg_page, shopfloor_page, mfg server suites | M (retire browser copy) | 0, 1 |
+| 8 | Manufacturing | S (new) + B (old) | boms, mos | 05 | about 92 routes, 38 tables | mfg_page, shopfloor_page, mfg server suites | M (retire browser copy) | 0, 1 |
 | 9 | Quality | S (inside mfg) + B | qcs, ncrs | 05 | `mfg_qc_plan`, `mfg_inspection`, `mfg_ncr`, `mfg_capa` | mfg suites | M | 8 |
 | 10 | HR | B | employees, attend, leaves, applicants, jobs | 05, 10 | none | helpdesk_recruitment, recruit_links | L | 0 |
 | 11 | Payroll | B | payruns, ptime | 05 | none | (none dedicated) | L | 10, 4 |

@@ -23,8 +23,8 @@ Static site (no build step). Render server: `node --check` clean, `npm test` pas
 - Behaviour on real phones, printers and scanners, and under real load.
 
 ## Existing API routes
-- `/wms/v1/*`: about 165 route handlers (stock, locations, inbound, mobile, picking, packing, replenishment, counting, command centre, gaps).
-- `/mfg/v1/*`: about 150 route handlers (engineering, planning, execution, quality, intelligence).
+- `/wms/v1/*`: about 106 route handlers (stock, locations, inbound, mobile, picking, packing, replenishment, counting, command centre, gaps).
+- `/mfg/v1/*`: about 92 route handlers (engineering, planning, execution, quality, intelligence).
 - `/report/v1/*`: catalog, status, run (read-only).
 - `/jobs/*` (cron-secret): engine, reports, webhooks; `/health`; `/api` (key-based ERP API).
 - Edge functions (Supabase): `ai-agent`, `api`, `paystack-init`, `paystack-webhook`, `webhook-dispatch`.
