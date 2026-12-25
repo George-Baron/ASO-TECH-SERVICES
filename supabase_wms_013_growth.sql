@@ -9,7 +9,9 @@ create schema if not exists gr_archive;
 revoke all on schema gr_archive from public, anon, authenticated;
 
 create table if not exists public.gr_settings(id int primary key default 1 check (id = 1), enabled boolean not null default false, partitions_ahead int not null default 3);
+alter table public.gr_settings add column if not exists summary_upto date;   -- every day up to here is in gr_daily (except days listed in gr_dirty)
 insert into public.gr_settings(id) values (1) on conflict do nothing;
+create table if not exists public.gr_dirty(day date primary key);               -- old days that changed after they were summarised (late-syncing shops); the nightly job rebuilds them
 create table if not exists public.gr_state(coll text primary key, last_at timestamptz not null default '1970-01-01', last_id text not null default '', done bigint not null default 0);
 create table if not exists public.gr_log(id bigserial primary key, at timestamptz not null default now(), what text not null, detail text);
 
@@ -35,6 +37,7 @@ create table if not exists public.gr_daily(day date not null, branch_id text not
 -- kind 'moves' : key = move type, cnt = movements, a = quantity, b = value (quantity x cost)
 -- kind 'gl'    : key = account, cnt = lines, a = debit, b = credit
 
+alter table public.gr_dirty enable row level security; revoke all on public.gr_dirty from anon, authenticated;
 alter table public.gr_settings enable row level security; alter table public.gr_state enable row level security; alter table public.gr_log enable row level security;
 alter table public.gr_moves enable row level security; alter table public.gr_sales enable row level security; alter table public.gr_journal_lines enable row level security; alter table public.gr_daily enable row level security;
 revoke all on public.gr_settings, public.gr_state, public.gr_log, public.gr_moves, public.gr_sales, public.gr_journal_lines, public.gr_daily from anon, authenticated;
@@ -55,7 +58,12 @@ begin
   foreach t in array array['gr_moves','gr_sales','gr_journal_lines'] loop
     if to_regclass('gr_archive.' || t || '_' || to_char(m,'YYYY_MM')) is not null then continue; end if;   -- archived month stays archived
     if to_regclass('public.' || t || '_' || to_char(m,'YYYY_MM')) is not null then continue; end if;
+    -- rows for this month may already sit in the default partition (an old-dated record arrived before its month existed): lift them out, create, put them back
+    execute format('create temp table gr_lift_p on commit drop as select * from public.%I where day >= %L and day < %L', t || '_default', m, (m + interval '1 month')::date);
+    execute format('delete from public.%I where day >= %L and day < %L', t || '_default', m, (m + interval '1 month')::date);
     execute format('create table public.%I partition of public.%I for values from (%L) to (%L)', t || '_' || to_char(m,'YYYY_MM'), t, m, (m + interval '1 month')::date);
+    execute format('insert into public.%I select * from gr_lift_p', t);
+    drop table gr_lift_p;
     execute format('alter table public.%I enable row level security', t || '_' || to_char(m,'YYYY_MM'));
     execute format('revoke all on public.%I from anon, authenticated', t || '_' || to_char(m,'YYYY_MM'));
   end loop;
@@ -76,6 +84,7 @@ create or replace function public.gr_apply(p_coll text, p_id text, p_data jsonb,
 declare d date := gr_day(p_data->>'date', p_at); l jsonb; i int := 0;
 begin
   if coalesce(p_data->>'arc','') = 'true' then return; end if;      -- device-made monthly summaries are not real documents
+  if d < current_date then insert into gr_dirty(day) values (d) on conflict do nothing; end if;   -- a past day that may already be summarised
   if p_coll = 'moves' then
     delete from gr_moves where id = p_id and day <> d;
     insert into gr_moves(day,id,branch_id,product,loc,type,qty,cost,lot,ref,at_ms) values (d,p_id,coalesce(p_data->>'branchId',p_branch),p_data->>'p',p_data->>'loc',p_data->>'type',gr_num(p_data->>'q'),gr_num(p_data->>'cost'),nullif(p_data->>'lot',''),p_data->>'ref',gr_num(p_data->>'t')::bigint)
@@ -152,13 +161,46 @@ begin
   insert into gr_daily(day,branch_id,kind,key,cnt,a,b) select day, coalesce(branch_id,''), 'gl', coalesce(acc,''), count(*), sum(dr), sum(cr) from gr_journal_lines where day between p_from and p_to group by 1,2,4; get diagnostics k = row_count; n := n + k;
   return n;
 end $$;
--- rebuild every day (first time, or after an archive restore)
+-- rebuild every day (first time, or after an archive restore). Afterwards reports can trust the summary up to yesterday.
 create or replace function public.gr_refresh_all() returns bigint language plpgsql security definer set search_path = public, pg_temp as $$
-declare lo date; hi date;
+declare lo date; hi date; n bigint := 0;
 begin
   select min(d), max(d) into lo, hi from (select min(day) d from gr_moves union all select min(day) from gr_sales union all select min(day) from gr_journal_lines union all select max(day) from gr_moves union all select max(day) from gr_sales union all select max(day) from gr_journal_lines) x;
-  if lo is null then return 0; end if;
-  return gr_refresh_summary(lo, hi);
+  delete from gr_dirty;
+  if lo is not null then n := gr_refresh_summary(lo, greatest(hi, current_date)); end if;
+  update gr_settings set summary_upto = current_date - 1 where id = 1;
+  return n;
+end $$;
+-- the nightly job: rebuild days that changed late, then the days since the last run. Needs gr_refresh_all() to have been run once.
+create or replace function public.gr_nightly() returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare up date; d date; nd int := 0; n bigint := 0; parts int;
+begin
+  select summary_upto into up from gr_settings where id = 1;
+  if up is null then return jsonb_build_object('skipped', 'run gr_refresh_all() once first'); end if;
+  parts := gr_ensure_partitions();
+  for d in delete from gr_dirty where day in (select day from gr_dirty order by day limit 400) returning day loop n := n + gr_refresh_summary(d, d); nd := nd + 1; end loop;
+  if up < current_date - 1 then n := n + gr_refresh_summary(up + 1, current_date); end if;
+  update gr_settings set summary_upto = greatest(up, current_date - 1) where id = 1;
+  return jsonb_build_object('dirty_days_rebuilt', nd, 'rows', n, 'summary_upto', current_date - 1, 'dirty_left', (select count(*) from gr_dirty));
+end $$;
+-- one source for every report: the summary where it is complete, the typed tables for today, for days after the last summary and for days that changed late
+create or replace function public.gr_report_daily(p_from date, p_to date, p_branch text default null)
+returns table(day date, branch_id text, kind text, key text, cnt bigint, a numeric, b numeric) language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare up date;
+begin
+  select summary_upto into up from gr_settings where id = 1;
+  return query
+  select s.day, s.branch_id, s.kind, s.key, s.cnt, s.a, s.b from gr_daily s
+   where up is not null and s.day between p_from and least(p_to, up) and s.day not in (select x.day from gr_dirty x) and (p_branch is null or s.branch_id = p_branch)
+  union all
+  select g.day, coalesce(g.branch_id,''), 'sales', '', count(*), sum(g.total), 0::numeric from gr_sales g
+   where g.day between p_from and p_to and (up is null or g.day > up or g.day in (select x.day from gr_dirty x)) and (p_branch is null or g.branch_id = p_branch) group by 1,2
+  union all
+  select g.day, coalesce(g.branch_id,''), 'moves', coalesce(g.type,''), count(*), sum(g.qty), sum(g.qty*g.cost) from gr_moves g
+   where g.day between p_from and p_to and (up is null or g.day > up or g.day in (select x.day from gr_dirty x)) and (p_branch is null or g.branch_id = p_branch) group by 1,2,4
+  union all
+  select g.day, coalesce(g.branch_id,''), 'gl', coalesce(g.acc,''), count(*), sum(g.dr), sum(g.cr) from gr_journal_lines g
+   where g.day between p_from and p_to and (up is null or g.day > up or g.day in (select x.day from gr_dirty x)) and (p_branch is null or g.branch_id = p_branch) group by 1,2,4;
 end $$;
 
 -- archive: moves an old month's partitions out of the live tables into schema gr_archive (still queryable by the owner, not read by normal reports).
@@ -167,6 +209,7 @@ create or replace function public.gr_archive_month(p_month date) returns text la
 declare m date := date_trunc('month', p_month)::date; t text; nm text; rows bigint; tot bigint := 0;
 begin
   if m >= date_trunc('month', current_date - interval '2 months')::date then raise exception 'GR_TOO_RECENT: only months older than two full months can be archived'; end if;
+  perform gr_make_partition(m);   -- lifts any rows that landed in the default partition into the month first
   perform gr_refresh_summary(m, (m + interval '1 month - 1 day')::date);   -- make sure the summary is complete before detaching
   foreach t in array array['gr_moves','gr_sales','gr_journal_lines'] loop
     nm := t || '_' || to_char(m,'YYYY_MM');
@@ -218,5 +261,5 @@ begin
 end $$;
 
 revoke execute on function public.gr_num(text), public.gr_day(text,timestamptz), public.gr_make_partition(date), public.gr_ensure_partitions(), public.gr_apply(text,text,jsonb,text,timestamptz), public.gr_feed(),
-  public.gr_backfill(int), public.gr_enable(), public.gr_disable(), public.gr_refresh_summary(date,date), public.gr_refresh_all(), public.gr_archive_month(date), public.gr_restore_month(date), public.gr_health() from public, anon, authenticated;
+  public.gr_backfill(int), public.gr_enable(), public.gr_disable(), public.gr_refresh_summary(date,date), public.gr_refresh_all(), public.gr_nightly(), public.gr_report_daily(date,date,text), public.gr_archive_month(date), public.gr_restore_month(date), public.gr_health() from public, anon, authenticated;
 insert into public.wms_schema_version(version, name) values (13, 'growth') on conflict (version) do nothing;

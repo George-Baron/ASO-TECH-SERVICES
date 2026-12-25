@@ -8,6 +8,7 @@ import { createHash, createHmac } from 'node:crypto';
 import pg from 'pg';
 import { mountWms, makeAlertCycle } from './wms/index.js';
 import { mountMfg } from './mfg/index.js';
+import { mountReport, makeReportEngine } from './report/index.js';
 import {
   allowed, allowedActions, bearer, checkRefs, closed, dailyRemaining, escalated, requestFromProposal, safeEqual,
   sha256Hex, signWebhook, taskFromProposal, tasksToAutoClose, tasksToEscalate, validateProposals,
@@ -212,6 +213,7 @@ async function mark(name, status, detail) {
   await q(`insert into server_jobs(name, last_run, last_status, last_detail) values ($1, now(), $2, $3)
            on conflict (name) do update set last_run = now(), last_status = $2, last_detail = $3`, [name, status, String(detail).slice(0, 500)]);
 }
+const reportEngine = makeReportEngine(pool);
 export async function tick() {
   const lockc = await pool.connect();   // advisory locks belong to one connection, so keep this one until the tick ends
   const got = (await lockc.query('select pg_try_advisory_lock(7731) as ok')).rows[0].ok;   // one tick at a time
@@ -219,6 +221,9 @@ export async function tick() {
   const out = {};
   try {
     try { out.webhooks = await dispatchWebhooks(); await mark('webhooks', 'ok', JSON.stringify(out.webhooks)); } catch (e) { out.webhooks = { error: e.message }; await mark('webhooks', 'error', e.message); }
+    if (await due('reports-nightly', 6 * 3600000)) {
+      try { out.reports = await reportEngine.nightly(); await mark('reports-nightly', 'ok', JSON.stringify(out.reports)); } catch (e) { out.reports = { error: e.message }; await mark('reports-nightly', 'error', e.message); }
+    }
     if (ENGINE_LEVEL > 0 && await due('engine', 30 * 60000)) {
       try { out.engine = await runEngine(); await mark('engine', 'ok', JSON.stringify(out.engine)); } catch (e) { out.engine = { error: e.message }; await mark('engine', 'error', e.message); }
     }
@@ -236,10 +241,12 @@ export function makeServer(opts = {}) {
   const wms = mountWms({ pool, env, readBody, verify: opts.wmsVerify });
   const alertCycle = makeAlertCycle({ pool, env, createHmac, fetchImpl: opts.alertFetch, resolve: opts.alertResolve });
   const mfg = mountMfg({ pool, env, readBody, verify: opts.wmsVerify });
+  const rep = mountReport({ pool, env, readBody, verify: opts.wmsVerify });
   return http.createServer(async (req, res) => {
     try {
       const parts = new URL(req.url, 'http://x').pathname.split('/').filter(Boolean);
       if (parts[0] === 'health') { try { await q('select 1'); return J(res, 200, { ok: true, db: true, engineLevel: ENGINE_LEVEL }); } catch { return J(res, 503, { ok: false, db: false }); } }
+      if (parts[0] === 'report') return await rep(req, res, parts, env.WMS_ALLOWED_ORIGIN);
       if (parts[0] === 'mfg') return await mfg(req, res, parts, env.WMS_ALLOWED_ORIGIN);
       if (parts[0] === 'wms') return await wms(req, res, parts, env.WMS_ALLOWED_ORIGIN);
       if (parts[0] === 'api') return await api(req, res, parts);
@@ -249,6 +256,7 @@ export function makeServer(opts = {}) {
         if (parts[1] === 'tick') return J(res, 200, await tick());
         if (parts[1] === 'webhooks') return J(res, 200, await dispatchWebhooks());
         if (parts[1] === 'engine') return J(res, 200, await runEngine());
+        if (parts[1] === 'reports') return J(res, 200, await rep.engine.nightly());   // nightly summary refresh; call once a day (or let ENABLE_TIMERS do it)
         if (parts[1] === 'wms-agents') {   // runs the warehouse assistants for every branch; call from a cron every 15-60 minutes
           const { rows: br } = await q("select id from records where coll='branches' and not coalesce((data->>'del')::boolean,false)"); const out = {};
           for (const b of br) {

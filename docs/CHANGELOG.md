@@ -1,3 +1,8 @@
+## High volume, step 3: server report engine
+- New `render-server/report/` (read-only API `/report/v1`), `bigreports.html` page, nightly job `/jobs/reports`, and a scheduler step every 6 hours.
+- Migration 013 extended: `gr_dirty`, `gr_nightly()`, `gr_report_daily()`; fix: old-dated records arriving before their month existed no longer block creating or archiving that month.
+- Tests: `render-server/test/report.test.mjs` (11), `tests/bigreports_page_test.py`; both in the release gate.
+
 ## High volume, step 1: sync safety
 - The device now remembers what the database has confirmed (separate local store), so a restart no longer re-sends everything.
 - Unsynced changes are counted in the status bar; after 24 hours without reaching the database a warning shows and the dot turns red, with advice to download a backup.
