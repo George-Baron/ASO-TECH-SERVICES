@@ -111,7 +111,7 @@ test('barcode: check digits, GS1 parsing, classification', () => {
   assert.equal(classify('4006381333931').kind, 'ean'); assert.equal(classify('4006381333932').kind, 'invalid'); assert.equal(classify('BIN-A1').kind, 'text'); assert.equal(classify('').kind, 'empty');
 });
 test('server permission map equals the app ROLES for the warehouse permissions', () => {
-  const s = fs.readFileSync(dir + '../../index.html', 'utf8'); const m = /const ROLES=\{([\s\S]*?)\n\};/.exec(s)[1];
+  const s = fs.readdirSync(dir + '../../js').sort().map((f) => fs.readFileSync(dir + '../../js/' + f, 'utf8')).join(''); const m = /const ROLES=\{([\s\S]*?)\n\};/.exec(s)[1];
   for (const role of Object.keys(ROLE_PERMS)) {
     const body = new RegExp('\\n\\s*' + role + ":\\{label:'[^']*',p:\\[([^\\]]*)\\]").exec('\n' + m)[1];
     const appHas = (p) => body.includes("'*'") || body.includes("'" + p + "'");

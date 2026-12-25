@@ -1,3 +1,7 @@
+## index.html split into js/ files
+- The 3,900-line script moved into `js/01..11-*.js` (plain scripts, same order, byte-identical when joined). `index.html` is now a 110-line shell. Offline cache updated (`aso-v2`).
+- Tests and gate updated (escape scan, ROLES read, baseline hash over index.html + js/), new `tests/split_integrity_test.py`. See `docs/APP_FILES.md`.
+
 ## High volume, step 4: 1,000,000-sales load test
 - `render-server/test/hv_load.sh` and `docs/HIGH_VOLUME_LOAD.md` with measured results; size guide in `docs/DATABASE_GROWTH.md` corrected to the measured numbers.
 - Fix: `gr_health()` reported 0 bytes for the typed tables (partitioned parents); now sums the partitions.

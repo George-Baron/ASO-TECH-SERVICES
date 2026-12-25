@@ -16,11 +16,12 @@ run "branch type rules (warehouse has put-away, shop does not)" bash -c 'cd test
 run "stock overview (inventory, Overview tab)" bash -c 'cd tests && timeout 200 python3 stock_overview_test.py'
 run "database growth (typed monthly tables, backfill, feed, summary, archive, restore)" bash render-server/test/wms_growth.sh
 run "large reports page" bash -c 'timeout 100 python3 tests/bigreports_page_test.py'
+run "app split into js/ files (order, offline cache, no clashes, boots)" bash -c 'timeout 100 python3 tests/split_integrity_test.py'
 run "sync safety (remembered sync, retry, 24h warning, server check, auto roll-over)" bash -c 'cd tests && timeout 200 python3 sync_safety_test.py'
 run "stock index stays correct when updated incrementally" bash -c 'cd tests && timeout 200 python3 memo_incremental_test.py'
 run "output escaping scan" python3 tests/escape_scan_test.py
 run "SQL hardening (search_path, anon allow-list)" bash tests/hardening_sql_test.sh
 run "no secrets in tracked files" python3 scripts/wms_secret_scan.py
-if [ "$(sha256sum index.html | cut -d' ' -f1)" = "$(cut -d' ' -f1 docs/WMS_INDEX_BASELINE.sha256)" ]; then echo "PASS  index.html unchanged since the WMS baseline" | tee -a $out; else echo "WARN  index.html differs from docs/WMS_INDEX_BASELINE.sha256 (expected only if the main app was changed on purpose; re-run the app tests)" | tee -a $out; fi
+if [ "$(cat index.html js/*.js | sha256sum | cut -d' ' -f1)" = "$(cut -d' ' -f1 docs/WMS_INDEX_BASELINE.sha256)" ]; then echo "PASS  app files (index.html and js/) unchanged since the baseline" | tee -a $out; else echo "WARN  index.html or js/ differs from docs/WMS_INDEX_BASELINE.sha256 (expected only if the main app was changed on purpose; re-run the app tests)" | tee -a $out; fi
 [ $fail = 0 ] && echo "GATE: PASS" | tee -a $out || echo "GATE: FAIL" | tee -a $out
 exit $fail
