@@ -41,6 +41,29 @@ JS=r"""async()=>{const R=[];const ok=(n,c,v)=>R.push((c?'PASS ':'FAIL ')+n+'  '+
  // read-only: opening the page changed no stock
  const before=S.moves.length;render();ovData();ok('viewing changes nothing',S.moves.length===before,1);
  // value hidden without cost permission
+ // ---- stock card (period) ----
+ S.moves.length=0;S.journals.length=0;S.products.length=0;mk('E','Item E');mk('F','Item F');
+ const last=(d)=>{S.moves[S.moves.length-1].date=d};
+ mv('E',shop.id,25,'receipt','PC1',10,'');last(addDays(td,-40));
+ mv('E',shop.id,-5,'sale','S1',10,'');mv('E',shop.id,-5,'adjust','DMG',10,'');mv('E',shop.id,-2,'adjust','EXP',10,'');mv('E',shop.id,-1,'transfer','XB',10,'');mv('E',shop.id,2,'return','RT',10,'');
+ ovBr='';ovCat='';q='';ovOnly=false;ovFrom=addDays(td,-60);ovTo=td;let C=ovCardData();let E=C.rows.find(r=>r.p.id==='E');
+ ok('card: purchase 25, sold 5, damage 5, expired 2, transfer 1, return 2 gives 14',E&&E.close===14&&E.open===0&&E.b.pur===25&&E.b.sal===-5&&E.b.adj===-7&&E.b.xfr===-1&&E.b.cret===2&&!E.why.length,E&&[E.open,E.b,E.close,E.why]);
+ ovFrom=addDays(td,-10);C=ovCardData();E=C.rows.find(r=>r.p.id==='E');
+ ok('card: a shorter period turns the old purchase into opening stock 25',E&&E.open===25&&!E.b.pur&&E.close===14&&!E.why.length,E&&[E.open,E.b,E.close]);
+ ovFrom=addDays(td,-60);ovTo=addDays(td,-20);C=ovCardData();E=C.rows.find(r=>r.p.id==='E');
+ ok('card: a period in the past ends at 25',E&&E.close===25&&E.b.pur===25&&!E.b.sal&&!E.why.length,E&&[E.close,E.b]);ovTo=td;ovFrom=addDays(td,-60);
+ ok('card: product with no movement and no stock is not listed',!ovCardData().rows.some(r=>r.p.id==='F'),1);
+ ovOnly=true;ovFrom=addDays(td,-10);ok('card: only-moved filter keeps E',ovCardData().rows.some(r=>r.p.id==='E'),1);ovFrom=addDays(td,-60);ovOnly=false;
+ S.journals.push({id:'JX',no:'JX',date:td,branchId:cur(),memo:'t',lines:[{acc:'1200',dr:140,cr:0},{acc:'3000',dr:0,cr:140}],u:now()});
+ C=ovCardData();ok('card: value at cost 14 x 10 = 140 and the books figure 140',C.val===140&&C.books===140,[C.val,C.books]);
+ S.moves.push({id:'MBAD',t:now(),date:'',branchId:cur(),p:'E',loc:shop.id,q:3,type:'receipt',ref:'BAD',cost:10,lot:'',by:''});
+ C=ovCardData();E=C.rows.find(r=>r.p.id==='E');
+ ok('card: a movement without a date is counted and the product is flagged',C.nodate===1&&E&&E.why.some(w=>/differs from the stock shown by place/.test(w)),E&&E.why);
+ S.moves.pop();
+ ovV='card';render();ok('card page renders',/Stock card/.test(document.body.innerText)&&/Closing/.test(document.body.innerText)&&/Item E/.test(document.body.innerText),1);
+ ovCardCsv();ok('card csv has header, row and OK',/"Opening \(/.test(csv)&&/"E","Item E"/.test(csv)&&/"OK"/.test(csv),csv.split('\r\n')[1]);
+ ok('csv keeps negative numbers as numbers and still neutralises text',/"-5"/.test(csv)&&!/"'-5"/.test(csv)&&!/"'-7"/.test(csv),1);
+ ovV='prod';
  const U0=U;ROLES.t_nocost={p:['v:stock']};U=Object.assign({},U0,{role:'t_nocost'});ovV='prod';const h=ovPage();ovV='loc';const h2=ovPage();ok('value hidden without cost permission',!/>Value</.test(h)&&!/>Value</.test(h2)&&/Item A/.test(h),1);U=U0;
  return R.join('\n')}"""
 async def main():
