@@ -1,3 +1,11 @@
+## High volume, step 1: sync safety
+- The device now remembers what the database has confirmed (separate local store), so a restart no longer re-sends everything.
+- Unsynced changes are counted in the status bar; after 24 hours without reaching the database a warning shows and the dot turns red, with advice to download a backup.
+- Daily cycle (also on login, reconnect and when the app is opened): pull, push, then check a sample of recent records exist on the server and resend any that are missing.
+- Automatic history roll-over once a day, only after a confirmed full sync and never while anything is unsynced or refused.
+- History window can now be 1 to 30 days (exact day cut) for very busy shops; 31 or more still cuts at month start.
+- Test: `tests/sync_safety_test.py` (in the release gate).
+
 ## Manufacturing phase 4: quality, genealogy, variance, maintenance, safety
 - New `supabase_mfg_004_quality.sql` (+ `_down`): quality plans, inspection with quarantine hold and release by a different person, partial release, non-conformances (scrap, rework, use-as-is), corrective actions with independent verification, batch genealogy both ways, cost variance split, maintenance plans and orders, safety incidents, and a check of the fifteen control rules. Adds a `quality` profile role.
 - `mfg_receive`, `mfg_order_complete` and `mfg_order_close` re-declared only to add the quality rules; the rollback restores the earlier versions.

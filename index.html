@@ -289,7 +289,7 @@ function shell(){$('#co').textContent=S.settings.company;$('#brn').textContent=b
  $('#hu').innerHTML=U?`${avatar(U.name)}<div><b>${esc(U.name)}</b><small>${ROLES[U.role].label}</small></div>`:'';
  $('#nav').innerHTML=U?NAV.filter(n=>can('v:'+n[0])).map(n=>`<a class="${page===n[0]?'on':''}" onclick="go('${n[0]}')">${icon(n[0])}<span>${n[1]}</span></a>`).join(''):'';
  {const n=alertCount();$('#bdot').style.display=n>0?'block':'none';$('#bell').title=n>0?n+' alert(s): click to view':'No alerts'}netStat()}
-function netStat(){try{offSnap()}catch(e){}const o=navigator.onLine;$('#dot').className='dot'+(o&&CS.state!=='error'?'':' off');$('#net').textContent=!o?(CLOUD&&U?'offline · will sync later':'offline'):CLOUD&&U?(CS.state==='synced'?'online · saved':CS.state==='error'?'sync problem':'syncing…'):'online';$('#net').title=CS.err||''}
+function netStat(){try{offSnap()}catch(e){}const o=navigator.onLine;$('#dot').className='dot'+(o&&CS.state!=='error'&&!(CS.pend>0&&CS.oldest&&now()-CS.oldest>864e5)?'':' off');$('#net').textContent=!o?(CLOUD&&U?'offline · will sync later':'offline'):CLOUD&&U?(CS.pend>0&&CS.oldest&&now()-CS.oldest>864e5?'⚠ '+CS.pend+' unsynced for over 24h':CS.state==='synced'?(CS.pend>0?'online · '+CS.pend+' waiting to save':'online · saved'):CS.state==='error'?'sync problem':'syncing…'):'online';$('#net').title=CS.err||''}
 addEventListener('online',netStat);addEventListener('offline',netStat);
 let idleT;function bump(){clearTimeout(idleT);if(U&&S&&S.settings.lockMin>0)idleT=setTimeout(logout,S.settings.lockMin*60000)}
 ['click','keydown','touchstart'].forEach(e=>addEventListener(e,bump));
@@ -2124,7 +2124,7 @@ const ROLE_NOTE={admin:'Everything, including users, settings and companies.',ma
    everything on this device is already saved to Supabase. Off by default (keep everything). */
 const HWIN=new Set(['moves','journals','sales','points','audit']);
 const keepDays=()=>Math.max(0,+S.settings.keepDays||0);
-const arcCut=()=>{const k=keepDays();return k?addDays(today(),-k).slice(0,7)+'-01':''};   // records dated before this day are summarised
+const arcCut=()=>{const k=keepDays();return !k?'':k>=31?addDays(today(),-k).slice(0,7)+'-01':addDays(today(),-k)};   // 31+ days: whole months. 1 to 30: exact day, for very busy shops   // records dated before this day are summarised
 const arcMEnd=ym=>{const [y,m]=ym.split('-').map(Number);return new Date(Date.UTC(y,m,0)).toISOString().slice(0,10)};
 const arcDate=r=>r.date||(r.t?new Date(r.t).toISOString().slice(0,10):'9999');
 const bankIds=()=>new Set(S.accounts.filter(a=>a.bank).map(a=>a.id));
@@ -2175,14 +2175,14 @@ async function arcRestore(){if(!CLOUD||!U)throw new Error('Sign in to the cloud 
  for(const c of ['moves','journals','sales','points','audit','invoices','bills','po','dos','payments']){S[c]=[];SNAP[c]={}}S.histCut='';S.settings.keepDays=0;CS.since='1970-01-01T00:00:00Z';S.cloudOf='';save();await pullNow(true);return true}
 /* reports that start before the window warn the reader */
 const histNote=from=>{const c=S.histCut;return c&&(!from||from<c)?`<p class="mu" style="background:#fff7ed;padding:8px;border-radius:6px">History before ${c} is kept as monthly summaries on this device. Whole-month reports are exact; a range that starts part-way through an earlier month, and lists of old documents, are not complete here. Use "Reload full history" in Settings or a head-office computer for those.</p>`:''};
-window._arcSave=()=>{const v=Math.max(0,Math.round(+$('#kd_v').value||0));if(v&&v<31)return alert('Keep at least 31 days.');S.settings.keepDays=v;save();render()};
+window._arcSave=()=>{const v=Math.max(0,Math.round(+$('#kd_v').value||0));if(v&&v<31&&!confirm('Under 31 days is for very busy shops. Returns and reprints of older sales will need the internet, because they are read from the database. Continue?'))return;S.settings.keepDays=v;save();render()};
 window._arcPlan=()=>{const p=arcPlan();if(!p)return alert('Set a number of days first.');alert('Would be summarised now (before '+p.cut+'):\n\nStock moves: '+p.moves+'\nAccount entries: '+p.journals+'\nPOS sales: '+p.sales+'\nPoints rows: '+p.points+'\nAudit rows: '+p.audit+'\nPaid invoices: '+p.invoices+', paid bills: '+p.bills+', payments: '+p.payments+'\nSettled purchase orders: '+p.po+', delivered orders: '+p.dos+'\n\nAll of it stays in Supabase. Balances stay exact.')};
 window._arcRun=()=>{if(!can('settings.edit'))return alert('Only an administrator can do this.');const why=arcReady();if(why)return alert(why);const p=arcPlan();if(!p||!p.total)return alert('Nothing older than the window yet.');
  if(!confirm('Download a backup first, then shrink this device?\n\nOld records stay in Supabase. This device keeps monthly summaries so stock and account balances stay exact.\n\nContinue?'))return;
  try{dl('aso-tech-backup-before-trim-'+today()+'.json',JSON.stringify(S));const r=arcRun();alert('Done. Summarised '+r.plan.total+' records older than '+r.cut+'.');render()}catch(e){alert(e.message)}};
 window._arcRestore=async()=>{if(!confirm('Remove the summaries and download the full history again from Supabase? This can take a while on a big business.'))return;try{await arcRestore();alert('Full history reloaded.');render()}catch(e){alert(e.message)}};
 const arcPanel=()=>{const k=keepDays(),p=k?arcPlan():null;return `<div class="pn"><h3>Device history window</h3><p class="mu">For very busy businesses. The device keeps only recent months in full; older records stay safe in Supabase and are replaced here by monthly summaries, so stock and account balances stay exact. Leave empty to keep everything on the device.</p>
- <div class="tb"><label>Keep full records for (days, at least 31)<input id="kd_v" type="number" min="0" value="${k||''}" style="max-width:120px"></label><button onclick="_arcSave()">Save</button>${k?'<button class="b2" onclick="_arcPlan()">Preview</button><button class="b2" onclick="_arcRun()">Shrink now</button>':''}${S.histCut?'<button class="b2" onclick="_arcRestore()">Reload full history</button>':''}</div>
+ <div class="tb"><label>Keep full records for (days; 31 or more is safest, 1 to 30 only for very busy shops)<input id="kd_v" type="number" min="0" value="${k||''}" style="max-width:120px"></label><button onclick="_arcSave()">Save</button>${k?'<button class="b2" onclick="_arcPlan()">Preview</button><button class="b2" onclick="_arcRun()">Shrink now</button>':''}${S.histCut?'<button class="b2" onclick="_arcRestore()">Reload full history</button>':''}</div>
  ${S.histCut?`<p class="mu">Summarised up to ${S.histCut}.</p>`:''}${p&&p.total?`<p class="mu">${p.total} records are older than the window and can be summarised now.</p>`:''}</div>`};
 
 /* ============ price rules: pricelists, quantity breaks, promotions ============ */
@@ -3862,13 +3862,23 @@ const DB={
  async verify(un,pw){const c=mkClient(false),u=fail(await c.auth.signInWithPassword({email:DB.email(un),password:pw})).user;return fail(await c.from('profiles').select('*').eq('id',u.id).maybeSingle())},
  async changePw(pw){fail(await SB.auth.updateUser({password:pw}))},
  async pull(since){const out=[],N=1000;for(let from=0;;from+=N){const r=fail(await SB.from('records').select('coll,id,data,u,updated_at').gte('updated_at',since).order('updated_at',{ascending:true}).order('id',{ascending:true}).range(from,from+N-1));out.push(...r);if(r.length<N)break}return out},
- async push(rows){fail(await SB.from('records').upsert(rows,{onConflict:'coll,id'}))}
+ async push(rows){fail(await SB.from('records').upsert(rows,{onConflict:'coll,id'}))},
+ async has(coll,ids){const r=fail(await SB.from('records').select('id').eq('coll',coll).in('id',ids));return new Set(r.map(x=>x.id))}
 };
 /* ---- change tracking: a record is sent when it is new or its "u" stamp is newer than what the server last confirmed ---- */
 const SNAP={},SYNCC=()=>COLL.filter(c=>c!=='users'),recU=r=>r.u||r.t||0;
 const sharedSet=()=>{const s=Object.assign({},S.settings);delete s.branchId;delete s.scope;delete s.keepDays;return s};
 let setHash='';
 const REJ={};
+/* ---- sync safety: what the server has confirmed is remembered across restarts, so a restart never re-sends the whole device, and anything not yet confirmed is counted and warned about ---- */
+const SYK='aso_sync_v1',syGet=()=>{try{return JSON.parse(localStorage.getItem(SYK)||'{}')}catch(e){return{}}},syPut=o=>{try{localStorage.setItem(SYK,JSON.stringify(Object.assign(syGet(),o)))}catch(e){}};
+const sdb=()=>new Promise((res,rej)=>{const r=indexedDB.open('stockroom_sync',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function snapSave(){try{const d=await sdb();await new Promise((res,rej)=>{const tx=d.transaction('k','readwrite');tx.objectStore('k').put({url:SB_URL,snap:SNAP,sh:setHash},'snap');tx.oncomplete=res;tx.onerror=()=>rej(tx.error)});d.close()}catch(e){}}
+async function snapLoad(){try{const d=await sdb(),v=await new Promise(res=>{const g=d.transaction('k').objectStore('k').get('snap');g.onsuccess=()=>res(g.result);g.onerror=()=>res(null)});d.close();
+ if(v&&v.url===SB_URL&&v.snap){for(const c in v.snap)SNAP[c]=Object.assign(v.snap[c],SNAP[c]||{});if(v.sh&&!setHash)setHash=v.sh}}catch(e){}}
+let snapP=null;const snapReady=()=>snapP||(snapP=snapLoad());
+function syncInfo(){const r=dirtyRows();let o=0;for(const x of r){const u=x.u||now();if(!o||u<o)o=u}CS.pend=r.length;CS.oldest=o;
+ if(r.length&&o&&now()-o>864e5&&!syncInfo.warned){syncInfo.warned=1;try{toast('⚠ '+r.length+' change(s) have not reached the database for over 24 hours. Connect to the internet. If this device could be lost, download a backup now (Settings, Backup).')}catch(e){}}if(!r.length)syncInfo.warned=0;return r.length}
 function dirtyRows(){const rows=[];for(const c of SYNCC()){const sn=SNAP[c]||(SNAP[c]={});for(const r of S[c]||[]){if(r.arc)continue;const u=recU(r);if((!(r.id in sn)||u>sn[r.id])&&REJ[c+'|'+r.id]!==u)rows.push({coll:c,id:r.id,data:r,u})}}
  const h=JSON.stringify(sharedSet());if(h!==setHash&&can('settings.edit')){S.settingsU=now();rows.push({coll:'_settings',id:'main',data:sharedSet(),u:S.settingsU,_h:h})}return rows}
 let pushing=false,pushAgain=false,pT;
@@ -3876,15 +3886,16 @@ function pushSoon(){clearTimeout(pT);pT=setTimeout(pushNow,700)}
 const netErr=e=>!navigator.onLine||/failed to fetch|network|load failed/i.test(e.message||'');
 async function sendRows(ch){try{await DB.push(ch.map(r=>({coll:r.coll,id:r.id,data:r.data,u:r.u})));ch.forEach(r=>{if(r.coll==='_settings')setHash=r._h;else SNAP[r.coll][r.id]=r.u})}
  catch(e){if(netErr(e))throw e;if(ch.length===1){REJ[ch[0].coll+'|'+ch[0].id]=ch[0].u;CS.nRej=(CS.nRej||0)+1;CS.lastRej=e.message;return}for(const r of ch)await sendRows([r])}}
-async function pushNow(){if(!CLOUD||!U)return;if(pushing){pushAgain=true;return}pushing=true;CS.nRej=0;
- try{do{pushAgain=false;const rows=dirtyRows();for(let i=0;i<rows.length;i+=400)await sendRows(rows.slice(i,i+400))}while(pushAgain);
-  if(CS.nRej){CS.state='error';CS.err=CS.nRej+' change(s) were refused by the server: '+CS.lastRej}else{CS.state='synced';CS.err=''}}
- catch(e){CS.state='error';CS.err=e.message}pushing=false;netStat()}
+async function pushNow(){if(!CLOUD||!U)return;if(pushing){pushAgain=true;return}pushing=true;CS.nRej=0;let sent=0;
+ try{await snapReady();do{pushAgain=false;const rows=dirtyRows();for(let i=0;i<rows.length;i+=400){await sendRows(rows.slice(i,i+400));sent+=Math.min(400,rows.length-i)}}while(pushAgain);
+  if(CS.nRej){CS.state='error';CS.err=CS.nRej+' change(s) were refused by the server: '+CS.lastRej}else{CS.state='synced';CS.err=''}
+  if(sent)await snapSave();if(!CS.nRej&&!syncInfo())syPut({ok:now()})}
+ catch(e){CS.state='error';CS.err=e.message;try{syncInfo()}catch(e2){}}pushing=false;netStat()}
 const replaceObj=(o,n)=>{for(const k of Object.keys(o))delete o[k];Object.assign(o,n)};
 let pulling=false;
 function applySettings(d,u){if(u>(S.settingsU||0)){const keep={branchId:S.settings.branchId,scope:S.settings.scope,keepDays:S.settings.keepDays};S.settings=Object.assign({},DEFS,d,keep);S.settingsU=u}setHash=JSON.stringify(sharedSet())}
 async function pullNow(full){if(!CLOUD||!U||pulling)return 0;pulling=true;let n=0;
- try{const rows=await DB.pull(full?'1970-01-01T00:00:00Z':CS.since),idx={},first=S.cloudOf!==SB_URL;let mx=CS.since;
+ try{await snapReady();const rows=await DB.pull(full?'1970-01-01T00:00:00Z':CS.since),idx={},first=S.cloudOf!==SB_URL;let mx=CS.since;
   for(const r of rows){if(r.updated_at>mx)mx=r.updated_at;
    if(r.coll==='_settings'){applySettings(r.data,r.u);continue}
    if(!SYNCC().includes(r.coll))continue;const arr=S[r.coll],sn=SNAP[r.coll]||(SNAP[r.coll]={});
@@ -3896,16 +3907,24 @@ async function pullNow(full){if(!CLOUD||!U||pulling)return 0;pulling=true;let n=
   if(first&&full){if(U.branchId!=='ALL')for(const c of SYNCC())S[c]=S[c].filter(r=>!r.branchId||r.branchId===U.branchId);S.cloudOf=SB_URL;n++}}
  catch(e){CS.state='error';CS.err=e.message}
  pulling=false;if(n){bustSums();save();if(!document.querySelector('#modal .mb')&&!/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||''))render()}netStat();return n}
+async function verifySample(){let miss=0,chk=0;for(const c of ['moves','invoices','journals','sales','payments','bills','po','dos']){const arr=(S[c]||[]).filter(r=>!r.arc).slice(-60);if(!arr.length)continue;const have=await DB.has(c,arr.map(r=>r.id));chk+=arr.length;let m=0;for(const r of arr)if(!have.has(r.id))m++;if(m){miss+=m;SNAP[c]={}}}
+ CS.vChk=chk;CS.vMiss=miss;if(miss)log('sync check','missing on the server: '+miss+' of '+chk+' checked; sending again');return miss}
+async function arcAuto(){if(!keepDays()||(S.lastArcDay||'')===today())return;if(arcReady())return;try{const R=arcRun();S.lastArcDay=today();save();toast('Old history was rolled into opening balances ('+R.plan.total+' records). Everything is safe in the database.')}catch(e){}}
+let cyc=false;
+async function dailyCycle(force){if(cyc||!CLOUD||!U||!navigator.onLine)return;if(!force&&now()-(syGet().full||0)<864e5)return;cyc=true;
+ try{await pullNow(false);await pushNow();if(await verifySample())await pushNow();
+  if(!syncInfo()&&!Object.keys(REJ).length){syPut({full:now(),ok:now()});await arcAuto()}}
+ catch(e){CS.err=e.message}cyc=false;netStat()}
 let pollT;
-function startPoll(){clearInterval(pollT);pollT=setInterval(()=>{if(navigator.onLine&&U){pullNow(false).then(()=>pushNow())}},20000)}
-addEventListener('online',()=>{if(CLOUD&&U){pullNow(false).then(()=>pushNow())}});
-document.addEventListener('visibilitychange',()=>{if(CLOUD&&U&&!document.hidden)pullNow(false)});
+function startPoll(){clearInterval(pollT);pollT=setInterval(()=>{if(navigator.onLine&&U){pullNow(false).then(()=>pushNow()).then(()=>dailyCycle())}},20000)}
+addEventListener('online',()=>{if(CLOUD&&U){pullNow(false).then(()=>pushNow()).then(()=>dailyCycle())}});
+document.addEventListener('visibilitychange',()=>{if(CLOUD&&U&&!document.hidden)pullNow(false).then(()=>dailyCycle())});
 /* ---- sign in / set-up ---- */
 async function cloudEnter(uid){const p=await DB.myProfile(uid);if(!p||p.active===false){await DB.signOut().catch(()=>{});throw new Error('This account is disabled or has no profile. Ask the administrator.')}
  U=mapP(p);CS.state='syncing';await pullNow(true);
  if(U.branchId!=='ALL'&&S.branches.some(b=>b.id===U.branchId)){S.settings.branchId=U.branchId;S.settings.scope=U.branchId}
  S.users=can('users.manage')?(await DB.profiles()).map(mapP):[U];
- log('login');save();startPoll();pushNow()}
+ log('login');save();startPoll();pushNow().then(()=>dailyCycle())}
 /* ---- offline sign-in: a salted PBKDF2 check kept only on this device, valid 30 days after the last online sign-in ---- */
 const OFFK='aso_offline_v1',OFFDAYS=30;
 const offGet=()=>{try{return JSON.parse(localStorage.getItem(OFFK)||'{}')}catch(e){return{}}};
