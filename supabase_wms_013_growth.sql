@@ -251,7 +251,7 @@ begin
     'records_rows', (select reltuples::bigint from pg_class where oid='public.records'::regclass),
     'records_size', pg_size_pretty(pg_total_relation_size('public.records')),
     'moves_rows', (select count(*) from gr_moves), 'sales_rows', (select count(*) from gr_sales), 'journal_line_rows', (select count(*) from gr_journal_lines),
-    'typed_size', pg_size_pretty(pg_total_relation_size('public.gr_moves') + pg_total_relation_size('public.gr_sales') + pg_total_relation_size('public.gr_journal_lines')),
+    'typed_size', pg_size_pretty((select coalesce(sum(pg_total_relation_size(inhrelid)),0) from pg_inherits where inhparent in ('public.gr_moves'::regclass,'public.gr_sales'::regclass,'public.gr_journal_lines'::regclass))::bigint),
     'summary_rows', (select count(*) from gr_daily),
     'partitions', (select count(*) from pg_inherits where inhparent in ('public.gr_moves'::regclass,'public.gr_sales'::regclass,'public.gr_journal_lines'::regclass)),
     'archived_tables', (select count(*) from pg_tables where schemaname='gr_archive'),

@@ -23,10 +23,10 @@ If the typed copy ever fails for one record it is written to `gr_log` and the sa
 ## Archive
 `select gr_archive_month('2026-01-01');` moves January's partitions out of the live tables. Refused for the current month and the last two full months. `gr_daily` keeps the summary, so old totals stay correct. `select gr_restore_month('2026-01-01');` brings it back, including any late edits. `records` is never touched, so nothing is lost.
 
-## Size guide (estimates, not measured on Supabase)
-- At 100,000 sales per shop per day and about 5 movements and journal lines per sale, 10 shops write roughly 5 million records a day.
-- As JSON in `records` that is about 3 GB a day; the typed tables are about 0.4 GB a day.
-- A month is therefore about 12 GB typed (90 GB as JSON). Plan on the Supabase Large compute or above, a disk of at least 500 GB with auto-grow, and connection pooling. Keep three months live, archive the rest.
+## Size guide (measured at 1 million sales, see HIGH_VOLUME_LOAD.md)
+- One sale with one item, one stock movement and one two-line journal is 3 records in `records` (824 MB per 1M sales) and 4 typed rows (498 MB per 1M sales, indexes included). Together about 1.3 GB per 1,000,000 sales.
+- 10 shops x 100,000 sales a day is 1,000,000 sales a day: about 1.3 GB a day, 40 GB a month, if each sale has one item. A basket of three items is roughly 2.5 times that, so plan for 100 GB a month.
+- Plan on the Supabase Large compute or above, a disk of at least 500 GB with auto-grow, and connection pooling. Keep three months live in the typed tables and archive the rest.
 - The records table is still written first, so it keeps growing. Before month 3, decide with your buyer's engineers whether to move older `records` to cold storage; this migration deliberately does not delete anything.
 
 ## Measured here (local Postgres)

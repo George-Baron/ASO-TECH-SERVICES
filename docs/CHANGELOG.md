@@ -1,3 +1,7 @@
+## High volume, step 4: 1,000,000-sales load test
+- `render-server/test/hv_load.sh` and `docs/HIGH_VOLUME_LOAD.md` with measured results; size guide in `docs/DATABASE_GROWTH.md` corrected to the measured numbers.
+- Fix: `gr_health()` reported 0 bytes for the typed tables (partitioned parents); now sums the partitions.
+
 ## High volume, step 3: server report engine
 - New `render-server/report/` (read-only API `/report/v1`), `bigreports.html` page, nightly job `/jobs/reports`, and a scheduler step every 6 hours.
 - Migration 013 extended: `gr_dirty`, `gr_nightly()`, `gr_report_daily()`; fix: old-dated records arriving before their month existed no longer block creating or archiving that month.
