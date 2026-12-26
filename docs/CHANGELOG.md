@@ -339,3 +339,8 @@ Audit correction first: the app already had a VAT return (date range or period, 
 
 ## Stock card
 - Overview tab: Stock card (period) with opening, movements by kind, closing and checks against place and lot balances and the books; CSV negative-number fix. See docs/STOCK_OVERVIEW.md.
+
+## Inventory slice 3: "Stock (server)" screen
+- New page `js/00-stock-server.js` (menu: Stock (server)): availability, valuation (average or FIFO), adjustments (approval-aware), reservations, expiry, reorder, data checks. Everything shown is counted by the server.
+- Old Inventory screens are untouched. The browser still posts stock for flows that have not been moved yet; each flow moves with its module (receipts with Procurement, deliveries with Sales).
+- Test: `tests/stock_server_page_test.py` (11 checks), added to the release gate.
