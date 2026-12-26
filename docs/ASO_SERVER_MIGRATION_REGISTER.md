@@ -57,3 +57,4 @@ For each module the migration will add: existing business logic summary, preserv
 - **Scale of work**: this is several months of effort. The register sizes above are rough and will be refined module by module.
 - **Row-level security** on current tables must be reviewed against the live database before relying on it.
 - Module 1 (Inventory): slice 1 built (availability, reservations, approval-gated adjustments, valuation, history, reconcile on the existing single ledger; migration 019). Browser cutover, product master, conversions, batch/expiry, counts and import still to do.
+- Module 1 (Inventory): slice 2 built (product master with price history, lots and expiry, FEFO, conversions, reorder, data quality; migration 020). Remaining: screen cutover so the browser stops posting stock, final reconciliation with Accounting.

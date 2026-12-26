@@ -112,3 +112,34 @@ test('branch and company isolation', async () => {
   assert.equal((await call('POST', `${I}/reservations`, 'sales', { product: 'NOPE', branch: 'B1', qty: 1, source_module: 'x', source_entity: 'y', source_ref: 'z' })).status, 404);
   const acts = (await sql(`select distinct action from erp_audit where module = 'inventory'`)).rows.map((r) => r.action); for (const k of ['reserve', 'consume', 'release', 'request', 'apply']) assert.ok(acts.includes(k), k);
 });
+test('lots, expiry, first-expiry-first-out, conversions and reorder', async () => {
+  await rec('products', 'P4', { name: 'Syrup', sku: 'SY', uom: 'bottle', reorder: 50, packs: [{ n: 12, price: 100, name: 'Carton' }] });
+  assert.equal((await call('POST', `${I}/lots`, 'whs', { product: 'P4', no: 'L1', exp: '2020-01-01' })).status, 422);                       // already expired
+  assert.equal((await call('POST', `${I}/lots`, 'whs', { product: 'P4', no: 'L1', exp: 'soon' })).status, 422);
+  assert.equal((await call('POST', `${I}/lots`, 'sales', { product: 'P4', no: 'L1', exp: '2099-01-01' })).status, 403);
+  const y = new Date(Date.now() + 10 * 864e5).toISOString().slice(0, 10), z = new Date(Date.now() + 400 * 864e5).toISOString().slice(0, 10);
+  assert.equal((await call('POST', `${I}/lots`, 'whs', { product: 'P4', no: 'NEAR', exp: y })).status, 201);
+  assert.equal((await call('POST', `${I}/lots`, 'whs', { product: 'P4', no: 'FAR', exp: z })).status, 201);
+  assert.equal((await call('POST', `${I}/lots`, 'whs', { product: 'P4', no: 'near', exp: z })).body.code, 'INV_LOT_EXISTS');
+  await rec('lots', 'OLD', { p: 'P4', no: 'OLD', exp: '2020-01-01' });
+  await post('s1', 'P4', 'BIN1', 10, 'receipt', 2, 'FAR'); await post('s2', 'P4', 'BIN1', 10, 'receipt', 2, 'NEAR'); await post('s3', 'P4', 'BIN1', 5, 'receipt', 2, 'OLD');
+  const l = (await call('GET', `${I}/lots?branch=B1&product=P4&expiring_days=30`, 'whs')).body.rows; const st = Object.fromEntries(l.map((x) => [x.lot, x.status])); assert.deepEqual(st, { NEAR: 'expiring', FAR: 'ok', OLD: 'expired' });
+  assert.equal((await call('GET', `${I}/lots?branch=B1&status=expired`, 'whs')).body.rows.length, 1);
+  const f = (await call('GET', `${I}/fefo?branch=B1&product=P4&qty=15`, 'whs')).body; assert.deepEqual(f.picks.map((x) => [x.lot, x.qty]), [['NEAR', 10], ['FAR', 5]]); assert.equal(f.short, 0);   // oldest sellable first, expired lot skipped
+  assert.equal((await call('GET', `${I}/fefo?branch=B1&product=P4&qty=30`, 'whs')).body.short, 10);
+  const a = await av('P4'); assert.equal(a.on_hand, 25); assert.equal(a.expired, 5); assert.equal(a.sellable, 20);
+  const c = (await call('GET', `${I}/convert?product=P4&qty=30&from=piece&to=Carton`, 'whs')).body; assert.equal(c.result, 2.5); assert.equal(c.whole, false); assert.equal(c.remainder_pieces, 6);
+  assert.equal((await call('GET', `${I}/convert?product=P4&qty=2&from=12&to=piece`, 'whs')).body.result, 24);
+  assert.equal((await call('GET', `${I}/convert?product=P4&qty=2&from=box&to=piece`, 'whs')).status, 422);
+  const ro = (await call('GET', `${I}/reorder?branch=B1`, 'whs')).body.rows.find((x) => x.product === 'P4'); assert.equal(ro.available, 20); assert.equal(ro.shortage, 30);
+});
+test('data quality report finds the problems an old browser-era dataset has', async () => {
+  const clean = (await call('GET', `${I}/quality?branch=B2`, 'mgr')); assert.equal(clean.status, 403);                       // manager of B1 cannot read B2
+  await rec('products', 'D1', { name: 'Dup A', sku: 'DUP', barcode: '777' }); await rec('products', 'D2', { name: 'Dup B', sku: 'dup', barcode: '777', cost: -5 });
+  await rec('lots', 'BADLOT', { p: 'P1', no: 'B', exp: '31/12/2027' });
+  await sql(`insert into records(coll,id,data,u) values ('moves','MGHOST',$1,1),('moves','MNOLOC',$2,1)`, [JSON.stringify({ id: 'MGHOST', p: 'GHOST', loc: 'BIN1', q: 3, type: 'receipt', branchId: 'B1', t: 1, cost: 1 }), JSON.stringify({ id: 'MNOLOC', p: 'P1', loc: 'NOWHERE', q: 2, type: 'receipt', branchId: 'B1', t: 2, cost: 1 })]);
+  const r = (await call('GET', `${I}/quality?branch=B1`, 'mgr')).body; const by = Object.fromEntries(r.checks.map((c) => [c.code, c]));
+  assert.equal(r.ok, false); assert.equal(by.dup_sku.count, 1); assert.equal(by.dup_barcode.count, 1); assert.equal(by.bad_price.count, 1); assert.equal(by.lot_bad_expiry.count, 1);
+  assert.equal(by.move_no_product.count, 1); assert.equal(by.move_no_location.count, 1); assert.equal(by.ledger_view.ok, true);
+  assert.equal((await call('GET', `${I}/quality?branch=B1`, 'sales')).status, 403);
+});

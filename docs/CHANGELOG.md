@@ -25,6 +25,12 @@
 - One stock ledger only: nothing here writes stock except `wms_post_move`. Tests: `inventory.test.mjs` (6), including the master prompt's inventory scenario up to valuation. The accounting reconciliation step waits for the Accounting module.
 - Not done yet: the browser still posts its own stock moves (cutover comes with the screen migration), product master, unit conversions, batch/expiry rules, stock counts and reorder rules on the server, data import of old lists.
 
+## Inventory migration, slice 2 (server service, no screen yet)
+- Migration 020 (`erp_price_history`, append-only) and `erp/products.js`: `/erp/v1/products` create, update, soft delete, list, search, barcode lookup (with pack units), categories, price history. The server computes prices from markup, checks SKU and barcode uniqueness across products, packs and extra codes, refuses stale edits (`expected_u`), and refuses deleting a product with stock or reservations. Products stay in the same `records` store the app reads.
+- `/erp/v1/inventory`: lots with expiry status, first-expiry-first-out picks, piece/pack conversion, reorder report (counts only sellable, unreserved, unexpired stock), data quality report (duplicate SKUs and barcodes, moves for missing products or locations, negative balances, bad prices, bad expiry dates, ledger vs view).
+- Counts and inter-branch transfers stay in the existing WMS APIs (already server-authoritative); not rebuilt.
+- Tests: `products.test.mjs` (7), `inventory.test.mjs` (8). Fixed a FIFO tie-break for moves posted in the same millisecond.
+
 ## index.html split into js/ files
 - The 3,900-line script moved into `js/01..11-*.js` (plain scripts, same order, byte-identical when joined). `index.html` is now a 110-line shell. Offline cache updated (`aso-v2`).
 - Tests and gate updated (escape scan, ROLES read, baseline hash over index.html + js/), new `tests/split_integrity_test.py`. See `docs/APP_FILES.md`.

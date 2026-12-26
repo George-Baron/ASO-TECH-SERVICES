@@ -113,7 +113,7 @@ export function makeInventory(pool, audit, approvals) {
         from oh left join av using (p) left join records pr on pr.coll = 'products' and pr.id = oh.p order by value desc limit 5000`, [branch]);
       return { method, branch, rows, total: rows.reduce((a, r) => a + r.value, 0) };
     }
-    const { rows: mv } = await q(`select data->>'p' as p, (data->>'q')::numeric::float8 as q, coalesce((data->>'cost')::numeric,0)::float8 as c, (data->>'t')::bigint as t from records where coll = 'moves' and branch_id = $1 and data->>'type' <> 'transfer' order by (data->>'t')::bigint, id limit 200001`, [branch]);
+    const { rows: mv } = await q(`select data->>'p' as p, (data->>'q')::numeric::float8 as q, coalesce((data->>'cost')::numeric,0)::float8 as c, (data->>'t')::bigint as t from records where coll = 'moves' and branch_id = $1 and data->>'type' <> 'transfer' order by (data->>'t')::bigint, updated_at, id limit 200001`, [branch]);
     if (mv.length > 200000) throw E('INV_TOO_BIG', 'FIFO needs a narrower scope for this much history; use the average method', 422);
     const layers = new Map(); const onhand = new Map();
     for (const m of mv) {
@@ -180,5 +180,83 @@ export function makeInventory(pool, audit, approvals) {
     if (p.status) { a.push(text(p.status, 30)); w.push(`a.status = $${a.length}`); }
     return { rows: (await q(`select a.id, a.branch_id, a.product, a.loc, a.lot, a.qty::float8, a.unit_cost::float8, a.reason, a.status, a.move_id, a.created_by_name, a.created_at, a.approval_request, r.status as approval_status from erp_stock_adjustment a left join erp_approval_request r on r.id = a.approval_request where ${w.join(' and ')} order by a.created_at desc limit 200`, a)).rows };
   }
-  return { available, reserve, release: (c, id) => closeReservation(c, id, 'release'), consume: (c, id, b) => closeReservation(c, id, 'consume', b), reservations, valuation, moves, reconcile, adjustCreate, adjustApply, adjustments };
+
+  // lots and expiry: lot records live in records(coll='lots', data {p, no, exp}) as the app already keeps them
+  async function lotCreate(ctx, b) {
+    const user = ctx.user; if (!can(user.role, 'po.receive') && !can(user.role, 'stock.adjust')) throw E('ERP_FORBIDDEN', 'Your role cannot create lots', 403);
+    const product = text(b.product, 120), no = text(b.no, 60), exp = text(b.exp, 10), mfg = text(b.mfg, 10);
+    if (!product || !no) throw E('ERP_BAD_INPUT', 'product and lot number are required', 422);
+    if (exp && !/^\d{4}-\d{2}-\d{2}$/.test(exp)) throw E('ERP_BAD_INPUT', 'Expiry must be a date like 2027-03-31', 422);
+    if (exp && b.allow_past !== true && exp < new Date().toISOString().slice(0, 10)) throw E('ERP_BAD_INPUT', 'This expiry date has already passed', 422);
+    if (exp && mfg && mfg > exp) throw E('ERP_BAD_INPUT', 'Manufacture date is after expiry', 422);
+    return tx(async (db) => {
+      if (!(await q(`select 1 from records where coll = 'products' and id = $1 and company_id = $2 and not coalesce((data->>'del')::boolean,false)`, [product, user.company], db)).rowCount) throw E('ERP_NOT_FOUND', 'Product not found', 404);
+      if ((await q(`select 1 from records where coll = 'lots' and data->>'p' = $1 and lower(data->>'no') = lower($2)`, [product, no], db)).rowCount) throw E('INV_LOT_EXISTS', 'This lot number already exists for the product', 409);
+      const id = 'LOT_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); const d = { id, p: product, no, exp, mfg, by: user.id, u: Date.now() };
+      await q(`insert into records(coll,id,data,u,company_id) values ('lots',$1,$2,$3,$4)`, [id, JSON.stringify(d), d.u, user.company], db);
+      await audit(ctx, { module: 'inventory', entity: 'lot', record: id, action: 'create', after: { product, no, exp }, branch: user.branch }, db);
+      return { lot: d };
+    });
+  }
+  async function lots(user, p) {
+    const branch = branchOf(user, p.branch); const days = Math.min(Math.max(parseInt(p.expiring_days, 10) || 30, 1), 3650);
+    const w = ['oh.q > 0']; const a = [branch]; if (p.product) { a.push(text(p.product, 120)); w.push(`oh.p = $${a.length}`); }
+    const { rows } = await q(`with oh as (select m.data->>'p' as p, coalesce(m.data->>'lot','') as lot, sum((m.data->>'q')::numeric) as q from records m where m.coll = 'moves' and m.branch_id = $1 and coalesce(m.data->>'lot','') <> '' group by 1, 2)
+      select oh.p as product, pr.data->>'name' as name, oh.lot, oh.q::float8 as on_hand, coalesce(lt.data->>'exp','') as exp from oh left join records lt on lt.coll = 'lots' and lt.data->>'p' = oh.p and lt.data->>'no' = oh.lot left join records pr on pr.coll = 'products' and pr.id = oh.p
+      where ${w.join(' and ')} order by (coalesce(lt.data->>'exp','') = ''), lt.data->>'exp', oh.p limit 1000`, a);
+    const today = new Date().toISOString().slice(0, 10), lim = new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
+    const out = rows.map((r) => ({ ...r, status: !r.exp ? 'no_expiry' : r.exp < today ? 'expired' : r.exp <= lim ? 'expiring' : 'ok' }));
+    return { rows: p.status ? out.filter((r) => r.status === p.status) : out, expiring_days: days };
+  }
+  // first-expiry-first-out: which lots to take for a quantity (sellable locations only, expired lots left out)
+  async function fefo(user, p) {
+    const branch = branchOf(user, p.branch); const product = text(p.product, 120), want = numv(p.qty); if (!product || !(want > 0)) throw E('ERP_BAD_INPUT', 'product and a positive qty are required', 422);
+    const { rows } = await q(`with oh as (select m.data->>'loc' as loc, coalesce(m.data->>'lot','') as lot, sum((m.data->>'q')::numeric) as q from records m where m.coll = 'moves' and m.branch_id = $1 and m.data->>'p' = $2 group by 1, 2 having sum((m.data->>'q')::numeric) > 0)
+      select oh.loc, oh.lot, oh.q::float8 as qty, coalesce(lt.data->>'exp','') as exp from oh join records l on l.coll = 'locations' and l.id = oh.loc and l.data->>'type' in ('bin','storage','shop') and coalesce(l.data->>'status','active') = 'active'
+      left join records lt on lt.coll = 'lots' and lt.data->>'p' = $2 and lt.data->>'no' = oh.lot order by (coalesce(lt.data->>'exp','') = ''), lt.data->>'exp', oh.lot, oh.loc`, [branch, product]);
+    const today = new Date().toISOString().slice(0, 10); let left = want; const pick = [];
+    for (const r of rows) { if (r.exp && r.exp < today) continue; if (left <= 1e-9) break; const t = Math.min(r.qty, left); pick.push({ loc: r.loc, lot: r.lot, exp: r.exp, qty: t }); left -= t; }
+    return { product, branch, wanted: want, picks: pick, short: Math.max(0, left) };
+  }
+  // piece / pack conversion using the product's own packs
+  async function convert(user, p) {
+    const prod = (await q(`select data from records where coll = 'products' and id = $1 and company_id = $2 and not coalesce((data->>'del')::boolean,false)`, [text(p.product, 120), user.company])).rows[0];
+    if (!prod) throw E('ERP_NOT_FOUND', 'Product not found', 404); const d = prod.data; const qty = numv(p.qty);
+    if (!(qty > 0)) throw E('ERP_BAD_INPUT', 'qty must be positive', 422);
+    const units = (u) => { const s = text(u, 40).toLowerCase(); if (!s || s === 'piece' || s === (d.uom || 'pcs').toLowerCase()) return 1; const k = (d.packs || []).find((x) => String(x.n) === s.replace(/^pack:/, '') || (x.name && x.name.toLowerCase() === s)); if (!k) throw E('INV_UNKNOWN_UNIT', `${u} is not a unit of this product`, 422); return k.n; };
+    const from = units(p.from), to = units(p.to); const pieces = qty * from; const out = pieces / to;
+    return { product: text(p.product, 120), qty, from: p.from || 'piece', to: p.to || 'piece', pieces, result: out, whole: Number.isInteger(Math.round(out * 1e9) / 1e9), remainder_pieces: pieces % to };
+  }
+  // reorder: products at or below their reorder level, counting what is truly available to sell
+  async function reorder(user, p) {
+    const branch = branchOf(user, p.branch);
+    const { rows } = await q(`with oh as (select m.data->>'p' as p, sum((m.data->>'q')::numeric) filter (where l.data->>'type' in ('bin','storage','shop') and coalesce(l.data->>'status','active') = 'active' and not (coalesce(lt.data->>'exp','') <> '' and lt.data->>'exp' < to_char(now(),'YYYY-MM-DD'))) as sellable from records m left join records l on l.coll = 'locations' and l.id = m.data->>'loc' left join records lt on lt.coll = 'lots' and lt.data->>'p' = m.data->>'p' and lt.data->>'no' = m.data->>'lot' and coalesce(m.data->>'lot','') <> '' where m.coll = 'moves' and m.branch_id = $1 group by 1),
+      rs as (select product as p, sum(qty - consumed_qty) as r from erp_stock_reservation where company_id = $2 and branch_id = $1 and status = 'active' and (expires_at is null or expires_at > now()) group by 1)
+      select pr.id as product, pr.data->>'sku' as sku, pr.data->>'name' as name, (pr.data->>'reorder')::numeric::float8 as reorder_level, coalesce(oh.sellable,0)::float8 as sellable, coalesce(rs.r,0)::float8 as reserved,
+        (coalesce(oh.sellable,0) - coalesce(rs.r,0))::float8 as available, ((pr.data->>'reorder')::numeric - (coalesce(oh.sellable,0) - coalesce(rs.r,0)))::float8 as shortage
+      from records pr left join oh on oh.p = pr.id left join rs on rs.p = pr.id where pr.coll = 'products' and pr.company_id = $2 and not coalesce((pr.data->>'del')::boolean,false) and coalesce((pr.data->>'reorder')::numeric,0) > 0
+        and coalesce(oh.sellable,0) - coalesce(rs.r,0) <= (pr.data->>'reorder')::numeric order by shortage desc limit 1000`, [branch, user.company]);
+    return { rows, branch };
+  }
+
+  // data quality of the stock data already in the shared tables (the old browser lists live there): what to clean before the browser stops posting stock
+  async function quality(user, p) {
+    if (!['admin', 'manager', 'accounts', 'warehouse'].includes(user.role)) throw E('ERP_FORBIDDEN', 'Your role cannot run this check', 403);
+    const branch = branchOf(user, p.branch); const live = `not coalesce((data->>'del')::boolean,false)`;
+    const run = async (code, title, sqlText, args) => { const { rows } = await q(sqlText, args); return { code, title, count: rows.length, samples: rows.slice(0, 10), ok: rows.length === 0 }; };
+    const checks = await Promise.all([
+      run('dup_sku', 'Products sharing a SKU', `select lower(data->>'sku') as sku, count(*)::int as products from records where coll = 'products' and company_id = $1 and ${live} and coalesce(data->>'sku','') <> '' group by 1 having count(*) > 1`, [user.company]),
+      run('dup_barcode', 'Barcodes used by more than one product', `with c as (select id, lower(data->>'barcode') as code from records where coll = 'products' and company_id = $1 and ${live} and coalesce(data->>'barcode','') <> '' union all select r.id, lower(b->>'code') from records r, jsonb_array_elements(coalesce(r.data->'barcodes','[]'::jsonb)) b where r.coll = 'products' and r.company_id = $1 and not coalesce((r.data->>'del')::boolean,false) union all select r.id, lower(k->>'barcode') from records r, jsonb_array_elements(coalesce(r.data->'packs','[]'::jsonb)) k where r.coll = 'products' and r.company_id = $1 and not coalesce((r.data->>'del')::boolean,false) and coalesce(k->>'barcode','') <> '') select code, count(distinct id)::int as products from c where code <> '' group by 1 having count(distinct id) > 1`, [user.company]),
+      run('move_no_product', 'Stock moves for a product that does not exist or was deleted', `select distinct m.data->>'p' as product, count(*) over (partition by m.data->>'p')::int as moves from records m left join records pr on pr.coll = 'products' and pr.id = m.data->>'p' where m.coll = 'moves' and m.branch_id = $1 and (pr.id is null or coalesce((pr.data->>'del')::boolean,false))`, [branch]),
+      run('move_no_location', 'Stock moves in a location that does not exist', `select distinct m.data->>'loc' as loc, count(*) over (partition by m.data->>'loc')::int as moves from records m left join records l on l.coll = 'locations' and l.id = m.data->>'loc' where m.coll = 'moves' and m.branch_id = $1 and coalesce(m.data->>'loc','') <> '' and l.id is null`, [branch]),
+      run('negative_stock', 'Negative stock balances', `select m.data->>'p' as product, m.data->>'loc' as loc, coalesce(m.data->>'lot','') as lot, sum((m.data->>'q')::numeric)::float8 as qty from records m where m.coll = 'moves' and m.branch_id = $1 group by 1, 2, 3 having sum((m.data->>'q')::numeric) < 0`, [branch]),
+      run('bad_price', 'Products with a negative cost or price', `select id, data->>'sku' as sku, data->>'cost' as cost, data->>'price' as price from records where coll = 'products' and company_id = $1 and ${live} and (coalesce((data->>'cost')::numeric,0) < 0 or coalesce((data->>'price')::numeric,0) < 0)`, [user.company]),
+      run('lot_bad_expiry', 'Lots with an unreadable expiry date', `select id, data->>'p' as product, data->>'no' as lot, data->>'exp' as exp from records where coll = 'lots' and coalesce(data->>'exp','') <> '' and data->>'exp' !~ '^\\d{4}-\\d{2}-\\d{2}$'`, []),
+      run('moves_no_cost', 'Receipts posted without a cost (valuation will be understated)', `select data->>'p' as product, count(*)::int as receipts from records where coll = 'moves' and branch_id = $1 and data->>'type' = 'receipt' and coalesce((data->>'cost')::numeric,0) = 0 group by 1`, [branch]),
+    ]);
+    const rec = await repo.reconcile(branch);
+    checks.push({ code: 'ledger_view', title: 'Stock view disagrees with the ledger', count: rec.length, samples: rec.slice(0, 10), ok: rec.length === 0 });
+    return { branch, ok: checks.every((c) => c.ok), checks };
+  }
+  return { quality, lotCreate, lots, fefo, convert, reorder, available, reserve, release: (c, id) => closeReservation(c, id, 'release'), consume: (c, id, b) => closeReservation(c, id, 'consume', b), reservations, valuation, moves, reconcile, adjustCreate, adjustApply, adjustments };
 }

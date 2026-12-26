@@ -8,6 +8,7 @@ import { makeApprovals } from './approvals.js';
 import { makeIdentity } from './identity.js';
 import { makeDocuments } from './documents.js';
 import { makeInventory } from './inventory.js';
+import { makeProducts } from './products.js';
 
 export const API_VERSION = 'erp/v1';
 const RID = /^[A-Za-z0-9_-]{8,64}$/;
@@ -47,7 +48,8 @@ export function makeErp(pool) {
   const identity = makeIdentity(pool, audit);
   const documents = makeDocuments(pool, audit);
   const inventory = makeInventory(pool, audit, approvals);
-  return { audit, auditList, nextNumber, approvals, identity, documents, inventory };
+  const products = makeProducts(pool, audit);
+  return { audit, auditList, nextNumber, approvals, identity, documents, inventory, products };
 }
 
 // simple per-user rate limiter (in memory: one limit per server instance)
@@ -73,7 +75,7 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
     const J = (code, o, extra = {}) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-request-id': requestId, ...extra }); res.end(JSON.stringify(o)); };
     res.setHeader('access-control-allow-origin', origin || '*');
     res.setHeader('access-control-allow-headers', 'authorization, content-type, idempotency-key, x-branch, x-request-id');
-    res.setHeader('access-control-allow-methods', 'GET, POST, DELETE, OPTIONS'); res.setHeader('access-control-expose-headers', 'x-request-id, retry-after');
+    res.setHeader('access-control-allow-methods', 'GET, POST, PUT, DELETE, OPTIONS'); res.setHeader('access-control-expose-headers', 'x-request-id, retry-after');
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
     const url = new URL(req.url, 'http://x'); const r = parts.slice(2), m = req.method;
     try {
@@ -113,9 +115,26 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
         if (idem) await pool.query('insert into erp_idempotency(user_id, route, key, request_hash, status, response) values ($1,$2,$3,$4,$5,$6) on conflict do nothing', [user.id, 'numbering/next', idem, hash, 200, JSON.stringify(out)]);
         return J(200, { ...out, request_id: requestId });
       }
+      if (r[0] === 'products') {
+        const R = svc.products; const P = Object.fromEntries(url.searchParams);
+        if (r[1] === 'lookup' && m === 'GET') return J(200, await R.lookup(user, P.code));
+        if (r[1] === 'categories' && m === 'GET') return J(200, await R.categories(user));
+        if (!r[1] && m === 'GET') return J(200, await R.list(user, P));
+        if (!r[1] && m === 'POST') return J(201, { ...(await R.create(ctx, await body())), request_id: requestId });
+        if (r[1] && r[2] === 'price-history' && m === 'GET') return J(200, await R.priceHistory(user, r[1], P));
+        if (r[1] && !r[2] && m === 'GET') return J(200, await R.get(user, r[1]));
+        if (r[1] && !r[2] && (m === 'POST' || m === 'PUT')) return J(200, { ...(await R.update(ctx, r[1], await body())), request_id: requestId });
+        if (r[1] && !r[2] && m === 'DELETE') return J(200, await R.remove(ctx, r[1]));
+      }
       if (r[0] === 'inventory') {
         const V = svc.inventory; const P = Object.fromEntries(url.searchParams);
         if (r[1] === 'available' && m === 'GET') return J(200, await V.available(user, P));
+        if (r[1] === 'lots' && !r[2] && m === 'GET') return J(200, await V.lots(user, P));
+        if (r[1] === 'lots' && !r[2] && m === 'POST') return J(201, await V.lotCreate(ctx, await body()));
+        if (r[1] === 'quality' && m === 'GET') return J(200, await V.quality(user, P));
+        if (r[1] === 'fefo' && m === 'GET') return J(200, await V.fefo(user, P));
+        if (r[1] === 'convert' && m === 'GET') return J(200, await V.convert(user, P));
+        if (r[1] === 'reorder' && m === 'GET') return J(200, await V.reorder(user, P));
         if (r[1] === 'moves' && m === 'GET') return J(200, await V.moves(user, P));
         if (r[1] === 'valuation' && m === 'GET') return J(200, await V.valuation(user, P));
         if (r[1] === 'reconcile' && m === 'GET') return J(200, await V.reconcile(user, P));

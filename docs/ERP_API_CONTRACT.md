@@ -69,4 +69,18 @@ Locked users (423) are refused by every server API, not only `/erp/v1`.
 | `/moves?product&loc&type&ref&from&to&limit&offset` | GET | | ledger history |
 | `/reconcile?branch` | GET | | ledger vs stock view |
 
+### Products (`/erp/v1/products`) and more inventory
+| Endpoint | Method | Who | Notes |
+|---|---|---|---|
+| `/products` | POST | admin, manager, purchasing | `{sku, name, barcode?, barcodes?:[{code,n}], category, uom, cost, price, tax, reorder, track, mk, packs:[{n, mk, price, name, barcode}]}`; price from markup is computed on the server; 409 `ERP_DUPLICATE_SKU` / `ERP_DUPLICATE_BARCODE`; warns on wrong check digit |
+| `/products/:id` | POST or PUT | same | partial update, `expected_u` for conflict check (409 `ERP_CONFLICT`), `reason`; writes price history |
+| `/products/:id` | DELETE | admin, manager | soft delete; 409 `ERP_HAS_STOCK` / `ERP_HAS_RESERVATION` |
+| `/products?q&category&limit&offset`, `/products/:id`, `/products/lookup?code`, `/products/categories` | GET | any product-viewing role | lookup returns pack units |
+| `/products/:id/price-history` | GET | not sales | |
+| `/inventory/lots` | POST, GET | warehouse roles / any | `?product&status=expired\|expiring\|ok&expiring_days` |
+| `/inventory/fefo?product&qty` | GET | any | lots to take, earliest expiry first, expired excluded |
+| `/inventory/convert?product&qty&from&to` | GET | any | units: `piece`, `12`, `pack:12` or the pack name |
+| `/inventory/reorder?branch` | GET | any | products at or below their reorder level |
+| `/inventory/quality?branch` | GET | admin, manager, accounts, warehouse | data quality checks |
+
 Existing APIs, unchanged: `/wms/v1`, `/mfg/v1`, `/report/v1`, `/api`, `/jobs/*`.
