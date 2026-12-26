@@ -6,6 +6,7 @@ import { makeRepo } from '../wms/repository.js';
 import { WmsError } from '../wms/errors.js';
 import { makeApprovals } from './approvals.js';
 import { makeIdentity } from './identity.js';
+import { makeDocuments } from './documents.js';
 
 export const API_VERSION = 'erp/v1';
 const RID = /^[A-Za-z0-9_-]{8,64}$/;
@@ -43,7 +44,8 @@ export function makeErp(pool) {
   }
   const approvals = makeApprovals(pool, audit);
   const identity = makeIdentity(pool, audit);
-  return { audit, auditList, nextNumber, approvals, identity };
+  const documents = makeDocuments(pool, audit);
+  return { audit, auditList, nextNumber, approvals, identity, documents };
 }
 
 // simple per-user rate limiter (in memory: one limit per server instance)
@@ -69,7 +71,7 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
     const J = (code, o, extra = {}) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-request-id': requestId, ...extra }); res.end(JSON.stringify(o)); };
     res.setHeader('access-control-allow-origin', origin || '*');
     res.setHeader('access-control-allow-headers', 'authorization, content-type, idempotency-key, x-branch, x-request-id');
-    res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS'); res.setHeader('access-control-expose-headers', 'x-request-id, retry-after');
+    res.setHeader('access-control-allow-methods', 'GET, POST, DELETE, OPTIONS'); res.setHeader('access-control-expose-headers', 'x-request-id, retry-after');
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
     const url = new URL(req.url, 'http://x'); const r = parts.slice(2), m = req.method;
     try {
@@ -84,8 +86,6 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
       const u = await authenticate(req).catch((e) => { throw e instanceof WmsError ? new WmsError(e.code.replace(/^WMS_/, 'ERP_'), e.message, e.status) : e; });
       const cp = (await pool.query('select company_id from public.profiles where id = $1', [u.id])).rows[0];
       const user = { ...u, company: (cp && cp.company_id) || 'MAIN' };
-      const lk = await svc.identity.lockInfo(user.id);
-      if (lk) return J(423, { error: 'This account is locked until ' + new Date(lk.locked_until).toISOString() + '. Ask an administrator to unlock it.', code: 'ERP_LOCKED', locked_until: lk.locked_until, request_id: requestId });
       const wait = limit(user.id);
       if (wait) return J(429, { error: 'Too many requests. Try again shortly.', code: 'ERP_RATE_LIMITED', request_id: requestId }, { 'retry-after': String(wait) });
       const ctx = { user, requestId, source: String(req.headers['x-source'] || 'web').slice(0, 20) };
@@ -110,6 +110,17 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
         await svc.audit(ctx, { module: 'foundation', entity: 'numbering', record: out.number, action: 'next', after: { key: b.key }, branch: user.branch });
         if (idem) await pool.query('insert into erp_idempotency(user_id, route, key, request_hash, status, response) values ($1,$2,$3,$4,$5,$6) on conflict do nothing', [user.id, 'numbering/next', idem, hash, 200, JSON.stringify(out)]);
         return J(200, { ...out, request_id: requestId });
+      }
+      if (r[0] === 'documents') {
+        const D = svc.documents;
+        if (!r[1] && m === 'POST') { let b; try { b = JSON.parse((await readBody(req, 8e6)) || '{}'); } catch (e) { throw new WmsError(/too large/i.test(e.message) ? 'ERP_FILE_TOO_LARGE' : 'ERP_BAD_REQUEST', /too large/i.test(e.message) ? 'Files can be at most 5 MB' : 'Body must be JSON', /too large/i.test(e.message) ? 413 : 400); } return J(201, { ...(await D.upload(ctx, b)), request_id: requestId }); }
+        if (!r[1] && m === 'GET') return J(200, await D.list(user, Object.fromEntries(url.searchParams)));
+        if (r[1] && r[2] === 'download' && m === 'GET') {
+          const d = await D.download(ctx, r[1]);
+          res.writeHead(200, { 'content-type': d.content_type, 'content-length': d.size_bytes, 'content-disposition': `attachment; filename="${d.filename.replace(/[^\w.\- ]/g, '_')}"`, 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store', 'x-request-id': requestId, 'content-security-policy': "default-src 'none'; sandbox" });
+          return res.end(d.data);
+        }
+        if (r[1] && !r[2] && m === 'DELETE') return J(200, await D.remove(ctx, r[1]));
       }
       if (r[0] === 'auth') {
         const I = svc.identity; const adm = () => { if (user.role !== 'admin') throw new WmsError('ERP_FORBIDDEN', 'Only an administrator can do this', 403); };

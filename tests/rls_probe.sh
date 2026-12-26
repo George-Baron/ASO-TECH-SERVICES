@@ -6,10 +6,12 @@ if [ "$mode" = local ]; then DBN=asor_rls bash render-server/test/wms_setup_db.s
   P="psql -h /tmp -p 5444 -U pgt -q -X -t -A -d asor_rls"; $P -f supabase_grants.sql >/dev/null 2>&1; [ -f supabase_wms_014_foundation.sql ] && true
 else P="psql $LIVE -q -X -t -A"; fi
 chk(){ if [ "$2" = "$3" ]; then echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1: expected [$2] got [$3]"; fi; }
-U_ADMIN=00000000-0000-0000-0000-0000000000a1; U_M1=00000000-0000-0000-0000-0000000000a2; U_C1=00000000-0000-0000-0000-0000000000b1; U_C2=00000000-0000-0000-0000-0000000000b2; U_HR=00000000-0000-0000-0000-0000000000b3; U_OFF=00000000-0000-0000-0000-0000000000b4
+U_ADMIN=00000000-0000-0000-0000-0000000000a1; U_M1=00000000-0000-0000-0000-0000000000a2; U_C1=00000000-0000-0000-0000-0000000000b1; U_C2=00000000-0000-0000-0000-0000000000b2; U_HR=00000000-0000-0000-0000-0000000000b3; U_OFF=00000000-0000-0000-0000-0000000000b4; U_CO2=00000000-0000-0000-0000-0000000000b5
 if [ "$mode" = local ]; then $P <<SQL >/dev/null
-insert into auth.users(id) values ('$U_ADMIN'),('$U_M1'),('$U_C1'),('$U_C2'),('$U_HR'),('$U_OFF');
+insert into auth.users(id) values ('$U_CO2'),('$U_ADMIN'),('$U_M1'),('$U_C1'),('$U_C2'),('$U_HR'),('$U_OFF');
 insert into profiles(id,username,name,role,branch_id,active) values ('$U_ADMIN','ad','Admin','admin','ALL',true),('$U_M1','m1','Mgr1','manager','B1',true),('$U_C1','c1','Cash1','cashier','B1',true),('$U_C2','c2','Cash2','cashier','B2',true),('$U_HR','hr','Hr','hr','B1',true),('$U_OFF','off','Off','cashier','B1',false);
+insert into erp_company(id,name) values ('CO2','Second company') on conflict do nothing;
+insert into profiles(id,username,name,role,branch_id,active,company_id) values ('$U_CO2','co2','Co2 admin','admin','ALL',true,'CO2');
 insert into records(coll,id,data,u) values ('sales','S-B1','{"branchId":"B1","total":10}',1),('sales','S-B2','{"branchId":"B2","total":99}',1),('products','P1','{"name":"Shared product"}',1),('employees','E1','{"name":"Staff","salary":500000}',1),('journals','J-B2','{"branchId":"B2","lines":[]}',1),('_settings','cfg','{"x":1}',1);
 SQL
 fi
@@ -27,6 +29,14 @@ chk "cashier cannot read employee and payroll records" 0 "$(cnt $U_C1 "coll='emp
 chk "hr officer can read employee records" 1 "$(cnt $U_HR "coll='employees'")"
 chk "deactivated user reads nothing" 0 "$(cnt $U_OFF "true")"
 chk "cashier sees only own profile" 1 "$(q $U_C1 authenticated 'select count(*) from profiles')"
+echo "--- company separation (migration 018)"
+chk "other company admin cannot read this company's sales" 0 "$(cnt $U_CO2 "coll='sales'")"
+chk "other company admin cannot read this company's products" 0 "$(cnt $U_CO2 "coll='products'")"
+chk "other company admin cannot read by exact id" 0 "$(cnt $U_CO2 "id='S-B1'")"
+chk "head office admin of this company still reads everything" 2 "$(cnt $U_ADMIN "coll='sales'")"
+chk "other company admin cannot edit this company's record" 0 "$(q $U_CO2 authenticated "with x as (update records set data='{\"x\":1}' where coll='products' and id='P1' returning 1) select count(*) from x")"
+chk "a record written by a signed-in user gets that user's company, whatever they send" CO2 "$(q $U_CO2 authenticated "insert into records(coll,id,data,u,company_id) values ('products','PC2','{\"name\":\"c2\"}',1,'MAIN') returning company_id" | head -1)"
+chk "company cannot be changed by editing" MAIN "$(q $U_ADMIN authenticated "update records set company_id='CO2' where coll='products' and id='P1' returning company_id" | head -1)"
 echo "--- who can write"
 chk "cashier cannot write a product record" "t" "$(q $U_C1 authenticated "insert into records(coll,id,data,u) values ('products','PX','{\"name\":\"x\"}',1)" | grep -qi 'row-level security\|violates' && echo t)"
 chk "cashier cannot write a journal for branch 2" "t" "$(q $U_C1 authenticated "insert into records(coll,id,data,u) values ('sales','HACK','{\"branchId\":\"B2\",\"total\":1}',1)" | grep -qi 'row-level security\|violates' && echo t)"
@@ -46,5 +56,4 @@ n=$(cnt $U_C1 "coll='journals' and branch_id='B1'"); [ "$n" = 0 ] || true
 $P -c "insert into records(coll,id,data,u) values ('journals','J-B1','{\"branchId\":\"B1\",\"lines\":[]}',1) on conflict do nothing" >/dev/null 2>&1
 [ "$(cnt $U_C1 "coll='journals' and id='J-B1'")" = 1 ] && gap "READ" "a branch cashier can read the branch's journals through a direct database query (reads are limited by branch, not by role, except HR records)"
 [ "$(cnt $U_C1 "coll='products'")" = 1 ] && gap "READ" "any signed-in user reads shared records such as products and their costs"
-gap "COMPANY" "records has no company column: separation between companies is not enforced by the database yet (the new gateway scopes by profiles.company_id)"
 echo "fail=$fail"; exit $fail

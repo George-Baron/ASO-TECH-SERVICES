@@ -62,3 +62,11 @@ test('an administrator cannot lock themselves; locking and unlocking are audited
 test('the failed-sign-in endpoint is rate limited per address', async () => {
   let last; for (let i = 0; i < 25; i++) last = await fail('nobody-here'); assert.equal(last.status, 429);
 });
+test('the lock also stops the warehouse, manufacturing and report gateways', async () => {
+  await call('POST', '/erp/v1/auth/lock', 'admin', { user_id: ID.cash, minutes: 30 });
+  for (const path of ['/wms/v1/me', '/mfg/v1/me', '/report/v1/catalog']) {
+    const r = await call('GET', path, 'cash'); assert.equal(r.status, 423, path + ' ' + JSON.stringify(r.body));
+  }
+  await call('POST', '/erp/v1/auth/unlock', 'admin', { user_id: ID.cash });
+  assert.notEqual((await call('GET', '/report/v1/catalog', 'cash')).status, 423);
+});

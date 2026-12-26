@@ -15,6 +15,7 @@ export function makeAuth({ supabaseUrl, anonKey, repo, fetchImpl = fetch, verify
     if (!uid) throw new WmsError('WMS_UNAUTHENTICATED', 'Your session is not valid', 401);
     const p = await repo.profile(uid);
     if (!p || !p.active) throw new WmsError('WMS_FORBIDDEN', 'This account is not active', 403);
+    if (repo.lockOf) { const l = await repo.lockOf(uid); if (l) throw new WmsError('WMS_LOCKED', 'This account is locked until ' + new Date(l.locked_until).toISOString() + '. Ask an administrator to unlock it.', 423); }
     let branch = p.branch_id || '';
     if (branch === 'ALL') {                      // head office: choose the branch per request, and it must be a real one
       const want = String(req.headers['x-branch'] || '').slice(0, 60);

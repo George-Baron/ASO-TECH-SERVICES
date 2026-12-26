@@ -27,7 +27,7 @@ Probe: `tests/rls_probe.sh`. It signs in as six users (head-office admin, branch
 ## Known gaps (honest list)
 1. **Reads are limited by branch, not by role** (except HR records). A branch cashier can read that branch's journals, bills and costs by querying the database directly. The screens hide them, the database does not. Closing this means a read rule per record type, which each module migration adds as its data moves to typed server tables.
 2. **Shared records are readable by every signed-in user** (products with costs, contacts).
-3. **No company column on `records`.** The database does not separate two companies. The new gateway (`/erp/v1`) scopes by `profiles.company_id` and the audit log is company-scoped, but the old generic table is single-company until each module moves.
+3. ~~No company column on `records`~~ **Closed locally by migration 018** (company column, set by the database, read and update policies). Not yet tested on the live database. Server-side writes to `records` (WMS, jobs) still default to the main company.
 4. Not tested: manipulated request parameters on the old Supabase direct calls beyond the ID probe above, MFA, password policy, account lockout and login history (these are Supabase Auth settings, not code in this repository).
 
 ## Server (`/erp/v1`) access rules, tested in `render-server/test/erp.test.mjs`
@@ -35,3 +35,6 @@ Identity is taken only from the Supabase token verified by Supabase plus the `pr
 
 ## Approvals and notifications (migration 015)
 The six new tables have RLS enabled and all privileges revoked from `anon` and `authenticated`; only the Render server (database owner role) reads or writes them. The approval history table refuses update and delete (tested). Company and branch limits are applied in the server code and tested (other company sees nothing, other-branch manager cannot see or decide). These tables are not yet in `tests/rls_probe.sh`.
+
+## Documents (migration 017) and company scope (018)
+`erp_document` has RLS enabled with all privileges revoked from `anon` and `authenticated`; access only through `/erp/v1/documents`, which applies company and branch rules and makes HR and payroll files administrator-only. Migration 018 adds `records.company_id` with a trigger that sets it from the signed-in user's profile (the browser cannot choose or change it). RLS probe: 7 new company checks, all pass locally.

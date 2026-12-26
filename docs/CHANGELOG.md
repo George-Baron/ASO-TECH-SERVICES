@@ -14,6 +14,12 @@
 ## Foundation slice 3: sign-in history and account lock
 - Migration 016 (`erp_login_event`, `erp_user_lock`), `render-server/erp/identity.js`, routes `/erp/v1/auth/*`, lock check on every `/erp/v1` call (423). Tests: `identity.test.mjs` (7), `tests/identity_panel_test.py`. Settings panel for administrators. See `docs/IDENTITY_SETTINGS.md` for limits and Supabase settings.
 
+## Foundation slice 4: lock on all APIs, documents, company scope on records
+- Account lock now enforced by the shared sign-in check, so WMS, manufacturing, report and ERP APIs all refuse a locked user (tested).
+- Migration 017 and `erp/documents.js`: attachments with access rules (5 tests).
+- Migration 018: `records.company_id` + policies; 7 new checks in `tests/rls_probe.sh`.
+- App API client gained document methods.
+
 ## index.html split into js/ files
 - The 3,900-line script moved into `js/01..11-*.js` (plain scripts, same order, byte-identical when joined). `index.html` is now a 110-line shell. Offline cache updated (`aso-v2`).
 - Tests and gate updated (escape scan, ROLES read, baseline hash over index.html + js/), new `tests/split_integrity_test.py`. See `docs/APP_FILES.md`.

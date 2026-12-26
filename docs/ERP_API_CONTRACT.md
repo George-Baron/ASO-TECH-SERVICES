@@ -46,4 +46,13 @@ Background: `/jobs/approvals` (also in `/jobs/tick`, every 15 minutes) expires a
 | `/auth/locks` | GET | admin | |
 | `/auth/lock`, `/auth/unlock` | POST | admin | `{user_id, minutes?, reason?}`; audited. A locked user gets 423 `ERP_LOCKED` on every call |
 
+### Documents (`/erp/v1/documents`)
+| Endpoint | Method | Who | Notes |
+|---|---|---|---|
+| `/documents` | POST | any signed-in user (HR and payroll: admin) | `{module, entity, record, filename, data_base64, branch?}`; types pdf, png, jpg, webp, csv, txt, xlsx, docx; max 5 MB; content checked against type |
+| `/documents?module&entity&record` | GET | same company and branch | list |
+| `/documents/:id/download` | GET | same company and branch | attachment, `nosniff`; HR and payroll downloads audited |
+| `/documents/:id` | DELETE | uploader or admin | hidden, row kept, audited |
+Locked users (423) are refused by every server API, not only `/erp/v1`.
+
 Existing APIs, unchanged: `/wms/v1`, `/mfg/v1`, `/report/v1`, `/api`, `/jobs/*`.
