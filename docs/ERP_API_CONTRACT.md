@@ -83,4 +83,16 @@ Locked users (423) are refused by every server API, not only `/erp/v1`.
 | `/inventory/reorder?branch` | GET | any | products at or below their reorder level |
 | `/inventory/quality?branch` | GET | admin, manager, accounts, warehouse | data quality checks |
 
+### Procurement (`/erp/v1/procurement`)
+| Endpoint | Method | Who | Notes |
+|---|---|---|---|
+| `/pos` | POST, GET | admin, manager, purchasing (view also warehouse, accounts) | create `{branch, vendorId, lines:[{p,q,c?,d?}], note}`; blank cost uses the best vendor price, then product cost; total computed on the server |
+| `/pos/:id` | GET, POST/PUT | same | update only drafts, `expected_u` for conflicts (409) |
+| `/pos/:id/submit` | POST | same | confirms, or sends for approval when a policy (module procurement, entity po) applies |
+| `/pos/:id/settle` | POST | same | awaiting becomes confirmed once approved, or draft if rejected |
+| `/pos/:id/cancel`, `/pos/:id/close` | POST | same | cancel refused after receipts (409 `PRO_HAS_RECEIPTS`); close short only for partly received, reason required |
+| `/bills` | POST, GET | admin, manager, purchasing, accounts | 3-way match; 409 `PRO_PRICE_VARIANCE` / `PRO_DUP_INVOICE`; 422 `PRO_OVER_BILL`; 409 `ACC_PERIOD_CLOSED`; posts the journal |
+| `/prices`, `/prices/best?product&qty` | GET, POST | edit: admin, manager, purchasing | vendor price list |
+| `/requests`, `/requests/:id/decide`, `/requests/:id/orders` | GET, POST | decide: admin, manager | approved requests become orders grouped by vendor |
+
 Existing APIs, unchanged: `/wms/v1`, `/mfg/v1`, `/report/v1`, `/api`, `/jobs/*`.

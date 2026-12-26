@@ -340,6 +340,13 @@ Audit correction first: the app already had a VAT return (date range or period, 
 ## Stock card
 - Overview tab: Stock card (period) with opening, movements by kind, closing and checks against place and lot balances and the books; CSV negative-number fix. See docs/STOCK_OVERVIEW.md.
 
+## Procurement slice 1 and 2 (server service and Purchasing (server) screen)
+- `erp/procurement.js` and `erp/ledger.js`; routes under `/erp/v1/procurement`: purchase orders (create, edit draft, confirm with approval policy, check approval, cancel, close short), vendor prices (best price by quantity and dates), purchase requests (decide, turn into orders grouped by vendor), vendor bills with 3-way match (cannot bill more than received, price tolerance, duplicate vendor invoice refused, override needs a manager/accountant and a reason) that post a balanced journal in the same transaction.
+- Orders, bills and journals stay in the same `records` store and shape, so the WMS receiving function and old screens keep working. Server numbers look like `PO-MAIN-S-0001`, separate from the browser's.
+- The ledger writer refuses unbalanced entries, unknown accounts and closed periods; the Accounting module will extend it.
+- Tests: `procurement.test.mjs` (10), `tests/procurement_page_test.py` (9 checks), both in the gate. New page `js/00-procurement-server.js` (menu: Purchasing (server)).
+- Not yet: supplier credit notes and returns to vendor, supplier claims, import/export of orders, order PDFs, email to vendors. Receiving already runs on the server through the WMS.
+
 ## Inventory slice 3: "Stock (server)" screen
 - New page `js/00-stock-server.js` (menu: Stock (server)): availability, valuation (average or FIFO), adjustments (approval-aware), reservations, expiry, reorder, data checks. Everything shown is counted by the server.
 - Old Inventory screens are untouched. The browser still posts stock for flows that have not been moved yet; each flow moves with its module (receipts with Procurement, deliveries with Sales).
