@@ -5,6 +5,7 @@ import { makeAuth } from '../wms/auth.js';
 import { makeRepo } from '../wms/repository.js';
 import { WmsError } from '../wms/errors.js';
 import { makeApprovals } from './approvals.js';
+import { makeIdentity } from './identity.js';
 
 export const API_VERSION = 'erp/v1';
 const RID = /^[A-Za-z0-9_-]{8,64}$/;
@@ -41,13 +42,14 @@ export function makeErp(pool) {
     return { number: rows[0].n };
   }
   const approvals = makeApprovals(pool, audit);
-  return { audit, auditList, nextNumber, approvals };
+  const identity = makeIdentity(pool, audit);
+  return { audit, auditList, nextNumber, approvals, identity };
 }
 
 // simple per-user rate limiter (in memory: one limit per server instance)
-function makeLimiter(perMinute) {
+function makeLimiter(perMinute0) {
   const hits = new Map();
-  return (key) => {
+  return (key, perMinute = perMinute0) => {
     const now = Date.now(), cut = now - 60000; let a = hits.get(key) || [];
     a = a.filter((t) => t > cut);
     if (a.length >= perMinute) { hits.set(key, a); return Math.ceil((a[0] + 60000 - now) / 1000); }
@@ -73,9 +75,17 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
     try {
       if (parts[1] !== 'v1') throw new WmsError('ERP_NOT_FOUND', 'Use /erp/v1', 404);
       if (r[0] === 'health' && m === 'GET') { await pool.query('select 1'); return J(200, { ok: true, api: API_VERSION, time: new Date().toISOString() }); }
+      const meta = { ip: String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim().slice(0, 60), ua: String(req.headers['user-agent'] || '').slice(0, 200) };
+      if (r[0] === 'auth' && r[1] === 'failed' && m === 'POST') {
+        const w = limit('ip:' + meta.ip, 20); if (w) return J(429, { error: 'Too many requests. Try again shortly.', code: 'ERP_RATE_LIMITED', request_id: requestId }, { 'retry-after': String(w) });
+        let b = {}; try { b = JSON.parse((await readBody(req)) || '{}'); } catch {}
+        return J(200, await svc.identity.failed(b.username, meta));
+      }
       const u = await authenticate(req).catch((e) => { throw e instanceof WmsError ? new WmsError(e.code.replace(/^WMS_/, 'ERP_'), e.message, e.status) : e; });
       const cp = (await pool.query('select company_id from public.profiles where id = $1', [u.id])).rows[0];
       const user = { ...u, company: (cp && cp.company_id) || 'MAIN' };
+      const lk = await svc.identity.lockInfo(user.id);
+      if (lk) return J(423, { error: 'This account is locked until ' + new Date(lk.locked_until).toISOString() + '. Ask an administrator to unlock it.', code: 'ERP_LOCKED', locked_until: lk.locked_until, request_id: requestId });
       const wait = limit(user.id);
       if (wait) return J(429, { error: 'Too many requests. Try again shortly.', code: 'ERP_RATE_LIMITED', request_id: requestId }, { 'retry-after': String(wait) });
       const ctx = { user, requestId, source: String(req.headers['x-source'] || 'web').slice(0, 20) };
@@ -100,6 +110,14 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
         await svc.audit(ctx, { module: 'foundation', entity: 'numbering', record: out.number, action: 'next', after: { key: b.key }, branch: user.branch });
         if (idem) await pool.query('insert into erp_idempotency(user_id, route, key, request_hash, status, response) values ($1,$2,$3,$4,$5,$6) on conflict do nothing', [user.id, 'numbering/next', idem, hash, 200, JSON.stringify(out)]);
         return J(200, { ...out, request_id: requestId });
+      }
+      if (r[0] === 'auth') {
+        const I = svc.identity; const adm = () => { if (user.role !== 'admin') throw new WmsError('ERP_FORBIDDEN', 'Only an administrator can do this', 403); };
+        if (r[1] === 'success' && m === 'POST') return J(200, await I.success(ctx, meta));
+        if (r[1] === 'history' && m === 'GET') { const P = Object.fromEntries(url.searchParams); if (P.all) adm(); return J(200, await I.history(user, P)); }
+        if (r[1] === 'locks' && m === 'GET') { adm(); return J(200, await I.locks(user)); }
+        if (r[1] === 'lock' && m === 'POST') { adm(); return J(200, await I.lock(ctx, await body())); }
+        if (r[1] === 'unlock' && m === 'POST') { adm(); return J(200, await I.unlock(ctx, await body())); }
       }
       if (r[0] === 'approvals' || r[0] === 'notifications') {
         const A = svc.approvals; const isAdmin = user.role === 'admin';

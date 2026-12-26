@@ -37,4 +37,13 @@ Policies say when approval is needed (module, entity, amount range, optional bra
 
 Background: `/jobs/approvals` (also in `/jobs/tick`, every 15 minutes) expires and escalates requests. An escalated request can be decided by an administrator.
 
+### Sign-in security (`/erp/v1/auth`)
+| Endpoint | Method | Who | Notes |
+|---|---|---|---|
+| `/auth/failed` | POST | no sign-in, 20 a minute per address | `{username}`; always `{ok:true}`; 5 failures in 15 min lock the account 15 min |
+| `/auth/success` | POST | signed-in user | records a sign-in |
+| `/auth/history` | GET | own; `?all=1` admin | |
+| `/auth/locks` | GET | admin | |
+| `/auth/lock`, `/auth/unlock` | POST | admin | `{user_id, minutes?, reason?}`; audited. A locked user gets 423 `ERP_LOCKED` on every call |
+
 Existing APIs, unchanged: `/wms/v1`, `/mfg/v1`, `/report/v1`, `/api`, `/jobs/*`.

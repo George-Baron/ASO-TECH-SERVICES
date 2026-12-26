@@ -37,7 +37,7 @@ Status key: S = server authoritative today, B = browser authoritative (JSON in `
 | 18 | Administration and settings | B | settings, users, branches, seq | 01, 11 | `profiles` table, Supabase auth | backup_check | L | 0 |
 
 ## Progress
-- Module 0 (foundation): slices 1 and 2 done (gateway, API client, audit log, numbering, security probe, approval engine, in-app notifications, Inbox page). Identity extras, documents and company scope on old records remain. See `FOUNDATION_STATUS.md`.
+- Module 0 (foundation): slices 1, 2 and 3 (partly) done (gateway, API client, audit log, numbering, security probe, approval engine, in-app notifications, Inbox page). MFA, session list, documents and company scope on old records remain. See `FOUNDATION_STATUS.md`.
 - All other modules: not started.
 
 ## Per module record (to be completed as each module is migrated)

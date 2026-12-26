@@ -11,6 +11,9 @@
 - App: new **Inbox** page (`js/00-inbox.js`, menu item for every role), API client methods, offline cache `aso-v4`. Test: `tests/inbox_page_test.py`.
 - Email, SMS and push are not built (need provider accounts).
 
+## Foundation slice 3: sign-in history and account lock
+- Migration 016 (`erp_login_event`, `erp_user_lock`), `render-server/erp/identity.js`, routes `/erp/v1/auth/*`, lock check on every `/erp/v1` call (423). Tests: `identity.test.mjs` (7), `tests/identity_panel_test.py`. Settings panel for administrators. See `docs/IDENTITY_SETTINGS.md` for limits and Supabase settings.
+
 ## index.html split into js/ files
 - The 3,900-line script moved into `js/01..11-*.js` (plain scripts, same order, byte-identical when joined). `index.html` is now a 110-line shell. Offline cache updated (`aso-v2`).
 - Tests and gate updated (escape scan, ROLES read, baseline hash over index.html + js/), new `tests/split_integrity_test.py`. See `docs/APP_FILES.md`.

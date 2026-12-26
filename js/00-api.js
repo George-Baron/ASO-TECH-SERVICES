@@ -47,6 +47,12 @@ const API=(()=>{
   health:()=>A.get('/health'),
   nextNumber:(key,o={},idem)=>A.post('/numbering/next',Object.assign({key},o),{idempotencyKey:idem||('num-'+rid())}),
   audit:(q={})=>A.get('/audit?'+new URLSearchParams(q).toString()),
+  loginOk:()=>A.post('/auth/success',{}),
+  loginFailed:u=>A.post('/auth/failed',{username:u},{noAuth:true}),
+  loginHistory:(q={})=>A.get('/auth/history?'+new URLSearchParams(q).toString()),
+  locks:()=>A.get('/auth/locks'),
+  lockUser:(user_id,minutes,reason)=>A.post('/auth/lock',{user_id,minutes,reason}),
+  unlockUser:user_id=>A.post('/auth/unlock',{user_id}),
   approvals:(q={})=>A.get('/approvals?'+new URLSearchParams(q).toString()),
   approval:id=>A.get('/approvals/'+id),
   approvalSubmit:b=>A.post('/approvals',b),
@@ -67,3 +73,12 @@ async function srvCheck(){const o=document.getElementById('srv_out');if(!o)retur
  try{const t0=Date.now(),h=await API.health(),m=await API.me();
   o.innerHTML='Connected ('+(Date.now()-t0)+' ms). The server sees you as <b>'+esc(m.user.name||'')+'</b>, role <b>'+esc(m.user.role)+'</b>, branch <b>'+esc(m.user.branch)+'</b>, company <b>'+esc(m.company.name||m.user.company)+'</b>. Request '+esc(m.request_id)+'.'}
  catch(e){o.innerHTML='<span style="color:var(--red,#b42318)">Not connected: '+esc(e.message)+(e.requestId?' (request '+esc(e.requestId)+')':'')+'</span>'}}
+
+/* Settings panel (administrator): who is locked, recent sign-ins */
+const idPanel=()=>`<div class="pn"><h3>Sign-in history and locks</h3><p class="mu">Five wrong passwords in 15 minutes lock the account on this server for 15 minutes. An administrator can unlock it here. Password strength and guess limits at the sign-in itself are Supabase settings (see docs/IDENTITY_SETTINGS.md).</p>
+ <div class="tb"><button class="b2" onclick="idLoad()"${API.configured()?'':' disabled'}>Show recent sign-ins and locks</button></div><div id="id_out" class="mu" role="status"></div></div>`;
+async function idLoad(){const o=document.getElementById('id_out');if(!o)return;o.textContent='Loading…';
+ try{const [h,l]=await Promise.all([API.loginHistory({all:1,limit:20}),API.locks()]);
+  o.innerHTML=(l.rows.length?'<b>Locked now</b>'+l.rows.map(x=>`<div>${esc(x.name||x.username)} until ${new Date(x.locked_until).toLocaleTimeString()} (${esc(x.reason||'')}) <button class="b2" onclick="idUnlock('${esc(x.user_id)}')">Unlock</button></div>`).join(''):'No one is locked.')+'<div class="tw" style="margin-top:8px"><table><tr><th>When</th><th>User</th><th>Event</th></tr>'+h.rows.map(r=>`<tr><td>${new Date(r.at).toLocaleString()}</td><td>${esc(r.username||'')}</td><td>${esc(r.kind)}</td></tr>`).join('')+'</table></div>'}
+ catch(e){o.textContent='Not available: '+e.message}}
+async function idUnlock(id){try{await API.unlockUser(id);idLoad()}catch(e){toast(e.message)}}
