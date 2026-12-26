@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { makeAuth } from '../wms/auth.js';
 import { makeRepo } from '../wms/repository.js';
 import { WmsError } from '../wms/errors.js';
+import { makeApprovals } from './approvals.js';
 
 export const API_VERSION = 'erp/v1';
 const RID = /^[A-Za-z0-9_-]{8,64}$/;
@@ -39,7 +40,8 @@ export function makeErp(pool) {
     const { rows } = await q('select erp_next_number($1,$2,$3,$4,$5,$6) as n', [user.company, branch, key, period, b.prefix ? String(b.prefix).slice(0, 12) : null, Math.min(Math.max(parseInt(b.width, 10) || 5, 1), 12)]).catch((e) => { const m = /^ERP_BAD_INPUT:\s*(.*)$/s.exec(e.message || ''); throw m ? new WmsError('ERP_BAD_INPUT', m[1], 422) : e; });
     return { number: rows[0].n };
   }
-  return { audit, auditList, nextNumber };
+  const approvals = makeApprovals(pool, audit);
+  return { audit, auditList, nextNumber, approvals };
 }
 
 // simple per-user rate limiter (in memory: one limit per server instance)
@@ -98,6 +100,34 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
         await svc.audit(ctx, { module: 'foundation', entity: 'numbering', record: out.number, action: 'next', after: { key: b.key }, branch: user.branch });
         if (idem) await pool.query('insert into erp_idempotency(user_id, route, key, request_hash, status, response) values ($1,$2,$3,$4,$5,$6) on conflict do nothing', [user.id, 'numbering/next', idem, hash, 200, JSON.stringify(out)]);
         return J(200, { ...out, request_id: requestId });
+      }
+      if (r[0] === 'approvals' || r[0] === 'notifications') {
+        const A = svc.approvals; const isAdmin = user.role === 'admin';
+        const adm = () => { if (!isAdmin) throw new WmsError('ERP_FORBIDDEN', 'Only an administrator can do this', 403); };
+        const P = Object.fromEntries(url.searchParams);
+        if (r[0] === 'notifications') {
+          if (r[1] === 'count' && m === 'GET') return J(200, { ...(await A.unreadCount(user)), request_id: requestId });
+          if (r[1] === 'read' && m === 'POST') return J(200, { ...(await A.markRead(user, await body())), request_id: requestId });
+          if (!r[1] && m === 'GET') return J(200, await A.notifications(user, P));
+        } else {
+          if (r[1] === 'policies') {
+            if (!r[2] && m === 'GET') { if (!['admin', 'manager', 'auditor'].includes(user.role)) throw new WmsError('ERP_FORBIDDEN', 'Your role cannot read approval policies', 403); return J(200, await A.listPolicies(user)); }
+            if (!r[2] && m === 'POST') { adm(); return J(201, { ...(await A.createPolicy(ctx, await body())), request_id: requestId }); }
+            if (r[2] && r[3] === 'active' && m === 'POST') { adm(); return J(200, await A.setPolicyActive(ctx, r[2], (await body()).active)); }
+          }
+          if (r[1] === 'delegations') {
+            if (!r[2] && m === 'GET') return J(200, await A.listDelegations(user));
+            if (!r[2] && m === 'POST') return J(201, await A.createDelegation(ctx, await body()));
+            if (r[2] && r[3] === 'end' && m === 'POST') return J(200, await A.endDelegation(ctx, r[2]));
+          }
+          if (r[1] === 'check' && m === 'GET') return J(200, await A.check(user, P.module, P.entity, P.record));
+          if (!r[1] && m === 'GET') return J(200, await A.list(user, P));
+          if (!r[1] && m === 'POST') { const b = await body(); return J(200, { ...(await A.submit(ctx, b)), request_id: requestId }); }
+          if (r[1] && !r[2] && m === 'GET') return J(200, await A.get(user, r[1]));
+          if (r[1] && r[2] === 'decide' && m === 'POST') return J(200, await A.decide(ctx, r[1], await body()));
+          if (r[1] && r[2] === 'cancel' && m === 'POST') return J(200, await A.cancel(ctx, r[1], await body()));
+          if (r[1] && r[2] === 'resubmit' && m === 'POST') return J(200, await A.resubmit(ctx, r[1], await body()));
+        }
       }
       throw new WmsError('ERP_NOT_FOUND', 'Not found', 404);
     } catch (e) {

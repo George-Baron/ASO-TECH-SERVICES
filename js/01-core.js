@@ -88,7 +88,7 @@ const ROLES={
  warehouse:{label:'Warehouse / Logistics',p:['v:dash','v:stock','v:po','v:dos','v:ret','v:prods','po.receive','stock.move','xfer','stock.adjust','putaway.edit','do.pick','do.load','do.deliver','return.vendor']},
  sales:{label:'Sales / POS',p:['v:dash','v:pos','v:dos','v:ret','v:prods','v:partners','pos.sell','pos.disc','pos.session','v:quotes','v:sales','do.create','partner.edit','return.make']},
  accounts:{label:'Accounts',p:['v:dash','v:sales','v:acct','v:po','v:dos','v:ret','v:stock','v:prods','v:partners','scope.all','bill.create','landed.cost','bill.override','pay','je.manual','audit','period.close']}};
-Object.keys(ROLES).forEach(k=>{if(k!=='admin')ROLES[k].p.push('v:ops')});ROLES.manager.p.push('ops.manage');
+Object.keys(ROLES).forEach(k=>{if(k!=='admin')ROLES[k].p.push('v:ops','v:inbox')});ROLES.manager.p.push('ops.manage');
 const can=(p,u)=>{u=u||U;if(!u)return false;const r=ROLES[u.role];return !!r&&(r.p.includes('*')||r.p.includes(p))};
 const need=p=>can(p)?true:(alert('Your role ('+(U?ROLES[U.role].label:'none')+') is not allowed to do this.'),false);
 const B=(p,h)=>can(p)?h:'';
@@ -151,8 +151,9 @@ function migrate(){COLL.forEach(c=>S[c]=S[c]||[]);S.seq=S.seq||{};S.settings=Obj
  S.accounts.forEach(a=>{if(a.bank===undefined&&(a.id==='1000'||a.id==='1010'))a.bank=true})}
 
 /* ============ shell ============ */
-const NAV=[['dash','Dashboard'],['ops','Operations'],['pos','POS'],['sales','Sales'],['po','Purchases'],['stock','Inventory'],['web','Online store'],['work','Worker mode'],['rest','Restaurant'],['desk','Helpdesk'],['vouch','Coupons & gifts'],['mfg','Manufacturing'],['qm','Quality'],['wms','Warehouse tasks'],['proj','Projects'],['bi','Insights'],['crm','CRM'],['hr','HR & Payroll'],['dos','Deliveries'],['quotes','Quotations'],['ret','Returns'],['prods','Products'],['partners','Contacts'],['acct','Accounting'],['studio','Studio'],['set','Settings']];
+const NAV=[['dash','Dashboard'],['ops','Operations'],['pos','POS'],['sales','Sales'],['po','Purchases'],['stock','Inventory'],['web','Online store'],['work','Worker mode'],['rest','Restaurant'],['desk','Helpdesk'],['vouch','Coupons & gifts'],['mfg','Manufacturing'],['qm','Quality'],['wms','Warehouse tasks'],['proj','Projects'],['bi','Insights'],['crm','CRM'],['hr','HR & Payroll'],['dos','Deliveries'],['quotes','Quotations'],['ret','Returns'],['prods','Products'],['partners','Contacts'],['acct','Accounting'],['studio','Studio'],['inbox','Inbox'],['set','Settings']];
 const IC={
+inbox:'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/>',
 wms:'<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',proj:'<rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="12" height="4" rx="1"/><rect x="3" y="16" width="16" height="4" rx="1"/>',bi:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',crm:'<circle cx="9" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M17 3a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-3-4"/>',hr:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 10h8M8 14h5"/>',
 mfg:'<path d="M2 20h20V10l-6 4V10l-6 4V4H6v16"/>',qm:'<path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/>',
 ops:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
@@ -199,7 +200,7 @@ function render(){
  if(!S.users.length){shell();$('#main').innerHTML=setupPage();return}
  if(!U){shell();$('#main').innerHTML=loginPage();return}
  if(!can('v:'+page))page=homePage();
- shell();$('#main').innerHTML=({dash,pos:posPage,po:poPage,stock:stockPage,web:webPage,work:workPage,rest:restPage,desk:deskPage,vouch:vouchPage,dos:dosPage,quotes:quotesPage,sales:salesPage,ops:opsPage,mfg:mfgPage,qm:qmPage,crm:crmPage,hr:hrPage,wms:wmsPage,proj:projPage,bi:biPage,ret:retPage,prods:prodsPage,partners:partnersPage,acct:acctPage,studio:studioPage,set:settingsPage})[page]()}
+ shell();$('#main').innerHTML=({dash,pos:posPage,po:poPage,stock:stockPage,web:webPage,work:workPage,rest:restPage,desk:deskPage,inbox:inboxPage,vouch:vouchPage,dos:dosPage,quotes:quotesPage,sales:salesPage,ops:opsPage,mfg:mfgPage,qm:qmPage,crm:crmPage,hr:hrPage,wms:wmsPage,proj:projPage,bi:biPage,ret:retPage,prods:prodsPage,partners:partnersPage,acct:acctPage,studio:studioPage,set:settingsPage})[page]()}
 const ro=()=>scope()==='ALL'||scope().startsWith('CO:')?'<p class="mu">Viewing '+(scope()==='ALL'?'all branches':'a whole company')+'. Actions are recorded for this device\'s branch.</p>':'';
 const search=ph=>`<input id="q" placeholder="${ph||'Search…'}" value="${esc(q)}" oninput="setQ(this.value)">`;
 const firstN=(arr,f,n)=>{const o=[];for(let i=0;i<arr.length&&o.length<n;i++)if(f(arr[i]))o.push(arr[i]);return o};

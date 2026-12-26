@@ -5,6 +5,12 @@
 - App: `js/00-api.js` API client and a Server connection panel in Settings (offline cache `aso-v3`). Test: `tests/server_connection_test.py`.
 - Security: `tests/rls_probe.sh` (24 probes) and `docs/SECURITY_MATRIX.md` with the known gaps. API contract: `docs/ERP_API_CONTRACT.md`. Status: `docs/FOUNDATION_STATUS.md`.
 
+## Foundation slice 2: approvals and in-app notifications
+- Migration 015: `erp_approval_policy/step/request/action` (history append-only), `erp_delegation`, `erp_notification`. Rolls back cleanly.
+- Server `render-server/erp/approvals.js`, routes under `/erp/v1/approvals` and `/erp/v1/notifications`, background job `approvals` (tick and `/jobs/approvals`). Tests: `render-server/test/approvals.test.mjs` (17).
+- App: new **Inbox** page (`js/00-inbox.js`, menu item for every role), API client methods, offline cache `aso-v4`. Test: `tests/inbox_page_test.py`.
+- Email, SMS and push are not built (need provider accounts).
+
 ## index.html split into js/ files
 - The 3,900-line script moved into `js/01..11-*.js` (plain scripts, same order, byte-identical when joined). `index.html` is now a 110-line shell. Offline cache updated (`aso-v2`).
 - Tests and gate updated (escape scan, ROLES read, baseline hash over index.html + js/), new `tests/split_integrity_test.py`. See `docs/APP_FILES.md`.

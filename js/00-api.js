@@ -46,7 +46,17 @@ const API=(()=>{
   me:()=>A.get('/me'),
   health:()=>A.get('/health'),
   nextNumber:(key,o={},idem)=>A.post('/numbering/next',Object.assign({key},o),{idempotencyKey:idem||('num-'+rid())}),
-  audit:(q={})=>A.get('/audit?'+new URLSearchParams(q).toString())
+  audit:(q={})=>A.get('/audit?'+new URLSearchParams(q).toString()),
+  approvals:(q={})=>A.get('/approvals?'+new URLSearchParams(q).toString()),
+  approval:id=>A.get('/approvals/'+id),
+  approvalSubmit:b=>A.post('/approvals',b),
+  approvalDecide:(id,decision,comment)=>A.post('/approvals/'+id+'/decide',{decision,comment}),
+  approvalCancel:(id,comment)=>A.post('/approvals/'+id+'/cancel',{comment}),
+  approvalResubmit:(id,b={})=>A.post('/approvals/'+id+'/resubmit',b),
+  approvalCheck:(module,entity,record)=>A.get('/approvals/check?'+new URLSearchParams({module,entity,record}).toString()),
+  notifications:(q={})=>A.get('/notifications?'+new URLSearchParams(q).toString()),
+  notifCount:()=>A.get('/notifications/count'),
+  notifRead:b=>A.post('/notifications/read',b)
  };
  return A})();
 /* Settings panel: lets an administrator see that the app reaches the server, and which identity the server sees */

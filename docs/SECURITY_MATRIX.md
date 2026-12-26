@@ -32,3 +32,6 @@ Probe: `tests/rls_probe.sh`. It signs in as six users (head-office admin, branch
 
 ## Server (`/erp/v1`) access rules, tested in `render-server/test/erp.test.mjs`
 Identity is taken only from the Supabase token verified by Supabase plus the `profiles` table. Sent headers such as `x-role`, `x-company` and `x-user` are ignored; a head-office user may choose a branch with `x-branch` only if it is a real branch. Inactive users get 403. The audit table is append-only (updates, deletes and truncate are refused) and is not readable or writable by browser roles. Another company's audit events are never returned.
+
+## Approvals and notifications (migration 015)
+The six new tables have RLS enabled and all privileges revoked from `anon` and `authenticated`; only the Render server (database owner role) reads or writes them. The approval history table refuses update and delete (tested). Company and branch limits are applied in the server code and tested (other company sees nothing, other-branch manager cannot see or decide). These tables are not yet in `tests/rls_probe.sh`.

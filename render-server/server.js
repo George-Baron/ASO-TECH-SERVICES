@@ -9,7 +9,7 @@ import pg from 'pg';
 import { mountWms, makeAlertCycle } from './wms/index.js';
 import { mountMfg } from './mfg/index.js';
 import { mountReport, makeReportEngine } from './report/index.js';
-import { mountErp } from './erp/index.js';
+import { mountErp, makeErp } from './erp/index.js';
 import {
   allowed, allowedActions, bearer, checkRefs, closed, dailyRemaining, escalated, requestFromProposal, safeEqual,
   sha256Hex, signWebhook, taskFromProposal, tasksToAutoClose, tasksToEscalate, validateProposals,
@@ -215,6 +215,7 @@ async function mark(name, status, detail) {
            on conflict (name) do update set last_run = now(), last_status = $2, last_detail = $3`, [name, status, String(detail).slice(0, 500)]);
 }
 const reportEngine = makeReportEngine(pool);
+const erpCore = makeErp(pool);
 export async function tick() {
   const lockc = await pool.connect();   // advisory locks belong to one connection, so keep this one until the tick ends
   const got = (await lockc.query('select pg_try_advisory_lock(7731) as ok')).rows[0].ok;   // one tick at a time
@@ -224,6 +225,9 @@ export async function tick() {
     try { out.webhooks = await dispatchWebhooks(); await mark('webhooks', 'ok', JSON.stringify(out.webhooks)); } catch (e) { out.webhooks = { error: e.message }; await mark('webhooks', 'error', e.message); }
     if (await due('reports-nightly', 6 * 3600000)) {
       try { out.reports = await reportEngine.nightly(); await mark('reports-nightly', 'ok', JSON.stringify(out.reports)); } catch (e) { out.reports = { error: e.message }; await mark('reports-nightly', 'error', e.message); }
+    }
+    if (await due('approvals', 15 * 60000)) {
+      try { out.approvals = await erpCore.approvals.runDue(); await mark('approvals', 'ok', JSON.stringify(out.approvals)); } catch (e) { out.approvals = { error: e.message }; await mark('approvals', 'error', e.message); }
     }
     if (ENGINE_LEVEL > 0 && await due('engine', 30 * 60000)) {
       try { out.engine = await runEngine(); await mark('engine', 'ok', JSON.stringify(out.engine)); } catch (e) { out.engine = { error: e.message }; await mark('engine', 'error', e.message); }
@@ -258,6 +262,7 @@ export function makeServer(opts = {}) {
         if (!safeEqual(String(req.headers['x-cron-secret'] || ''), env.CRON_SECRET || '\u0000')) return J(res, 403, { error: 'forbidden' });
         if (parts[1] === 'tick') return J(res, 200, await tick());
         if (parts[1] === 'webhooks') return J(res, 200, await dispatchWebhooks());
+        if (parts[1] === 'approvals') return J(res, 200, await erpCore.approvals.runDue());
         if (parts[1] === 'engine') return J(res, 200, await runEngine());
         if (parts[1] === 'reports') return J(res, 200, await rep.engine.nightly());   // nightly summary refresh; call once a day (or let ENABLE_TIMERS do it)
         if (parts[1] === 'wms-agents') {   // runs the warehouse assistants for every branch; call from a cron every 15-60 minutes

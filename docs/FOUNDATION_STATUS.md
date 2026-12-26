@@ -1,6 +1,6 @@
 # Shared foundation: status against section 7.8 acceptance criteria
 
-Slice 1 (this build) is a start, not the whole foundation.
+Slices 1 and 2 are built. This is still a start, not the whole foundation.
 
 | Criterion | Status |
 |---|---|
@@ -9,8 +9,8 @@ Slice 1 (this build) is a start, not the whole foundation.
 | Company and branch scoping | Started: `erp_company`, `profiles.company_id`, company-scoped audit and numbering, branch rule from the profile. Not yet applied to the old generic records. |
 | RLS has been tested | Tested locally against the repository policies (24 probes pass, 3 gaps listed). Not tested on the live database. |
 | Audit events are created | Done for the gateway (append-only table, `audit()` service). Existing modules do not write to it yet. |
-| Approval workflows | **Not started** (next slice). |
-| Notifications | **Not started** (next slice). In-app, email, SMS need provider accounts. |
+| Approval workflows | **Built (slice 2), tested locally** (17 server tests, 12 browser checks): policies by module, entity, amount range and branch; sequential levels with approval limits; parallel steps with required counts; delegation; separation of duties; reject with reason, cancel, resubmit (new version); expiry and escalation by background job; append-only history; every action audited. **No business module calls it yet.** Each module will submit with a server-computed amount when it is migrated. |
+| Notifications | **In-app built** (`erp_notification`, count, mark read, Inbox page). Email, SMS and push are not built: they need provider accounts, and nothing will claim delivery without the provider's confirmation. |
 | Document numbering | Done (`/numbering/next`). Modules do not use it yet. |
 | Attachments and documents | **Not started.** |
 | Identity extras: lockout, password policy, MFA, login history, session list | **Not started.** Several are Supabase Auth settings the owner must switch on. |
@@ -18,7 +18,7 @@ Slice 1 (this build) is a start, not the whole foundation.
 | Existing permission behaviour not broken | Yes (all existing browser and server tests pass). |
 
 ## Next slices
-2. Approval workflow engine and notification service (in-app first).
+2. Done: approval workflow engine and in-app notifications.
 3. Identity: login history, session list, lockout, deactivation checks on every request, password policy where the server controls it.
 4. Document storage service.
 5. Company scope on the old records and read rules by role (closes the gaps in `SECURITY_MATRIX.md`).

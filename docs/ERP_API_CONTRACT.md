@@ -16,4 +16,25 @@ Common rules
 | `/audit` | GET | admin, manager, auditor | filters: module, entity, record, action, user, from, to, limit (max 200), offset | rows, limit, offset; own company only, own branch for branch users | 403 | no |
 | `/numbering/next` | POST | admin, manager, purchasing, warehouse, sales, accounts | `{key (2 to 20 capitals), prefix?, perBranch?, branch?, period?, width?}` | `{number}` such as `INV-00001` or `GRN-2026-12-00001` | 400, 403, 409, 422 | yes (`foundation/numbering/next`) |
 
+### Approvals and notifications (`/erp/v1/approvals`, `/erp/v1/notifications`)
+Policies say when approval is needed (module, entity, amount range, optional branch) and who approves (levels in order; steps in the same level run side by side; each step has a role, a count and an optional approval limit; the first level whose limit covers the amount ends the chain). No matching policy means `{required:false, status:"not_required"}`.
+
+| Endpoint | Method | Who | Notes |
+|---|---|---|---|
+| `/approvals/policies` | GET | admin, manager, auditor | policies with steps |
+| `/approvals/policies` | POST | admin | `{name, module, entity, min_amount?, max_amount?, branch_id?, separation?, expire_hours?, escalate_hours?, steps:[{level, role, required?, limit?}]}` |
+| `/approvals/policies/:id/active` | POST | admin | `{active}` |
+| `/approvals` | POST | any signed-in user (own branch) | submit `{module, entity, record, amount, branch?, payload?, reason?}`. Module services will call the engine directly with a server-computed amount. 409 `ERP_APPROVAL_OPEN` if the record already has a pending request |
+| `/approvals?mine=pending` / `?requested=1` / `?status=` | GET | any | inbox: only requests this user can act on now |
+| `/approvals/:id` | GET | same company and branch (or requester) | request, history, steps, `can_decide` |
+| `/approvals/:id/decide` | POST | an approver for the current level | `{decision:"approve"\|"reject", comment}`; reject needs a comment; 403 `ERP_APPROVAL_SEPARATION` for own request; 409 if not pending |
+| `/approvals/:id/cancel` | POST | requester or admin | |
+| `/approvals/:id/resubmit` | POST | requester or admin | only rejected, expired or cancelled; new request, version + 1 |
+| `/approvals/check?module&entity&record` | GET | any | `{found, approved, status}` for modules to gate on |
+| `/approvals/delegations` | GET, POST | any (admin may set for others) | `{to_user, valid_from?, valid_to}` |
+| `/approvals/delegations/:id/end` | POST | owner or admin | |
+| `/notifications`, `/notifications/count`, `/notifications/read` | GET, GET, POST | own only | `read` takes `{ids}` or `{all:true}` |
+
+Background: `/jobs/approvals` (also in `/jobs/tick`, every 15 minutes) expires and escalates requests. An escalated request can be decided by an administrator.
+
 Existing APIs, unchanged: `/wms/v1`, `/mfg/v1`, `/report/v1`, `/api`, `/jobs/*`.
