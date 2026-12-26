@@ -1,0 +1,110 @@
+// Shared enterprise gateway: /erp/v1/*. The one door the main app uses to reach server-side business logic.
+// Identity comes only from the verified Supabase token plus the profiles table; role, company and branch are never taken from the request.
+import crypto from 'node:crypto';
+import { makeAuth } from '../wms/auth.js';
+import { makeRepo } from '../wms/repository.js';
+import { WmsError } from '../wms/errors.js';
+
+export const API_VERSION = 'erp/v1';
+const RID = /^[A-Za-z0-9_-]{8,64}$/;
+const AUDIT_READERS = ['admin', 'manager', 'auditor'];
+
+export function makeErp(pool) {
+  const q = (s, p) => pool.query(s, p);
+  // The audit service. Every module calls this from its services. It never throws into the caller's business flow unless `must` is set.
+  async function audit(ctx, ev, db = pool) {
+    const u = ctx.user || {};
+    await db.query(
+      'insert into erp_audit(user_id,user_name,role,company_id,branch_id,module,entity,record_id,action,before,after,request_id,source,reason) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)',
+      [u.id || null, u.name || null, u.role || null, u.company || null, ev.branch ?? u.branch ?? null, ev.module, ev.entity, ev.record == null ? null : String(ev.record), ev.action,
+        ev.before == null ? null : JSON.stringify(ev.before), ev.after == null ? null : JSON.stringify(ev.after), ctx.requestId || null, ctx.source || 'api', ev.reason || null]);
+  }
+  async function auditList(user, p) {
+    const lim = Math.min(Math.max(parseInt(p.limit, 10) || 50, 1), 200), off = Math.max(parseInt(p.offset, 10) || 0, 0);
+    const w = ['company_id = $1'], a = [user.company];
+    if (user.branch && user.branch !== 'ALL') { a.push(user.branch); w.push(`branch_id = $${a.length}`); }
+    for (const [k, col] of [['module', 'module'], ['entity', 'entity'], ['record', 'record_id'], ['action', 'action'], ['user', 'user_id::text']]) if (p[k]) { a.push(String(p[k]).slice(0, 80)); w.push(`${col} = $${a.length}`); }
+    if (p.from) { a.push(String(p.from).slice(0, 10)); w.push(`at >= $${a.length}::date`); }
+    if (p.to) { a.push(String(p.to).slice(0, 10)); w.push(`at < ($${a.length}::date + 1)`); }
+    a.push(lim, off);
+    const { rows } = await q(`select id, at, user_name, role, branch_id, module, entity, record_id, action, before, after, request_id, source, reason from erp_audit where ${w.join(' and ')} order by id desc limit $${a.length - 1} offset $${a.length}`, a);
+    return { rows, limit: lim, offset: off };
+  }
+  async function nextNumber(user, b) {
+    const key = String(b.key || '').toUpperCase();
+    const branch = b.perBranch ? (user.branch && user.branch !== 'ALL' ? user.branch : String(b.branch || '').slice(0, 60)) : '';
+    if (b.perBranch && !branch) throw new WmsError('ERP_BRANCH_REQUIRED', 'Choose a branch for a per-branch number', 400);
+    const period = b.period ? String(b.period).slice(0, 7) : '';
+    if (period && !/^\d{4}(-\d{2})?$/.test(period)) throw new WmsError('ERP_BAD_INPUT', 'Period must look like 2026 or 2026-12', 422);
+    const { rows } = await q('select erp_next_number($1,$2,$3,$4,$5,$6) as n', [user.company, branch, key, period, b.prefix ? String(b.prefix).slice(0, 12) : null, Math.min(Math.max(parseInt(b.width, 10) || 5, 1), 12)]).catch((e) => { const m = /^ERP_BAD_INPUT:\s*(.*)$/s.exec(e.message || ''); throw m ? new WmsError('ERP_BAD_INPUT', m[1], 422) : e; });
+    return { number: rows[0].n };
+  }
+  return { audit, auditList, nextNumber };
+}
+
+// simple per-user rate limiter (in memory: one limit per server instance)
+function makeLimiter(perMinute) {
+  const hits = new Map();
+  return (key) => {
+    const now = Date.now(), cut = now - 60000; let a = hits.get(key) || [];
+    a = a.filter((t) => t > cut);
+    if (a.length >= perMinute) { hits.set(key, a); return Math.ceil((a[0] + 60000 - now) / 1000); }
+    a.push(now); hits.set(key, a);
+    if (hits.size > 5000) for (const [k, v] of hits) if (!v.length || v[v.length - 1] < cut) hits.delete(k);
+    return 0;
+  };
+}
+
+export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
+  const svc = erp || makeErp(pool);
+  const repo = makeRepo(pool);
+  const authenticate = makeAuth({ supabaseUrl: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY, repo, verify, fetchImpl });
+  const limit = makeLimiter(parseInt(env.ERP_RATE_PER_MINUTE, 10) || 240);
+  const handler = async (req, res, parts, origin) => {
+    const requestId = RID.test(String(req.headers['x-request-id'] || '')) ? String(req.headers['x-request-id']) : crypto.randomUUID();
+    const J = (code, o, extra = {}) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-request-id': requestId, ...extra }); res.end(JSON.stringify(o)); };
+    res.setHeader('access-control-allow-origin', origin || '*');
+    res.setHeader('access-control-allow-headers', 'authorization, content-type, idempotency-key, x-branch, x-request-id');
+    res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS'); res.setHeader('access-control-expose-headers', 'x-request-id, retry-after');
+    if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+    const url = new URL(req.url, 'http://x'); const r = parts.slice(2), m = req.method;
+    try {
+      if (parts[1] !== 'v1') throw new WmsError('ERP_NOT_FOUND', 'Use /erp/v1', 404);
+      if (r[0] === 'health' && m === 'GET') { await pool.query('select 1'); return J(200, { ok: true, api: API_VERSION, time: new Date().toISOString() }); }
+      const u = await authenticate(req).catch((e) => { throw e instanceof WmsError ? new WmsError(e.code.replace(/^WMS_/, 'ERP_'), e.message, e.status) : e; });
+      const cp = (await pool.query('select company_id from public.profiles where id = $1', [u.id])).rows[0];
+      const user = { ...u, company: (cp && cp.company_id) || 'MAIN' };
+      const wait = limit(user.id);
+      if (wait) return J(429, { error: 'Too many requests. Try again shortly.', code: 'ERP_RATE_LIMITED', request_id: requestId }, { 'retry-after': String(wait) });
+      const ctx = { user, requestId, source: String(req.headers['x-source'] || 'web').slice(0, 20) };
+      const body = async () => { try { return JSON.parse((await readBody(req)) || '{}'); } catch { throw new WmsError('ERP_BAD_REQUEST', 'Body must be JSON', 400); } };
+      if (r[0] === 'me' && m === 'GET') {
+        const { rows } = await pool.query('select id, name from erp_company where id = $1', [user.company]);
+        return J(200, { user: { id: user.id, name: user.name, role: user.role, branch: user.branch, company: user.company }, company: rows[0] || { id: user.company }, api: API_VERSION, server_time: new Date().toISOString(), request_id: requestId });
+      }
+      if (r[0] === 'audit' && m === 'GET') {
+        if (!AUDIT_READERS.includes(user.role)) throw new WmsError('ERP_FORBIDDEN', 'Your role cannot read the audit log', 403);
+        return J(200, await svc.auditList(user, Object.fromEntries(url.searchParams)));
+      }
+      if (r[0] === 'numbering' && r[1] === 'next' && m === 'POST') {
+        if (!['admin', 'manager', 'purchasing', 'warehouse', 'sales', 'accounts'].includes(user.role)) throw new WmsError('ERP_FORBIDDEN', 'Your role cannot take document numbers', 403);
+        const b = await body(); const idem = String(req.headers['idempotency-key'] || '').slice(0, 100);
+        const hash = crypto.createHash('sha256').update(JSON.stringify(b)).digest('hex');
+        if (idem) {
+          const { rows } = await pool.query('select request_hash, status, response from erp_idempotency where user_id = $1 and route = $2 and key = $3', [user.id, 'numbering/next', idem]);
+          if (rows[0]) { if (rows[0].request_hash !== hash) throw new WmsError('ERP_IDEMPOTENCY_MISMATCH', 'This idempotency key was already used for a different request', 409); return J(rows[0].status, { ...rows[0].response, replayed: true, request_id: requestId }); }
+        }
+        const out = await svc.nextNumber(user, b);
+        await svc.audit(ctx, { module: 'foundation', entity: 'numbering', record: out.number, action: 'next', after: { key: b.key }, branch: user.branch });
+        if (idem) await pool.query('insert into erp_idempotency(user_id, route, key, request_hash, status, response) values ($1,$2,$3,$4,$5,$6) on conflict do nothing', [user.id, 'numbering/next', idem, hash, 200, JSON.stringify(out)]);
+        return J(200, { ...out, request_id: requestId });
+      }
+      throw new WmsError('ERP_NOT_FOUND', 'Not found', 404);
+    } catch (e) {
+      if (e && e.status && e.code) return J(e.status, { error: e.message, code: e.code, request_id: requestId });
+      console.error('erp error', requestId, e && e.message); return J(500, { error: 'Server error', code: 'ERP_SERVER', request_id: requestId });
+    }
+  };
+  handler.svc = svc;
+  return handler;
+}

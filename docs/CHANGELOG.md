@@ -1,3 +1,10 @@
+## Server migration: audit and foundation slice 1
+- `docs/ASO_PRE_MIGRATION_BASELINE.md`, `docs/ASO_SERVER_MIGRATION_REGISTER.md` (audit).
+- Migration 014: `erp_company`, `profiles.company_id`, append-only `erp_audit`, `erp_idempotency`, `erp_sequence` and `erp_next_number`.
+- Server gateway `/erp/v1` (`render-server/erp/`): me, health, audit, numbering; request IDs, rate limit, idempotency. Tests: `render-server/test/erp.test.mjs` (9).
+- App: `js/00-api.js` API client and a Server connection panel in Settings (offline cache `aso-v3`). Test: `tests/server_connection_test.py`.
+- Security: `tests/rls_probe.sh` (24 probes) and `docs/SECURITY_MATRIX.md` with the known gaps. API contract: `docs/ERP_API_CONTRACT.md`. Status: `docs/FOUNDATION_STATUS.md`.
+
 ## index.html split into js/ files
 - The 3,900-line script moved into `js/01..11-*.js` (plain scripts, same order, byte-identical when joined). `index.html` is now a 110-line shell. Offline cache updated (`aso-v2`).
 - Tests and gate updated (escape scan, ROLES read, baseline hash over index.html + js/), new `tests/split_integrity_test.py`. See `docs/APP_FILES.md`.

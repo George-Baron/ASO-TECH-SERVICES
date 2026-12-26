@@ -9,6 +9,7 @@ import pg from 'pg';
 import { mountWms, makeAlertCycle } from './wms/index.js';
 import { mountMfg } from './mfg/index.js';
 import { mountReport, makeReportEngine } from './report/index.js';
+import { mountErp } from './erp/index.js';
 import {
   allowed, allowedActions, bearer, checkRefs, closed, dailyRemaining, escalated, requestFromProposal, safeEqual,
   sha256Hex, signWebhook, taskFromProposal, tasksToAutoClose, tasksToEscalate, validateProposals,
@@ -242,10 +243,12 @@ export function makeServer(opts = {}) {
   const alertCycle = makeAlertCycle({ pool, env, createHmac, fetchImpl: opts.alertFetch, resolve: opts.alertResolve });
   const mfg = mountMfg({ pool, env, readBody, verify: opts.wmsVerify });
   const rep = mountReport({ pool, env, readBody, verify: opts.wmsVerify });
+  const erpH = mountErp({ pool, env, readBody, verify: opts.wmsVerify });
   return http.createServer(async (req, res) => {
     try {
       const parts = new URL(req.url, 'http://x').pathname.split('/').filter(Boolean);
       if (parts[0] === 'health') { try { await q('select 1'); return J(res, 200, { ok: true, db: true, engineLevel: ENGINE_LEVEL }); } catch { return J(res, 503, { ok: false, db: false }); } }
+      if (parts[0] === 'erp') return await erpH(req, res, parts, env.WMS_ALLOWED_ORIGIN);
       if (parts[0] === 'report') return await rep(req, res, parts, env.WMS_ALLOWED_ORIGIN);
       if (parts[0] === 'mfg') return await mfg(req, res, parts, env.WMS_ALLOWED_ORIGIN);
       if (parts[0] === 'wms') return await wms(req, res, parts, env.WMS_ALLOWED_ORIGIN);

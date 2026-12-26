@@ -36,6 +36,10 @@ Status key: S = server authoritative today, B = browser authoritative (JSON in `
 | 17 | AI and automation | P | opsruns, srules, irules, sreps | 05 | edge function `ai-agent`, WMS agents | (covered in WMS suites) | M | 0 |
 | 18 | Administration and settings | B | settings, users, branches, seq | 01, 11 | `profiles` table, Supabase auth | backup_check | L | 0 |
 
+## Progress
+- Module 0 (foundation): slice 1 done (gateway, API client, audit log, numbering, security probe). Approvals, notifications, identity extras, documents and company scope on old records remain. See `FOUNDATION_STATUS.md`.
+- All other modules: not started.
+
 ## Per module record (to be completed as each module is migrated)
 For each module the migration will add: existing business logic summary, preserved features, features to refactor, features to create, acceptance criteria, status, and risks. They are listed here once the order is agreed so the register does not claim work that has not been analysed.
 
