@@ -55,4 +55,18 @@ Background: `/jobs/approvals` (also in `/jobs/tick`, every 15 minutes) expires a
 | `/documents/:id` | DELETE | uploader or admin | hidden, row kept, audited |
 Locked users (423) are refused by every server API, not only `/erp/v1`.
 
+### Inventory (`/erp/v1/inventory`)
+| Endpoint | Method | Who | Notes |
+|---|---|---|---|
+| `/available?product&branch` | GET | signed in (own branch; head office names a branch) | on_hand, sellable, quarantined, damaged, expired, held_for_delivery_orders, reserved, available |
+| `/reservations` | POST | admin, manager, warehouse, sales, purchasing, accounts | `{product, qty, source_module, source_entity, source_ref, branch?, idempotency_key?, expires_minutes?}`; 409 `INV_INSUFFICIENT`; repeat with the same key returns the same reservation (200) |
+| `/reservations?product&status&source_ref` | GET | same | |
+| `/reservations/:id/release`, `/consume` | POST | same | consume `{qty?}`; the stock itself moves through the delivery process |
+| `/adjustments` | POST | roles with stock.adjust | `{product, loc, lot?, qty (signed), reason, unit_cost?, branch?}`; posts at once, or returns `approval.required` and waits for approval (policy module `inventory`, entity `adjustment`) |
+| `/adjustments/:id/apply` | POST | stock.adjust | only after the approval request is approved; 409 `INV_NOT_APPROVED` |
+| `/adjustments` | GET | | list with approval status |
+| `/valuation?branch&method=avg\|fifo` | GET | admin, manager, accounts, warehouse, purchasing | |
+| `/moves?product&loc&type&ref&from&to&limit&offset` | GET | | ledger history |
+| `/reconcile?branch` | GET | | ledger vs stock view |
+
 Existing APIs, unchanged: `/wms/v1`, `/mfg/v1`, `/report/v1`, `/api`, `/jobs/*`.

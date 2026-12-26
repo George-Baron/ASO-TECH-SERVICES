@@ -20,6 +20,11 @@
 - Migration 018: `records.company_id` + policies; 7 new checks in `tests/rls_probe.sh`.
 - App API client gained document methods.
 
+## Inventory migration, slice 1 (server service, no screen yet)
+- Migration 019 (`erp_stock_reservation`, `erp_stock_adjustment`) and `render-server/erp/inventory.js`, routes under `/erp/v1/inventory`: availability (on hand, quarantined, damaged, expired, held for delivery orders, reserved, available), reservations for any module (idempotent, atomic, expiry, release, partial consume), adjustments (direct or held for approval, posted only through `wms_post_move`), valuation (average or FIFO), movement history, ledger reconciliation.
+- One stock ledger only: nothing here writes stock except `wms_post_move`. Tests: `inventory.test.mjs` (6), including the master prompt's inventory scenario up to valuation. The accounting reconciliation step waits for the Accounting module.
+- Not done yet: the browser still posts its own stock moves (cutover comes with the screen migration), product master, unit conversions, batch/expiry rules, stock counts and reorder rules on the server, data import of old lists.
+
 ## index.html split into js/ files
 - The 3,900-line script moved into `js/01..11-*.js` (plain scripts, same order, byte-identical when joined). `index.html` is now a 110-line shell. Offline cache updated (`aso-v2`).
 - Tests and gate updated (escape scan, ROLES read, baseline hash over index.html + js/), new `tests/split_integrity_test.py`. See `docs/APP_FILES.md`.

@@ -56,3 +56,4 @@ For each module the migration will add: existing business logic summary, preserv
 - **Existing data**: records already in `records` must be imported into typed tables without loss (migrations must not destroy data, so `records` stays as read-only history).
 - **Scale of work**: this is several months of effort. The register sizes above are rough and will be refined module by module.
 - **Row-level security** on current tables must be reviewed against the live database before relying on it.
+- Module 1 (Inventory): slice 1 built (availability, reservations, approval-gated adjustments, valuation, history, reconcile on the existing single ledger; migration 019). Browser cutover, product master, conversions, batch/expiry, counts and import still to do.

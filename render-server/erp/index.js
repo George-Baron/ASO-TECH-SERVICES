@@ -7,6 +7,7 @@ import { WmsError } from '../wms/errors.js';
 import { makeApprovals } from './approvals.js';
 import { makeIdentity } from './identity.js';
 import { makeDocuments } from './documents.js';
+import { makeInventory } from './inventory.js';
 
 export const API_VERSION = 'erp/v1';
 const RID = /^[A-Za-z0-9_-]{8,64}$/;
@@ -45,7 +46,8 @@ export function makeErp(pool) {
   const approvals = makeApprovals(pool, audit);
   const identity = makeIdentity(pool, audit);
   const documents = makeDocuments(pool, audit);
-  return { audit, auditList, nextNumber, approvals, identity, documents };
+  const inventory = makeInventory(pool, audit, approvals);
+  return { audit, auditList, nextNumber, approvals, identity, documents, inventory };
 }
 
 // simple per-user rate limiter (in memory: one limit per server instance)
@@ -110,6 +112,24 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
         await svc.audit(ctx, { module: 'foundation', entity: 'numbering', record: out.number, action: 'next', after: { key: b.key }, branch: user.branch });
         if (idem) await pool.query('insert into erp_idempotency(user_id, route, key, request_hash, status, response) values ($1,$2,$3,$4,$5,$6) on conflict do nothing', [user.id, 'numbering/next', idem, hash, 200, JSON.stringify(out)]);
         return J(200, { ...out, request_id: requestId });
+      }
+      if (r[0] === 'inventory') {
+        const V = svc.inventory; const P = Object.fromEntries(url.searchParams);
+        if (r[1] === 'available' && m === 'GET') return J(200, await V.available(user, P));
+        if (r[1] === 'moves' && m === 'GET') return J(200, await V.moves(user, P));
+        if (r[1] === 'valuation' && m === 'GET') return J(200, await V.valuation(user, P));
+        if (r[1] === 'reconcile' && m === 'GET') return J(200, await V.reconcile(user, P));
+        if (r[1] === 'reservations') {
+          if (!r[2] && m === 'GET') return J(200, await V.reservations(user, P));
+          if (!r[2] && m === 'POST') { const o = await V.reserve(ctx, await body()); return J(o.replayed ? 200 : 201, { ...o, request_id: requestId }); }
+          if (r[2] && r[3] === 'release' && m === 'POST') return J(200, await V.release(ctx, r[2]));
+          if (r[2] && r[3] === 'consume' && m === 'POST') return J(200, await V.consume(ctx, r[2], await body()));
+        }
+        if (r[1] === 'adjustments') {
+          if (!r[2] && m === 'GET') return J(200, await V.adjustments(user, P));
+          if (!r[2] && m === 'POST') return J(201, { ...(await V.adjustCreate(ctx, await body())), request_id: requestId });
+          if (r[2] && r[3] === 'apply' && m === 'POST') return J(200, await V.adjustApply(ctx, r[2]));
+        }
       }
       if (r[0] === 'documents') {
         const D = svc.documents;
