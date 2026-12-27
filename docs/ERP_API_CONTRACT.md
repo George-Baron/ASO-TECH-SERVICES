@@ -92,6 +92,7 @@ Locked users (423) are refused by every server API, not only `/erp/v1`.
 | `/pos/:id/settle` | POST | same | awaiting becomes confirmed once approved, or draft if rejected |
 | `/pos/:id/cancel`, `/pos/:id/close` | POST | same | cancel refused after receipts (409 `PRO_HAS_RECEIPTS`); close short only for partly received, reason required |
 | `/bills` | POST, GET | admin, manager, purchasing, accounts | 3-way match; 409 `PRO_PRICE_VARIANCE` / `PRO_DUP_INVOICE`; 422 `PRO_OVER_BILL`; 409 `ACC_PERIOD_CLOSED`; posts the journal |
+| `/returns` | POST, GET | admin, manager, purchasing, accounts | `{poId, loc, reason, method: credit\|1000\|1010, lines:[{i,k,lot?}]}`; 422 `PRO_OVER_RETURN`, 422 `PRO_BAD_LOCATION`; stock short at the location is refused (WMS error) |
 | `/prices`, `/prices/best?product&qty` | GET, POST | edit: admin, manager, purchasing | vendor price list |
 | `/requests`, `/requests/:id/decide`, `/requests/:id/orders` | GET, POST | decide: admin, manager | approved requests become orders grouped by vendor |
 

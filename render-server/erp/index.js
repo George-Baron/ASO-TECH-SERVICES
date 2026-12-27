@@ -166,6 +166,10 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
           if (r[2] && r[3] === 'cancel' && m === 'POST') return J(200, await V.cancel(ctx, r[2], await body()));
           if (r[2] && r[3] === 'close' && m === 'POST') return J(200, await V.close(ctx, r[2], await body()));
         }
+        if (r[1] === 'returns') {
+          if (!r[2] && m === 'GET') return J(200, await V.returnList(user, P));
+          if (!r[2] && m === 'POST') return J(201, { ...(await V.vendorReturn(ctx, await body())), request_id: requestId });
+        }
         if (r[1] === 'bills') {
           if (!r[2] && m === 'GET') return J(200, await V.billList(user, P));
           if (!r[2] && m === 'POST') return J(201, { ...(await V.billCreate(ctx, await body())), request_id: requestId });

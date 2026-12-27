@@ -288,11 +288,75 @@ export function makeProcurement(pool, audit, approvals, ledger) {
     const lim = Math.min(Math.max(parseInt(p.limit, 10) || 50, 1), 200); a.push(lim);
     return { rows: (await q(`select data from records where ${w.join(' and ')} order by (data->>'t')::bigint desc limit $${a.length}`, a)).rows.map((r) => r.data) };
   }
+
+  // return to vendor: stock out through the one ledger, GRNI / payable / VAT reversed, optional cash refund. All in one transaction.
+  const RET = ['admin', 'manager', 'purchasing', 'accounts'], METHODS = ['credit', '1000', '1010'];
+  async function vendorReturn(ctx, b) {
+    const user = ctx.user; need(user, RET, 'return goods to vendors');
+    return wrap(() => tx(async (db) => {
+      const row = await load(db, user, text(b.poId, 120), true), o = row.data; const loc = text(b.loc, 120), reason = text(b.reason, 200), method = text(b.method, 20) || 'credit';
+      if (!METHODS.includes(method)) throw E('ERP_BAD_INPUT', 'Settlement must be credit, 1000 (cash) or 1010 (bank)', 422);
+      if (!reason) throw E('ERP_BAD_INPUT', 'Choose a reason', 422);
+      const lc_ = (await q(`select data from records where coll = 'locations' and id = $1 and company_id = $2`, [loc, user.company], db)).rows[0];
+      if (!lc_ || lc_.data.branchId !== o.branchId) throw E('PRO_BAD_LOCATION', 'Take the stock from a location in the branch that received it', 422);
+      if (!Array.isArray(b.lines) || !b.lines.length) throw E('ERP_BAD_INPUT', 'Enter a quantity to return', 422);
+      const bills = (await q(`select data from records where coll = 'bills' and company_id = $1 and data->>'poId' = $2 order by (data->>'t')::bigint desc`, [user.company, o.id], db)).rows.map((r) => r.data), bill = bills[0];
+      const prodTax = async (p) => { const r = (await q(`select data from records where coll = 'products' and id = $1`, [p], db)).rows[0]; return r && r.data.tax != null ? Number(r.data.tax) : 0; };
+      const items = [], seen = new Set(); let unb = 0, bv = 0, vat = 0;
+      for (const x of b.lines) {
+        const i = Number(x.i), k = num(x.k), l = o.lines[i]; if (!Number.isInteger(i) || !l) throw E('ERP_BAD_INPUT', `The order has no line ${x.i}`, 422);
+        if (seen.has(i)) throw E('ERP_BAD_INPUT', `Line ${i} appears twice`, 422); seen.add(i); if (!(k > 0)) continue;
+        if (k > (l.rec || 0) + 1e-9) throw E('PRO_OVER_RETURN', 'Cannot return more than was received', 422);
+        const c = r2(lineCost(l)), bq = Math.max(0, r3(k - ((l.rec || 0) - (l.billed || 0))));
+        let rate = null; for (const bl of bills) { const rw = (bl.rows || []).find((r) => r.i === i); if (rw) { rate = rw.tr / 100; break; } }
+        if (rate == null) rate = bill && bill.net ? bill.tax / bill.net : (await prodTax(l.p)) / 100;
+        unb += (k - bq) * c; bv += bq * c; vat += bq * c * rate; items.push({ i, p: l.p, q: r3(k), c, bq, lot: text(x.lot, 80) });
+      }
+      if (!items.length) throw E('ERP_BAD_INPUT', 'Enter a quantity to return', 422);
+      unb = r2(unb); bv = r2(bv); const tax = r2(vat), V = r2(unb + bv), total = r2(V + tax);
+      const id = 'R' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), stamp = Date.now();
+      const code = text((await q(`select data from records where coll = 'branches' and id = $1`, [o.branchId], db)).rows[0]?.data.code, 10) || o.branchId;
+      const no = (await q('select erp_next_number($1,$2,$3,$4,$5,$6) as n', [user.company, o.branchId, 'RTV', '', `RTV-${code}-S`, 4], db)).rows[0].n;
+      let n = 0;
+      for (const it of items) {
+        const l = o.lines[it.i]; let left = it.q; const parts = [];
+        if (it.lot) parts.push({ lot: it.lot, q: left }); else { const a = [...(l.recLots || [])].reverse(); for (const g of a) { if (left <= 0) break; const t = Math.min(g.q, left); if (t > 0) { parts.push({ lot: g.lot || '', q: t }); left = r3(left - t); } } if (left > 0) parts.push({ lot: '', q: left }); }
+        for (const pt of parts) await q('select public.wms_post_move($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)', [`vr:${id}:${n++}`, user.id, user.role, o.branchId, it.p, loc, -r3(pt.q), 'vreturn', no, it.c, pt.lot, false], db);
+        let t = it.q; const a = l.recLots || []; for (let g = a.length - 1; g >= 0 && t > 0; g--) { const z = Math.min(a[g].q, t); a[g].q = r3(a[g].q - z); t = r3(t - z); } l.recLots = a.filter((g) => g.q > 0);
+        l.rec = r3((l.rec || 0) - it.q); l.billed = r3((l.billed || 0) - it.bq); l.ret = r3((l.ret || 0) + it.q);
+      }
+      o.status = o.lines.every((l) => l.rec >= l.q) ? 'received' : o.lines.some((l) => l.rec > 0) ? 'partial' : 'confirmed';
+      const date = new Date().toISOString().slice(0, 10);
+      await ledger.post(ctx, db, { branch: o.branchId, date, ref: no, memo: 'Return to vendor ' + o.no, lines: [{ acc: '1200', cr: V }, { acc: '2110', dr: unb }, { acc: '2100', dr: r2(bv + tax) }, { acc: '1300', cr: tax }] });
+      const ret = { id, no, kind: 'vend', branchId: o.branchId, date, t: stamp, srcType: 'po', srcId: o.id, srcNo: o.no, partnerId: o.vendorId, lines: items.map(({ i, p, q: qq, c, bq }) => ({ i, p, q: qq, c, bq })), net: V, tax, total, reason, method, by: user.id, byName: user.name || '', apprBy: '', docKind: bv > 0 && bill ? 'bill' : '', docId: bv > 0 && bill ? bill.id : '', credit: bv > 0 && bill ? r2(bv + tax) : 0, u: stamp };
+      await q(`insert into records(coll,id,data,u,branch_id,company_id) values ('returns',$1,$2,$3,$4,$5)`, [id, JSON.stringify(ret), stamp, o.branchId, user.company], db);
+      let refund = 0;
+      if (method !== 'credit' && bill) {
+        const cr = Number((await q(`select coalesce(sum((data->>'credit')::numeric),0) as s from records where coll = 'returns' and company_id = $1 and data->>'docKind' = 'bill' and data->>'docId' = $2`, [user.company, bill.id], db)).rows[0].s);
+        const pd = Number((await q(`select coalesce(sum((data->>'amt')::numeric),0) as s from records where coll = 'payments' and company_id = $1 and data->>'kind' = 'bill' and data->>'doc' = $2`, [user.company, bill.id], db)).rows[0].s);
+        const due = r2(bill.total - cr - pd);
+        if (due < 0) {
+          refund = -due; const py = 'PY' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+          await q(`insert into records(coll,id,data,u,branch_id,company_id) values ('payments',$1,$2,$3,$4,$5)`, [py, JSON.stringify({ id: py, kind: 'bill', doc: bill.id, amt: -refund, acc: method, date, t: stamp, branchId: o.branchId, by: user.id, u: stamp }), stamp, o.branchId, user.company], db);
+          await ledger.post(ctx, db, { branch: o.branchId, date, ref: 'Vendor refund ' + bill.no, memo: 'Refund received', lines: [{ acc: method, dr: refund }, { acc: '2100', cr: refund }] });
+        }
+      }
+      const st = Math.max(stampNow(), Number(row.u) + 1); o.u = st; await save(db, o.id, o, st);
+      await audit(ctx, { module: 'procurement', entity: 'vendor_return', record: id, action: 'create', after: { no, po: o.no, total, method, refund }, reason, branch: o.branchId }, db);
+      return { return: ret, refund };
+    }));
+  }
+  async function returnList(user, p) {
+    need(user, VIEW, 'see vendor returns'); const w = [`coll = 'returns'`, 'company_id = $1', `data->>'kind' = 'vend'`], a = [user.company];
+    if (user.branch && user.branch !== 'ALL') { a.push(user.branch); w.push(`data->>'branchId' = $${a.length}`); }
+    if (p.po) { a.push(text(p.po, 120)); w.push(`data->>'srcId' = $${a.length}`); }
+    return { rows: (await q(`select data from records where ${w.join(' and ')} order by (data->>'t')::bigint desc limit 200`, a)).rows.map((r) => r.data) };
+  }
   async function requestList(user, p) {
     need(user, VIEW, 'see purchase requests'); const w = [`coll = 'preqs'`, 'company_id = $1'], a = [user.company];
     if (user.branch && user.branch !== 'ALL') { a.push(user.branch); w.push(`data->>'branchId' = $${a.length}`); }
     if (p.status) { a.push(text(p.status, 30)); w.push(`data->>'status' = $${a.length}`); }
     return { rows: (await q(`select data from records where ${w.join(' and ')} order by (data->>'t')::bigint desc limit 200`, a)).rows.map((r) => r.data) };
   }
-  return { requestList, billCreate, billList, create, update, submit, settle, cancel, close, get, list, priceSave, priceList, priceBest, requestDecide, requestToOrders };
+  return { vendorReturn, returnList, requestList, billCreate, billList, create, update, submit, settle, cancel, close, get, list, priceSave, priceList, priceBest, requestDecide, requestToOrders };
 }

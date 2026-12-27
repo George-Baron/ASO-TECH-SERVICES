@@ -25,7 +25,7 @@ test.after(async () => { srv.close(); await pool.end(); });
 
 await rec('branches', 'B1', { name: 'Main', code: 'MAIN', kind: 'warehouse' }); await rec('branches', 'B2', { name: 'Shop 2', code: 'S2', kind: 'shop' });
 await rec('locations', 'RCV1', { name: 'RCV1', type: 'receiving', branchId: 'B1' }); await rec('locations', 'BIN1', { name: 'BIN1', type: 'bin', branchId: 'B1' });
-for (const [id, nm] of [['2110','GRNI'],['5200','Price variance'],['1300','VAT input'],['2100','Accounts payable']]) await rec('accounts', id, { name: nm });
+for (const [id, nm] of [['2110','GRNI'],['5200','Price variance'],['1300','VAT input'],['2100','Accounts payable'],['1200','Inventory'],['1000','Cash']]) await rec('accounts', id, { name: nm });
 await rec('_settings', 'main', { matchTol: 2, taxRate: 0 });
 await rec('partners', 'V1', { name: 'Vendor One', type: 'vendor' }); await rec('partners', 'V2', { name: 'Vendor Two', type: 'vendor' }); await rec('partners', 'C1', { name: 'A Customer', type: 'customer' });
 await rec('products', 'P1', { name: 'Rice', sku: 'P1', cost: 10 }); await rec('products', 'P2', { name: 'Beans', sku: 'P2', cost: 20, vendor: 'V2' }); await rec('products', 'P3', { name: 'Oil', sku: 'P3', cost: 0 });
@@ -146,4 +146,37 @@ test('a closed accounting period blocks billing and nothing is half-written', as
   assert.equal((await sql(`select count(*)::int as n from records where coll in ('bills','journals')`)).rows[0].n, before);
   const po = (await call('GET', `${PR}/pos/${o.id}`, 'mgr')).body.order; assert.equal(po.lines[0].billed, 0);
   assert.equal((await bill('buyer', o.id, [{ i: 0, q: 5, price: 10 }])).status, 201);                                    // an open date works
+});
+const ret = (who, po, lines, extra = {}) => call('POST', PR + '/returns', who, { poId: po, loc: 'RCV1', reason: 'Defective', method: 'credit', lines, ...extra });
+const stockAt = async (p, loc) => (await sql(`select coalesce(sum((data->>'q')::numeric),0)::float8 as q from records where coll='moves' and data->>'p'=$1 and data->>'loc'=$2`, [p, loc])).rows[0].q;
+test('return to vendor: stock out, journal reversed, billed part credited, refund when already paid', async () => {
+  const o = (await mk('mgr', [{ p: 'P1', q: 10, c: 10 }])).body.order;
+  await sql(`update records set data = jsonb_set(data,'{status}','"confirmed"') where coll='po' and id=$1`, [o.id]);
+  await sql(`select public.wms_receive($1,$2,$3,$4,$5,$6,$7,$8,$9)`, ['rr-' + o.id, 'whs', 'warehouse', 'B1', o.id, null, 'DN9', '{}', JSON.stringify([{ line: 0, accept: 10, reject: 0 }])]);
+  const loc = (await sql(`select data->>'loc' as l from records where coll='moves' and data->>'ref' is not null and data->>'p'='P1' order by u desc limit 1`)).rows[0].l;
+  const R = (who, lines, extra = {}) => call('POST', PR + '/returns', who, { poId: o.id, loc, reason: 'Defective', method: 'credit', lines, ...extra });
+  assert.equal((await R('sales', [{ i: 0, k: 1 }])).status, 403);
+  assert.equal((await R('mgr', [{ i: 0, k: 11 }])).status, 422);                                                          // more than received
+  assert.equal((await R('mgr', [{ i: 0, k: 2 }], { loc: 'NOPE' })).status, 422);
+  assert.equal((await R('mgr', [{ i: 0, k: 2 }], { method: '9999' })).status, 422);
+  const before = await stockAt('P1', loc);
+  const bl = await bill('mgr', o.id, [{ i: 0, q: 6, price: 10 }]); assert.equal(bl.status, 201);                          // 6 billed, 4 received but not yet billed
+  const r1 = await R('mgr', [{ i: 0, k: 7 }]); assert.equal(r1.status, 201);                                              // 4 unbilled + 3 billed
+  assert.equal(r1.body.return.total, 70); assert.equal(r1.body.return.credit, 30);
+  assert.equal(await stockAt('P1', loc), before - 7);
+  const po = (await call('GET', `${PR}/pos/${o.id}`, 'mgr')).body.order; assert.equal(po.lines[0].rec, 3); assert.equal(po.lines[0].billed, 3); assert.equal(po.status, 'partial');
+  const jr = (await sql(`select data from records where coll='journals' and data->>'ref'=$1`, [r1.body.return.no])).rows[0].data;
+  assert.equal(jr.lines.find((l) => l.acc === '1200').cr, 70); assert.equal(jr.lines.find((l) => l.acc === '2110').dr, 40); assert.equal(jr.lines.find((l) => l.acc === '2100').dr, 30);
+  assert.equal((await R('mgr', [{ i: 0, k: 4 }])).status, 422);                                                           // only 3 left
+  // already paid bill, return the rest for cash back
+  await sql(`insert into records(coll,id,data,u,company_id) values ('payments','PYT1',$1,1,'MAIN')`, [JSON.stringify({ id: 'PYT1', kind: 'bill', doc: bl.body.bill.id, amt: 60, acc: '1000' })]);
+  const r2_ = await R('mgr', [{ i: 0, k: 3 }], { method: '1000' }); assert.equal(r2_.status, 201); assert.equal(r2_.body.refund, 60);   // bill 60, fully credited (30 + 30), paid 60: all of it comes back
+  const lst = await call('GET', `${PR}/returns?po=${o.id}`, 'mgr'); assert.equal(lst.body.rows.length, 2);
+});
+test('return needs the stock to be at the chosen location', async () => {
+  const o = (await mk('mgr', [{ p: 'P2', q: 4, c: 20 }])).body.order;
+  await sql(`update records set data = jsonb_set(data,'{status}','"confirmed"') where coll='po' and id=$1`, [o.id]);
+  await sql(`select public.wms_receive($1,$2,$3,$4,$5,$6,$7,$8,$9)`, ['rs-' + o.id, 'whs', 'warehouse', 'B1', o.id, null, 'DN8', '{}', JSON.stringify([{ line: 0, accept: 4, reject: 0 }])]);
+  const r = await call('POST', PR + '/returns', 'mgr', { poId: o.id, loc: 'BIN1', reason: 'Wrong item', method: 'credit', lines: [{ i: 0, k: 2 }] });
+  assert.equal(r.status >= 400 && r.status < 500, true); const po = (await call('GET', `${PR}/pos/${o.id}`, 'mgr')).body.order; assert.equal(po.lines[0].rec, 4);   // nothing changed
 });

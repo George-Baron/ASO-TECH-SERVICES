@@ -347,6 +347,11 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - Tests: `procurement.test.mjs` (10), `tests/procurement_page_test.py` (9 checks), both in the gate. New page `js/00-procurement-server.js` (menu: Purchasing (server)).
 - Not yet: supplier credit notes and returns to vendor, supplier claims, import/export of orders, order PDFs, email to vendors. Receiving already runs on the server through the WMS.
 
+## Procurement slice 3: returns to vendor
+- `/erp/v1/procurement/returns` (POST, GET): stock leaves through the one ledger (`wms_post_move`, type `vreturn`, refused if the location lacks the stock), goods-received-not-invoiced, payables and VAT reversed in one journal, billed part credited to the vendor bill, cash or bank refund posted when the bill was already paid. All in one transaction; nothing is half-written.
+- Screen: Returns to vendor tab and a Return to vendor button on each received order. Tests: 12 server tests, 12 screen checks.
+- Not done: average-cost restatement of the product cost field (stock value is derived from the moves, so the ledger stays right).
+
 ## Inventory slice 3: "Stock (server)" screen
 - New page `js/00-stock-server.js` (menu: Stock (server)): availability, valuation (average or FIFO), adjustments (approval-aware), reservations, expiry, reorder, data checks. Everything shown is counted by the server.
 - Old Inventory screens are untouched. The browser still posts stock for flows that have not been moved yet; each flow moves with its module (receipts with Procurement, deliveries with Sales).
