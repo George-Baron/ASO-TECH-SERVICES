@@ -25,7 +25,7 @@ export function makeLedger(pool, audit) {
     const code = String((b && b.data && b.data.code) || j.branch).slice(0, 10);
     const no = (await q('select erp_next_number($1,$2,$3,$4,$5,$6) as n', [user.company, j.branch, 'JE', '', `JE-${code}-S`, 4], db)).rows[0].n;
     const id = 'J' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), stamp = Date.now();
-    const data = { id, no, date, t: stamp, branchId: j.branch, ref: String(j.ref || '').slice(0, 120), memo: String(j.memo || '').slice(0, 300), lines, by: user.id, u: stamp };
+    const data = { id, no, date, t: stamp, branchId: j.branch, ref: String(j.ref || '').slice(0, 120), memo: String(j.memo || '').slice(0, 300), lines, by: user.id, u: stamp, ...(j.extra || {}) };
     await q(`insert into records(coll,id,data,u,branch_id,company_id) values ('journals',$1,$2,$3,$4,$5)`, [id, JSON.stringify(data), stamp, j.branch, user.company], db);
     await audit(ctx, { module: 'accounting', entity: 'journal', record: id, action: 'post', after: { no, ref: data.ref, debit: d }, branch: j.branch }, db);
     return data;

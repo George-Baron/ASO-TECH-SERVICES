@@ -347,6 +347,15 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - Tests: `procurement.test.mjs` (10), `tests/procurement_page_test.py` (9 checks), both in the gate. New page `js/00-procurement-server.js` (menu: Purchasing (server)).
 - Not yet: supplier credit notes and returns to vendor, supplier claims, import/export of orders, order PDFs, email to vendors. Receiving already runs on the server through the WMS.
 
+## Accounting slice 1 (server service and Accounting (server) screen)
+- `erp/accounting.js`; routes under `/erp/v1/accounting`: chart of accounts (type locked once an account has postings, switch off instead of delete), manual journals (balanced, known and active accounts, description required, server numbers `JE-<branch>-S-0001`), reversals (once only, a reversal cannot be reversed, reason required, original never touched), fiscal periods (generate a year, close only ended periods and in order, reopen by an administrator with a reason; posting into a closed period is refused for every service), payments against vendor bills and customer invoices (overpayment refused, credits counted, cash or bank accounts only), trial balance and account statement with opening and running balance, journal search.
+- There is no route to edit or delete a journal. Tests: `accounting.test.mjs` (6), `tests/accounting_page_test.py` (9 checks), both in the gate. Page: `js/00-accounting-server.js`.
+
+## Accounting slice 2
+- `erp/accounting2.js`: profit and loss and balance sheet from the journals (closing entries not counted as income or expense, balance sheet includes current earnings and says whether it balances); year-end closing entry per branch (once only, year must have ended, profit moved to 3100); budgets per account and year with variance against actual; fixed assets (straight line or declining balance, purchase journal, depreciation for all due months in one transaction, disposal with gain or loss); bank reconciliation (statement line import with duplicate skipping, auto-match same amount within 7 days, finish only at zero difference, undo the latest).
+- Tests: `accounting2.test.mjs` (5), accounting page test extended. Tests caught and fixed a year-end balancing bug and an account switch-on bug.
+- Not yet: foreign-currency accounts and revaluation, analytic accounts, tax returns, import of old journals as opening history, screen cutover.
+
 ## Procurement slice 3: returns to vendor
 - `/erp/v1/procurement/returns` (POST, GET): stock leaves through the one ledger (`wms_post_move`, type `vreturn`, refused if the location lacks the stock), goods-received-not-invoiced, payables and VAT reversed in one journal, billed part credited to the vendor bill, cash or bank refund posted when the bill was already paid. All in one transaction; nothing is half-written.
 - Screen: Returns to vendor tab and a Return to vendor button on each received order. Tests: 12 server tests, 12 screen checks.

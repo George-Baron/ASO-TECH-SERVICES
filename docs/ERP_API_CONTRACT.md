@@ -96,4 +96,19 @@ Locked users (423) are refused by every server API, not only `/erp/v1`.
 | `/prices`, `/prices/best?product&qty` | GET, POST | edit: admin, manager, purchasing | vendor price list |
 | `/requests`, `/requests/:id/decide`, `/requests/:id/orders` | GET, POST | decide: admin, manager | approved requests become orders grouped by vendor |
 
+### Accounting (`/erp/v1/accounting`)
+| Endpoint | Method | Who | Notes |
+|---|---|---|---|
+| `/accounts` | GET, POST | view/save: admin, accounts, manager | POST creates or updates `{id,name,type,active}`; type locked once posted (409 `ACC_TYPE_LOCKED`) |
+| `/journals` | POST, GET | admin, accounts, manager | `{branch,date,memo,ref,lines:[{acc,dr,cr}]}`; 422 `ACC_UNBALANCED` / `ACC_NO_ACCOUNT` / `ACC_INACTIVE`; 409 `ACC_PERIOD_CLOSED`; GET filters `from,to,acc,q,branch` |
+| `/journals/:id/reverse` | POST | same | `{reason,date?}`; 409 `ACC_ALREADY_REVERSED` / `ACC_IS_REVERSAL` |
+| `/periods`, `/periods/generate`, `/periods/:id` | GET, POST | close/reopen: admin, accounts (reopen: admin only, reason) | 409 `ACC_PERIOD_NOT_ENDED` / `ACC_EARLIER_OPEN` |
+| `/payments` | POST | admin, accounts, manager | `{kind:bill\|inv, doc, amt, acc, date?, ref?}`; 422 `ACC_OVERPAY`, `ACC_BAD_PAY_ACCOUNT` |
+| `/trial-balance?from&to&branch`, `/ledger/:acc?from&to` | GET | admin, accounts, manager | straight from the journals |
+| `/reports/pl?from&to`, `/reports/bs?asof` | GET | admin, accounts, manager | profit and loss, balance sheet |
+| `/year-end` | POST | admin, accounts | `{fy, branch}`; 409 `ACC_YEAR_NOT_ENDED` / `ACC_YE_DONE` / `ACC_NOTHING_TO_CLOSE` |
+| `/budgets?fy`, `/budgets` | GET, POST | save: admin, accounts | `{fy, rows:[{acc, m:[12]}]}` income and expense accounts only |
+| `/assets`, `/assets/:id/schedule`, `/assets/:id/dispose`, `/depreciation` | GET, POST | write: admin, accounts | depreciation `{branch, through:'YYYY-MM'}` posts all due months in one transaction |
+| `/bank?acc`, `/bank/statement`, `/bank/match`, `/bank/reconcile`, `/bank/reconcile/:id/undo` | GET, POST | write: admin, accounts | finish refused unless the difference is zero (409 `ACC_REC_DIFF`) |
+
 Existing APIs, unchanged: `/wms/v1`, `/mfg/v1`, `/report/v1`, `/api`, `/jobs/*`.

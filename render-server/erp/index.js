@@ -10,6 +10,8 @@ import { makeDocuments } from './documents.js';
 import { makeInventory } from './inventory.js';
 import { makeProcurement } from './procurement.js';
 import { makeLedger } from './ledger.js';
+import { makeAccounting } from './accounting.js';
+import { makeAccounting2 } from './accounting2.js';
 import { makeProducts } from './products.js';
 
 export const API_VERSION = 'erp/v1';
@@ -52,8 +54,9 @@ export function makeErp(pool) {
   const inventory = makeInventory(pool, audit, approvals);
   const ledger = makeLedger(pool, audit);
   const procurement = makeProcurement(pool, audit, approvals, ledger);
+  const accounting = { ...makeAccounting(pool, audit, ledger), ...makeAccounting2(pool, audit, ledger) };
   const products = makeProducts(pool, audit);
-  return { audit, auditList, nextNumber, approvals, identity, documents, inventory, products, procurement };
+  return { audit, auditList, nextNumber, approvals, identity, documents, inventory, products, procurement, accounting };
 }
 
 // simple per-user rate limiter (in memory: one limit per server instance)
@@ -153,6 +156,40 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
           if (!r[2] && m === 'POST') return J(201, { ...(await V.adjustCreate(ctx, await body())), request_id: requestId });
           if (r[2] && r[3] === 'apply' && m === 'POST') return J(200, await V.adjustApply(ctx, r[2]));
         }
+      }
+      if (r[0] === 'accounting') {
+        const A = svc.accounting; const P = Object.fromEntries(url.searchParams);
+        if (r[1] === 'accounts') { if (!r[2] && m === 'GET') return J(200, await A.accounts(user)); if (!r[2] && m === 'POST') return J(200, await A.accountSave(ctx, await body())); }
+        if (r[1] === 'journals') {
+          if (!r[2] && m === 'GET') return J(200, await A.journalList(user, P));
+          if (!r[2] && m === 'POST') return J(201, { ...(await A.journalPost(ctx, await body())), request_id: requestId });
+          if (r[2] && r[3] === 'reverse' && m === 'POST') return J(201, await A.journalReverse(ctx, r[2], await body()));
+        }
+        if (r[1] === 'periods') {
+          if (!r[2] && m === 'GET') return J(200, await A.periods(user));
+          if (r[2] === 'generate' && m === 'POST') return J(200, await A.periodGenerate(ctx, await body()));
+          if (r[2] && m === 'POST') return J(200, await A.periodSet(ctx, r[2], await body()));
+        }
+        if (r[1] === 'reports' && m === 'GET') { if (r[2] === 'pl') return J(200, await A.profitLoss(user, P)); if (r[2] === 'bs') return J(200, await A.balanceSheet(user, P)); }
+        if (r[1] === 'year-end' && m === 'POST') return J(201, await A.yearEnd(ctx, await body()));
+        if (r[1] === 'budgets') { if (m === 'GET') return J(200, await A.budgetReport(user, P)); if (m === 'POST') return J(200, await A.budgetSave(ctx, await body())); }
+        if (r[1] === 'assets') {
+          if (!r[2] && m === 'GET') return J(200, await A.faList(user, P));
+          if (!r[2] && m === 'POST') return J(201, await A.faCreate(ctx, await body()));
+          if (r[2] && r[3] === 'schedule' && m === 'GET') return J(200, await A.faSchedule(user, r[2]));
+          if (r[2] && r[3] === 'dispose' && m === 'POST') return J(200, await A.faDispose(ctx, r[2], await body()));
+        }
+        if (r[1] === 'depreciation' && m === 'POST') return J(200, await A.depRun(ctx, await body()));
+        if (r[1] === 'bank') {
+          if (!r[2] && m === 'GET') return J(200, await A.bankStatus(user, P));
+          if (r[2] === 'statement' && m === 'POST') return J(200, await A.stmtAdd(ctx, await body()));
+          if (r[2] === 'match' && m === 'POST') return J(200, await A.autoMatch(ctx, await body()));
+          if (r[2] === 'reconcile' && !r[3] && m === 'POST') return J(201, await A.recFinish(ctx, await body()));
+          if (r[2] === 'reconcile' && r[3] && r[4] === 'undo' && m === 'POST') return J(200, await A.recUndo(ctx, r[3]));
+        }
+        if (r[1] === 'payments' && !r[2] && m === 'POST') return J(201, { ...(await A.pay(ctx, await body())), request_id: requestId });
+        if (r[1] === 'trial-balance' && m === 'GET') return J(200, await A.trialBalance(user, P));
+        if (r[1] === 'ledger' && r[2] && m === 'GET') return J(200, await A.accountLedger(user, r[2], P));
       }
       if (r[0] === 'procurement') {
         const V = svc.procurement; const P = Object.fromEntries(url.searchParams);
