@@ -63,3 +63,7 @@ For each module the migration will add: existing business logic summary, preserv
 - Module 4 (Accounting): slice 1 built (chart, journals, reversals, periods, payments, trial balance, statements). Remaining: bank reconciliation, FX, fixed assets, budgets, analytic accounts, tax, year-end, P&L and balance sheet on the server, old-journal history import, screen cutover.
 - Module 4 (Accounting): slice 2 built (P&L, balance sheet, year-end, budgets, fixed assets, bank reconciliation). Remaining: FX, analytic accounts, tax returns, old-journal history import, screen cutover.
 - Module 5 (Sales): slices 1-2 built (quotations, delivery orders, delivery with invoice and journals, price rules, statements, report, customer returns and credit notes, coupons and gift cards, recurring invoices, online-store orders, printable quotations). Remaining: till refunds (with the POS gateway), email of quotations (needs a provider), old-screen cutover.
+
+- Accounting leftovers built (local tests only): foreign currency, analytic accounts on the server, tax and withholding return, old-journal import. Not covered: automatic revaluation of foreign balances, statutory tax-form layouts, withholding on supplier payments.
+- Procurement leftovers built (local tests only): vendor claims, vendor price import, CSV export, email and print of purchase orders. Not covered: PDF attachments (print view only), supplier portal replies.
+- Sales leftover built: email and print of quotations.

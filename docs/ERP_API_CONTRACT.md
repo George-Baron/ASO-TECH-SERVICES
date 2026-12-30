@@ -235,3 +235,31 @@ Users tied to one branch always get their own branch only.
 | `/ai/agents/:name/run` | POST | admin | runs once; result `{status, created, requests, rejected}` |
 | `/ai/runs` | GET | admin, manager, auditor | recent runs without the facts |
 | `/ai/suggestions`, `/ai/suggestions/:id/decide` | GET / POST | read: admin, manager, auditor; decide: admin, manager | `{decision: accept|dismiss, note}`; 409 when already decided |
+
+## Accounting extras (`/erp/v1/accounting`)
+| Path | Method | Roles | Body / query | Notes |
+|---|---|---|---|---|
+| `/currencies` | GET, POST | view: admin, accounts, manager; set: admin, accounts | `{code, name?, rate, date?}` | rate = your money per one unit; history in `/currencies/rates?code=` |
+| `/fx-journals` | POST | admin, accounts, manager | `{branch, currency, date, memo, ref, lines[{acc,dr,cr,an?}]}` in the foreign currency | 422 ACC_NO_CURRENCY, ACC_NO_RATE, ACC_UNBALANCED |
+| `/analytics` | GET, POST | set: admin, accounts | `{code, name, active?}` | `/analytics/report?from&to&branch` gives income, cost, result |
+| `/reports/tax` | GET | admin, accounts, manager | `from, to, branch` | output tax, input tax, VAT payable, withheld |
+| `/tax-returns` | GET, POST | file: admin, accounts | `{branch, from, to, settle?, payAccount?, note?}` | 409 ACC_TAX_FILED, ACC_TAX_OVERLAP |
+| `/journals/import` | POST | admin, accounts | `{branch, source, rows[{group,date,ref,memo,acc,dr,cr,an?}], commit?}` | dry run unless `commit: true`; all-or-nothing; repeat skips |
+
+## Document email and print
+| Path | Method | Roles | Body | Notes |
+|---|---|---|---|---|
+| `/sales/quotes/:id/email` | POST | admin, manager, sales | `{to?}` (defaults to the customer email) | 409 DOC_NOT_READY unless sent/accepted; 422 DOC_NO_EMAIL; queued in `erp_outbox` |
+| `/sales/quotes/:id/print` | GET | same | | `{html, no}` |
+| `/procurement/pos/:id/email` | POST | admin, manager, purchasing | `{to?}` (defaults to the supplier email) | only confirmed or partial orders |
+| `/procurement/pos/:id/print` | GET | same | | `{html, no}` |
+
+## Procurement claims, import and export (`/erp/v1/procurement`)
+| Path | Method | Roles | Body | Notes |
+|---|---|---|---|---|
+| `/claims` | GET, POST | list: admin, manager, purchasing, accounts; raise: admin, manager, purchasing | `{poId, kind: damaged/short/price/other, reason, lines[{p,q}] or amount}` | 409 CLM_OVER, CLM_NOT_RECEIVED, CLM_NOT_SHORT |
+| `/claims/:id/send` | POST | admin, manager, purchasing | `{to?}` | queues an email when the supplier has an address |
+| `/claims/:id/settle` | POST | admin, accounts | `{how: credit/refund, amount?, account?, date?}` | posts to the ledger; 409 CLM_STATE if not open or sent |
+| `/claims/:id/close` | POST | admin, manager, purchasing | `{reason}` | |
+| `/claims/export`, `/prices/export`, `/pos/export` | GET | view roles | | `{filename, csv}`, formula-safe |
+| `/prices/import` | POST | admin, manager, purchasing | `{rows[{vendor,product,price,minq?,from?,to?}], commit?}` | dry run unless `commit: true`; all or nothing |

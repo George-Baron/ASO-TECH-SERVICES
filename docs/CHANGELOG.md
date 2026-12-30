@@ -451,3 +451,19 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - Till: held back while waiting (`gwHold`), uploaded after sales (`gwUploadReturns`), prices and tax from the server (`gwCatalogue`, Refresh prices button).
 - Migration 023 (`pos_lock`, with down file): optional lock key `posgw` in Cut-over. Schema is now 23.
 - Tests: `pos_returns.test.mjs` (6), `cutover_lock.test.mjs` (+1), extended `tests/pos_gateway_page_test.py`.
+
+## Accounting leftovers: foreign currency, analytic accounts, tax returns, journal import
+- `render-server/erp/accounting3.js`, routes under `/erp/v1/accounting`: `currencies`, `currencies/rates`, `fx-journals`, `analytics`, `analytics/report`, `reports/tax`, `tax-returns`, `journals/import`.
+- Foreign-currency entries convert at the saved rate on the entry date; a rounding difference up to 0.05 goes on the largest line of the lighter side. The ledger now refuses an analytic code that does not exist or is switched off.
+- Tax return: VAT from 2200 and 1300, withholding from 2310 and 2320, frozen copy on filing, optional settlement entry, no overlapping periods.
+- Journal import: grouped, all-or-nothing, dry run by default, safe to repeat (skips entries already imported).
+- Screen: Accounting, "Currency, tax & import" (`js/00-ledger-extras-server.js`). Tests: `accounting_extras.test.mjs` (5), `tests/accounting_extras_page_test.py`.
+
+## Sales and procurement: email and print documents
+- `render-server/erp/docmail.js`: `POST /erp/v1/sales/quotes/:id/email`, `GET .../print`, `POST /erp/v1/procurement/pos/:id/email`, `GET .../print`. Text and totals come from the saved record. A quotation can be emailed once sent or accepted; a purchase order once confirmed. Email goes through the message queue, so it leaves only when the administrator has set up an email service. Print returns a page the browser prints or saves as PDF (no attachment is sent).
+- Screens: Email and Print / PDF buttons on quotations and on the purchase order window. Tests: `docmail.test.mjs` (3), extended `tests/sales_page_test.py`.
+
+## Procurement: vendor claims, price import, CSV export
+- `render-server/erp/claims.js`: `/erp/v1/procurement/claims` (raise, send by email, settle as credit or refund, close, export). Damaged claims are limited to what was received, short claims to what is missing, both worked out from the order cost. Settling posts dr 2100 (credit) or cash/bank (refund) and cr 5200 (price claims) or 5100 (damaged, short, other); accounts staff only.
+- `render-server/erp/procio.js`: `/procurement/prices/import` (check first, all or nothing, matches product by id, SKU or barcode and supplier by id or name), `/procurement/prices/export`, `/procurement/pos/export`.
+- Screens: Purchases, "Vendor claims" (`js/00-procurement-claims-server.js`) with an "Import & export" tab. Tests: `claims.test.mjs` (4), `tests/procurement_extras_page_test.py`.

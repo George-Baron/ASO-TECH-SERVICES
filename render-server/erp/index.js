@@ -21,8 +21,12 @@ import { makeLogistics } from './logistics.js';
 import { makeReports } from './reports.js';
 import { makeAdmin } from './admin.js';
 import { makeNotify } from './notify.js';
+import { makeDocMail } from './docmail.js';
+import { makeClaims } from './claims.js';
+import { makeProcIO } from './procio.js';
 import { makeAi } from './ai.js';
 import { makeAccounting2 } from './accounting2.js';
+import { makeAccounting3 } from './accounting3.js';
 import { makeProducts } from './products.js';
 
 export const API_VERSION = 'erp/v1';
@@ -64,8 +68,9 @@ export function makeErp(pool, env = process.env, fetchImpl = fetch, hooks = {}) 
   const documents = makeDocuments(pool, audit);
   const inventory = makeInventory(pool, audit, approvals);
   const ledger = makeLedger(pool, audit);
-  const procurement = makeProcurement(pool, audit, approvals, ledger);
-  const accounting = { ...makeAccounting(pool, audit, ledger), ...makeAccounting2(pool, audit, ledger) };
+  let notifyRef = null;
+  const procurement = { ...makeProcurement(pool, audit, approvals, ledger), ...makeClaims(pool, audit, ledger, () => notifyRef), ...makeProcIO(pool, audit) };
+  const accounting = { ...makeAccounting(pool, audit, ledger), ...makeAccounting2(pool, audit, ledger), ...makeAccounting3(pool, audit, ledger) };
   const products = makeProducts(pool, audit);
   const sales = makeSales(pool, audit, approvals, ledger);
   const pos = makePos(pool, audit, ledger);
@@ -76,9 +81,10 @@ export function makeErp(pool, env = process.env, fetchImpl = fetch, hooks = {}) 
   const logistics = makeLogistics(pool, audit, sales);
   const reports = makeReports(pool);
   const admin = makeAdmin(pool, audit, env, fetchImpl);
-  const notify = makeNotify(pool, audit, env, fetchImpl);
+  const notify = makeNotify(pool, audit, env, fetchImpl); notifyRef = notify;
+  const docmail = makeDocMail(pool, audit, () => notify);
   const ai = makeAi(pool, audit, hooks);
-  return { audit, auditList, nextNumber, approvals, identity, documents, inventory, products, procurement, accounting, sales, pos, crm, hr, projects, helpdesk, logistics, reports, admin, notify, ai };
+  return { audit, auditList, nextNumber, approvals, identity, documents, inventory, products, procurement, accounting, sales, pos, crm, hr, projects, helpdesk, logistics, reports, admin, notify, docmail, ai };
 }
 
 // simple per-user rate limiter (in memory: one limit per server instance)
@@ -217,6 +223,8 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
       if (r[0] === 'sales') {
         const V = svc.sales; const P = Object.fromEntries(url.searchParams);
         if (r[1] === 'quotes') {
+          if (r[2] && r[3] === 'email' && m === 'POST') return J(200, await svc.docmail.quoteEmail(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'print' && m === 'GET') return J(200, await svc.docmail.quotePrint(ctx, r[2]));
           if (!r[2] && m === 'GET') return J(200, await V.quoteList(user, P));
           if (!r[2] && m === 'POST') return J(201, { ...(await V.quoteCreate(ctx, await body())), request_id: requestId });
           if (r[2] && !r[3] && m === 'GET') return J(200, await V.quoteGet(user, r[2]));
@@ -269,6 +277,7 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
         if (r[1] === 'journals') {
           if (!r[2] && m === 'GET') return J(200, await A.journalList(user, P));
           if (!r[2] && m === 'POST') return J(201, { ...(await A.journalPost(ctx, await body())), request_id: requestId });
+          if (r[2] === 'import' && m === 'POST') return J(200, await A.journalImport(ctx, await body()));
           if (r[2] && r[3] === 'reverse' && m === 'POST') return J(201, await A.journalReverse(ctx, r[2], await body()));
         }
         if (r[1] === 'periods') {
@@ -277,6 +286,11 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
           if (r[2] && m === 'POST') return J(200, await A.periodSet(ctx, r[2], await body()));
         }
         if (r[1] === 'reports' && m === 'GET') { if (r[2] === 'pl') return J(200, await A.profitLoss(user, P)); if (r[2] === 'bs') return J(200, await A.balanceSheet(user, P)); }
+        if (r[1] === 'currencies') { if (!r[2] && m === 'GET') return J(200, await A.currencies(user)); if (!r[2] && m === 'POST') return J(200, await A.currencySave(ctx, await body())); if (r[2] === 'rates' && m === 'GET') return J(200, await A.rates(user, P)); }
+        if (r[1] === 'fx-journals' && m === 'POST') return J(201, { ...(await A.fxJournal(ctx, await body())), request_id: requestId });
+        if (r[1] === 'analytics') { if (!r[2] && m === 'GET') return J(200, await A.analytics(user)); if (!r[2] && m === 'POST') return J(200, await A.analyticSave(ctx, await body())); if (r[2] === 'report' && m === 'GET') return J(200, await A.analyticReport(user, P)); }
+        if (r[1] === 'tax-returns') { if (m === 'GET') return J(200, await A.taxReturns(user)); if (m === 'POST') return J(201, await A.taxFile(ctx, await body())); }
+        if (r[1] === 'reports' && r[2] === 'tax' && m === 'GET') return J(200, await A.taxReport(user, P));
         if (r[1] === 'year-end' && m === 'POST') return J(201, await A.yearEnd(ctx, await body()));
         if (r[1] === 'budgets') { if (m === 'GET') return J(200, await A.budgetReport(user, P)); if (m === 'POST') return J(200, await A.budgetSave(ctx, await body())); }
         if (r[1] === 'assets') {
@@ -413,7 +427,21 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
       }
       if (r[0] === 'procurement') {
         const V = svc.procurement; const P = Object.fromEntries(url.searchParams);
+        if (r[1] === 'prices' && r[2] === 'import' && m === 'POST') return J(200, await V.priceImport(ctx, await body()));
+        if (r[1] === 'prices' && r[2] === 'export' && m === 'GET') return J(200, await V.priceExport(user, P));
+        if (r[1] === 'pos' && r[2] === 'export' && m === 'GET') return J(200, await V.orderExport(user, P));
+        if (r[1] === 'claims') {
+          if (r[2] === 'export' && m === 'GET') return J(200, await V.claimExport(user, P));
+          if (!r[2] && m === 'GET') return J(200, await V.claimList(user, P));
+          if (!r[2] && m === 'POST') return J(201, await V.claimCreate(ctx, await body()));
+          if (r[2] && !r[3] && m === 'GET') return J(200, await V.claimGet(user, r[2]));
+          if (r[2] && r[3] === 'send' && m === 'POST') return J(200, await V.claimSend(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'settle' && m === 'POST') return J(200, await V.claimSettle(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'close' && m === 'POST') return J(200, await V.claimReject(ctx, r[2], await body()));
+        }
         if (r[1] === 'pos') {
+          if (r[2] && r[3] === 'email' && m === 'POST') return J(200, await svc.docmail.poEmail(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'print' && m === 'GET') return J(200, await svc.docmail.poPrint(ctx, r[2]));
           if (!r[2] && m === 'GET') return J(200, await V.list(user, P));
           if (!r[2] && m === 'POST') return J(201, { ...(await V.create(ctx, await body())), request_id: requestId });
           if (r[2] && !r[3] && m === 'GET') return J(200, await V.get(user, r[2]));
