@@ -1,3 +1,8 @@
+## HR extras: leave balances, payslips, recruitment on the server
+- Leave balances by year (annual and sick limits from settings, proration in the first year, carry-over cap) checked when leave is approved; an administrator can approve over the balance and it is audited.
+- Payslips: print page and email through the message queue for posted or paid payrolls. Staff without an email address are skipped and listed.
+- Recruitment: jobs, applicants, stages and hiring (creates the employee through the HR service, closes a filled job) now run on the server. Tested on the test database only. Print pages are HTML, not PDF attachments.
+
 ## Server migration: audit and foundation slice 1
 - `docs/ASO_PRE_MIGRATION_BASELINE.md`, `docs/ASO_SERVER_MIGRATION_REGISTER.md` (audit).
 - Migration 014: `erp_company`, `profiles.company_id`, append-only `erp_audit`, `erp_idempotency`, `erp_sequence` and `erp_next_number`.

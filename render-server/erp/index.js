@@ -15,6 +15,7 @@ import { makeSales } from './sales.js';
 import { makePos } from './pos.js';
 import { makeCrm } from './crm.js';
 import { makeHr } from './hr.js';
+import { makeHr2 } from './hr2.js';
 import { makeProjects } from './projects.js';
 import { makeHelpdesk } from './helpdesk.js';
 import { makeLogistics } from './logistics.js';
@@ -76,7 +77,8 @@ export function makeErp(pool, env = process.env, fetchImpl = fetch, hooks = {}) 
   const sales = makeSales(pool, audit, approvals, ledger);
   const pos = makePos(pool, audit, ledger);
   const crm = makeCrm(pool, audit);
-  const hr = makeHr(pool, audit, ledger);
+  const hr0 = makeHr(pool, audit, ledger);
+  const hr = { ...hr0, ...makeHr2(pool, audit, hr0, () => notifyRef) };
   const projects = makeProjects(pool, audit);
   const helpdesk = makeHelpdesk(pool, audit);
   const logistics = makeLogistics(pool, audit, sales);
@@ -367,13 +369,26 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
         if (r[1] === 'leaves') {
           if (!r[2] && m === 'GET') return J(200, await V.leaveList(user, P));
           if (!r[2] && m === 'POST') return J(201, await V.leaveRequest(ctx, await body()));
-          if (r[2] && r[3] === 'decide' && m === 'POST') return J(200, await V.leaveDecide(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'decide' && m === 'POST') return J(200, await V.leaveDecideChecked(ctx, r[2], await body()));
+          if (r[2] === 'balances' && m === 'GET') return J(200, await V.leaveBalances(user, P));
         }
         if (r[1] === 'payroll') {
           if (!r[2] && m === 'GET') return J(200, await V.payList(user, P));
           if (!r[2] && m === 'POST') return J(201, { ...(await V.payPrepare(ctx, await body())), request_id: requestId });
           if (r[2] && !r[3] && m === 'GET') return J(200, await V.payGet(user, r[2]));
-          if (r[2] && r[3] && m === 'POST') return J(200, await V.payStep(ctx, r[2], r[3], await body()));
+          if (r[2] && r[3] && r[3] !== 'payslips' && m === 'POST') return J(200, await V.payStep(ctx, r[2], r[3], await body()));
+        }
+        if (r[1] === 'payroll' && r[2] && r[3] === 'payslip' && m === 'GET') return J(200, await V.slipPrint(user, r[2], P.emp || ''));
+        if (r[1] === 'payroll' && r[2] && r[3] === 'payslips' && r[4] === 'email' && m === 'POST') return J(200, await V.slipEmail(ctx, r[2], await body()));
+        if (r[1] === 'jobs') {
+          if (!r[2] && m === 'GET') return J(200, await V.jobList(user, P));
+          if (!r[2] && m === 'POST') return J(200, await V.jobSave(ctx, await body()));
+        }
+        if (r[1] === 'applicants') {
+          if (!r[2] && m === 'GET') return J(200, await V.appList(user, P));
+          if (!r[2] && m === 'POST') return J(201, await V.appAdd(ctx, await body()));
+          if (r[2] && r[3] === 'stage' && m === 'POST') return J(200, await V.appStage(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'hire' && m === 'POST') return J(200, await V.appHire(ctx, r[2], await body()));
         }
         if (r[1] === 'summary' && m === 'GET') return J(200, await V.summary(user, P));
       }

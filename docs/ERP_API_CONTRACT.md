@@ -162,6 +162,14 @@ Per-sale refusal codes: `POS_NO_PRODUCT, POS_BAD_QTY, POS_BAD_PRICE, POS_UNBALAN
 | `/hr/leaves` | GET / POST | `{emp, type, from, to, reason?}` | rows / `{leave}` | 409 `HR_LEAVE_OVERLAP/HR_PAY_LOCKED`, 422 |
 | `/hr/leaves/:id/decide` | POST | `{decision: approve/reject}` | `{leave}` | 409 `HR_LEAVE_DONE/HR_LEAVE_OVERLAP` |
 | `/hr/payroll` | GET / POST | `{branch?, month: YYYY-MM}` | rows / `{payroll}` (server-calculated) | 409 `HR_PAY_EXISTS`, 422 `HR_FUTURE/HR_NO_STAFF/HR_BAD_MONTH` |
+| `/hr/leaves/balances?year=&branch=` | GET | | `{year, limits, rows[{emp,name,annual{entitlement,carried,used,pending,left},sick{...},unpaid,other}]}`; limits from settings `leaveAnnual`, `leaveSick`, `leaveCarry` (0 = no limit); first-year entitlement prorated by months | 403 |
+| `/hr/leaves/:id/decide` (approve) | POST | `{decision:"approve", override?:true}` | refused when annual or sick days would go below zero; only an administrator may send `override:true` (audited as `override`) | 409 `HR_NO_BALANCE` |
+| `/hr/payroll/:id/payslip?emp=` | GET | | `{html}` print page (posted or paid payroll only) | 404, 409 `HR_BAD_STATE` |
+| `/hr/payroll/:id/payslips/email` | POST | `{emp?}` | `{queued, sent[], skipped[]}`; employees without an email address are skipped; goes through the outbox | 409 `HR_BAD_STATE` |
+| `/hr/jobs` | GET / POST | POST `{id?, title, dept?, open, status open/closed, descr?, branch}` | rows with applicant and hired counts / `{job}` | 403, 422 |
+| `/hr/applicants?job=&status=` | GET / POST | POST `{job, name, phone or email, source?, note?}` | rows / `{applicant}` 201 | 409 `HR_APPLIED/HR_JOB_CLOSED`, 422 |
+| `/hr/applicants/:id/stage` | POST | `{stage: screening/interview/offer/rejected, note?}` | `{applicant}` with history | 409 `HR_APPLICANT_DONE`, 422 |
+| `/hr/applicants/:id/hire` | POST | `{salary, start, title?}` | creates the employee through the normal HR service, marks the applicant hired, closes the job when filled; `{applicant, employee}` | 409 `HR_APPLICANT_DONE`, 422 |
 | `/hr/payroll/:id` | GET | | `{payroll}` | 403, 404 |
 | `/hr/payroll/:id/verify` | POST | | `{payroll}` | 403 `HR_SAME_PERSON`, 409 `HR_BAD_STATE` |
 | `/hr/payroll/:id/post` | POST | | posts journal 6020 / 2320 / 2310 | 409, 422 `ACC_PERIOD_CLOSED` |
