@@ -22,6 +22,7 @@ import { makeHelpdesk } from './helpdesk.js';
 import { makeHelpdesk2 } from './helpdesk2.js';
 import { makeLogistics } from './logistics.js';
 import { makeReports } from './reports.js';
+import { makeReports2 } from './reports2.js';
 import { makeAdmin } from './admin.js';
 import { makeNotify } from './notify.js';
 import { makeDocMail } from './docmail.js';
@@ -29,6 +30,7 @@ import { makeClaims } from './claims.js';
 import { makeProcIO } from './procio.js';
 import { makeSubcon } from './subcon.js';
 import { makeAi } from './ai.js';
+import { makeAi2 } from './ai2.js';
 import { makeAccounting2 } from './accounting2.js';
 import { makeAccounting3 } from './accounting3.js';
 import { makeProducts } from './products.js';
@@ -85,11 +87,12 @@ export function makeErp(pool, env = process.env, fetchImpl = fetch, hooks = {}) 
   const projects = makeProjects(pool, audit);
   const helpdesk = { ...makeHelpdesk(pool, audit), ...makeHelpdesk2(pool, audit, () => notifyRef) };
   const logistics = makeLogistics(pool, audit, sales);
-  const reports = makeReports(pool);
+  const reports0 = makeReports(pool);
+  const reports = { ...reports0, ...makeReports2(pool, audit, reports0, () => notifyRef) };
   const admin = makeAdmin(pool, audit, env, fetchImpl);
   const notify = makeNotify(pool, audit, env, fetchImpl); notifyRef = notify;
   const docmail = makeDocMail(pool, audit, () => notify);
-  const ai = makeAi(pool, audit, hooks);
+  const ai = { ...makeAi(pool, audit, hooks), ...makeAi2(pool, audit, env, fetchImpl, reports0) };
   return { audit, auditList, nextNumber, approvals, identity, documents, inventory, products, procurement, accounting, sales, pos, crm, hr, projects, helpdesk, logistics, reports, admin, notify, docmail, ai };
 }
 
@@ -163,6 +166,15 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
       }
       if (r[0] === 'ai') {
         const I = svc.ai, P = Object.fromEntries(url.searchParams);
+        if (r[1] === 'chat' && m === 'POST') return J(200, await I.chat(ctx, await body()));
+        if (r[1] === 'rules') {
+          if (r[2] === 'catalogue' && m === 'GET') return J(200, await I.ruleCatalogue(user));
+          if (!r[2] && m === 'GET') return J(200, await I.ruleList(user));
+          if (!r[2] && m === 'POST') return J(201, await I.ruleSave(ctx, await body()));
+          if (r[2] === 'run' && m === 'POST') return J(200, await I.ruleRun(ctx, ''));
+          if (r[2] && r[3] === 'run' && m === 'POST') return J(200, await I.ruleRun(ctx, r[2]));
+          if (r[2] && r[3] && m === 'POST') return J(200, await I.ruleStep(ctx, r[2], r[3]));
+        }
         if (r[1] === 'agents' && !r[2] && m === 'GET') return J(200, await I.agents(user));
         if (r[1] === 'agents' && r[2] && !r[3] && m === 'POST') return J(200, await I.setAgent(ctx, r[2], await body()));
         if (r[1] === 'agents' && r[2] && r[3] === 'run' && m === 'POST') return J(200, await I.run(ctx, r[2]));
@@ -322,6 +334,17 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
         const rows = (await pool.query(`select id::text as id, name, role, branch_id from profiles where company_id = $1 and active order by name`, [user.company])).rows;
         const only = url.searchParams.get('roles') ? String(url.searchParams.get('roles')).split(',') : null;
         return J(200, { rows: rows.filter((x) => (!only || only.includes(x.role)) && (user.branch === 'ALL' || !user.branch || x.branch_id === 'ALL' || x.branch_id === user.branch)) });
+      }
+      if (r[0] === 'insights' && ['catalogue', 'run', 'export', 'saved'].includes(r[1])) {
+        const V = svc.reports; const P = Object.fromEntries(url.searchParams);
+        if (r[1] === 'catalogue' && m === 'GET') return J(200, await V.reportCatalogue(user));
+        if (r[1] === 'run' && m === 'GET') return J(200, await V.reportRun(user, P));
+        if (r[1] === 'export' && m === 'GET') return J(200, await V.reportExport(user, P));
+        if (r[1] === 'saved' && !r[2] && m === 'GET') return J(200, await V.reportList(user));
+        if (r[1] === 'saved' && !r[2] && m === 'POST') return J(201, await V.reportSave(ctx, await body()));
+        if (r[1] === 'saved' && r[2] === 'run-due' && m === 'POST') { if (user.role !== 'admin') return J(403, { error: 'Only an administrator can run schedules now', code: 'ERP_FORBIDDEN' }); return J(200, await V.reportRunDue()); }
+        if (r[1] === 'saved' && r[2] && r[3] === 'run' && m === 'GET') return J(200, await V.reportRunSaved(user, r[2]));
+        if (r[1] === 'saved' && r[2] && r[3] === 'delete' && m === 'POST') return J(200, await V.reportDelete(ctx, r[2]));
       }
       if (r[0] === 'insights' && m === 'GET') {
         const V = svc.reports; const P = Object.fromEntries(url.searchParams);

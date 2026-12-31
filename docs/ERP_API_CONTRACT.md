@@ -228,6 +228,11 @@ Per-sale refusal codes: `POS_NO_PRODUCT, POS_BAD_QTY, POS_BAD_PRICE, POS_UNBALAN
 | `/insights/receivables`, `/payables?asof=&branch=` | admin, manager, accounts | ageing buckets current, 31-60, 61-90, 90+ per party |
 | `/insights/cash?asof=&branch=` | admin, manager, accounts | accounts 1000, 1010 and bank-flagged accounts |
 | `/insights/sales/product|customer|branch?from=&to=&limit=` | admin, manager, accounts, sales | revenue before tax, cost, margin; 422 on bad dates |
+| `/insights/catalogue` | GET | | the list of reports, periods and schedules | 403 |
+| `/insights/run?report=&period=month\|last30\|ytd&from=&to=&asof=&branch=` | GET | | `{title, columns, rows, total, chart{labels,values}}` for receivables, payables, cash, sales-product, sales-customer, sales-branch, kpis | 403, 422 `RP_UNKNOWN` |
+| `/insights/export?report=...` | GET | same | `{filename, csv}` | 403 |
+| `/insights/saved` | GET / POST | POST `{name, report, period, every daily/weekly/monthly?, to_email?}` | your saved reports (administrator sees all); a report you may not see is refused when saving | 403, 422 |
+| `/insights/saved/:id/run`, `/insights/saved/:id/delete`, `/insights/saved/run-due` | GET / POST / POST | | runs with the permissions of the person who saved it; run-due is administrator only and is also run by the server every 15 minutes | 403, 404 |
 Users tied to one branch always get their own branch only.
 
 ## Administration (`/erp/v1/admin`, administrator only unless noted)
@@ -252,6 +257,9 @@ Users tied to one branch always get their own branch only.
 | `/ai/agents/:name/run` | POST | admin | runs once; result `{status, created, requests, rejected}` |
 | `/ai/runs` | GET | admin, manager, auditor | recent runs without the facts |
 | `/ai/suggestions`, `/ai/suggestions/:id/decide` | GET / POST | read: admin, manager, auditor; decide: admin, manager | `{decision: accept|dismiss, note}`; 409 when already decided |
+| `/ai/chat` | POST | `{question}` | `{answer, sections, readOnly:true, left}`; the model gets only the figures the asker may see, no tools; 30 questions a day each | 429 `AI_LIMIT`, 503 `AI_UNAVAILABLE` |
+| `/ai/rules` | GET / POST | POST `{name, type overdue_invoices/overdue_bills/late_tickets/stale_leads, threshold, priority, assignee?}` | rules (administrator creates, administrator or manager reads) | 403, 422 |
+| `/ai/rules/:id/toggle\|delete`, `/ai/rules/run`, `/ai/rules/:id/run` | POST | | administrator only; a rule creates one open task per match and nothing else | 403, 404 |
 
 ## Accounting extras (`/erp/v1/accounting`)
 | Path | Method | Roles | Body / query | Notes |

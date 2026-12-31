@@ -1,3 +1,7 @@
+## Reporting and AI extras
+- Reports: one list of reports with a chart and CSV download, saved reports, and daily, weekly or monthly emailed schedules (through the message queue; run with the saver's own permissions).
+- AI: a read-only assistant (the model sees only figures the asker may see, has no tools, 30 questions a day each) and an automation rule builder whose rules can only create tasks for people. The assistant needs an AI key on the server; not tried against the real service.
+
 ## Projects, helpdesk and logistics extras
 - Projects: timeline (Gantt) view of tasks by start and due date, with late tasks in red.
 - Helpdesk: email the customer from a ticket; the message goes through the queue and is noted on the ticket.
