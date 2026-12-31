@@ -1,7 +1,7 @@
 // Shared enterprise gateway: /erp/v1/*. The one door the main app uses to reach server-side business logic.
 // Identity comes only from the verified Supabase token plus the profiles table; role, company and branch are never taken from the request.
 import crypto from 'node:crypto';
-import { makeAuth } from '../wms/auth.js';
+import { makeAuth, mfaGate } from '../wms/auth.js';
 import { makeRepo } from '../wms/repository.js';
 import { WmsError } from '../wms/errors.js';
 import { makeApprovals } from './approvals.js';
@@ -112,7 +112,7 @@ function makeLimiter(perMinute0) {
 export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
   const svc = erp || makeErp(pool, env, fetchImpl);
   const repo = makeRepo(pool);
-  const authenticate = makeAuth({ supabaseUrl: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY, repo, verify, fetchImpl });
+  const authenticate = makeAuth({ supabaseUrl: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY, repo, verify, fetchImpl, mfa: mfaGate(pool, env.REQUIRE_MFA === '1') });
   const limit = makeLimiter(parseInt(env.ERP_RATE_PER_MINUTE, 10) || 240);
   const handler = async (req, res, parts, origin) => {
     const requestId = RID.test(String(req.headers['x-request-id'] || '')) ? String(req.headers['x-request-id']) : crypto.randomUUID();
