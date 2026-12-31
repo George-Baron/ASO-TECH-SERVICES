@@ -1,7 +1,7 @@
 /* Purchases: purchase orders, vendor bills with 3-way match, vendor prices and purchase requests.
    Totals, numbers, approval and matching are decided on the server. This page sends requests and shows the answers. */
 let PSV={tab:'po',data:{},err:'',busy:false,filter:''};
-const PSV_TABS=[['po','Purchase orders'],['bill','Vendor bills'],['ret','Returns to vendor'],['vp','Vendor prices'],['rq','Requests'],['cl','Vendor claims']];
+const PSV_TABS=[['po','Purchase orders'],['bill','Vendor bills'],['ret','Returns to vendor'],['vp','Vendor prices'],['rq','Requests'],['cl','Claims, subcontracting & import']];
 const PSV_ST={draft:'Draft',awaiting:'Needs approval',confirmed:'Confirmed',partial:'Partly received',received:'Received',cancelled:'Cancelled'};
 const psvN=v=>v==null?'':(typeof v==='number'?(+v.toFixed(2)).toLocaleString():esc(String(v)));
 const psvV=id=>{try{const p=S.partners.find(x=>x.id===id);return p?p.name:id}catch(e){return id}};

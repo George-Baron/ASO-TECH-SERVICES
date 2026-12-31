@@ -263,3 +263,11 @@ Users tied to one branch always get their own branch only.
 | `/claims/:id/close` | POST | admin, manager, purchasing | `{reason}` | |
 | `/claims/export`, `/prices/export`, `/pos/export` | GET | view roles | | `{filename, csv}`, formula-safe |
 | `/prices/import` | POST | admin, manager, purchasing | `{rows[{vendor,product,price,minq?,from?,to?}], commit?}` | dry run unless `commit: true`; all or nothing |
+
+## Subcontracting (`/erp/v1/procurement/subcontracts`)
+| Path | Method | Roles | Body | Notes |
+|---|---|---|---|---|
+| `/` | GET, POST | list: purchasing, manager, admin, warehouse, accounts; create: admin, manager, purchasing | `{branch, vendorId, product, qty, fee, due?, components[{p,q}], note?}` | |
+| `/:id/send` | POST | admin, manager, purchasing, warehouse | `{loc}` | takes components out of stock; 409 SUB_STATE |
+| `/:id/receive` | POST | same | `{qty, loc?, lot?}` | goods in at (component cost + fee) / qty; books the fee; 409 SUB_OVER |
+| `/:id/close`, `/:id/cancel` | POST | close: floor roles; cancel: purchasing | | close puts unused components back |

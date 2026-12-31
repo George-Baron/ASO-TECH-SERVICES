@@ -24,6 +24,7 @@ import { makeNotify } from './notify.js';
 import { makeDocMail } from './docmail.js';
 import { makeClaims } from './claims.js';
 import { makeProcIO } from './procio.js';
+import { makeSubcon } from './subcon.js';
 import { makeAi } from './ai.js';
 import { makeAccounting2 } from './accounting2.js';
 import { makeAccounting3 } from './accounting3.js';
@@ -69,7 +70,7 @@ export function makeErp(pool, env = process.env, fetchImpl = fetch, hooks = {}) 
   const inventory = makeInventory(pool, audit, approvals);
   const ledger = makeLedger(pool, audit);
   let notifyRef = null;
-  const procurement = { ...makeProcurement(pool, audit, approvals, ledger), ...makeClaims(pool, audit, ledger, () => notifyRef), ...makeProcIO(pool, audit) };
+  const procurement = { ...makeProcurement(pool, audit, approvals, ledger), ...makeClaims(pool, audit, ledger, () => notifyRef), ...makeProcIO(pool, audit), ...makeSubcon(pool, audit, ledger) };
   const accounting = { ...makeAccounting(pool, audit, ledger), ...makeAccounting2(pool, audit, ledger), ...makeAccounting3(pool, audit, ledger) };
   const products = makeProducts(pool, audit);
   const sales = makeSales(pool, audit, approvals, ledger);
@@ -430,6 +431,15 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
         if (r[1] === 'prices' && r[2] === 'import' && m === 'POST') return J(200, await V.priceImport(ctx, await body()));
         if (r[1] === 'prices' && r[2] === 'export' && m === 'GET') return J(200, await V.priceExport(user, P));
         if (r[1] === 'pos' && r[2] === 'export' && m === 'GET') return J(200, await V.orderExport(user, P));
+        if (r[1] === 'subcontracts') {
+          if (!r[2] && m === 'GET') return J(200, await V.subList(user, P));
+          if (!r[2] && m === 'POST') return J(201, await V.subCreate(ctx, await body()));
+          if (r[2] && !r[3] && m === 'GET') return J(200, await V.subGet(user, r[2]));
+          if (r[2] && r[3] === 'send' && m === 'POST') return J(200, await V.subSend(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'receive' && m === 'POST') return J(200, await V.subReceive(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'close' && m === 'POST') return J(200, await V.subClose(ctx, r[2]));
+          if (r[2] && r[3] === 'cancel' && m === 'POST') return J(200, await V.subCancel(ctx, r[2]));
+        }
         if (r[1] === 'claims') {
           if (r[2] === 'export' && m === 'GET') return J(200, await V.claimExport(user, P));
           if (!r[2] && m === 'GET') return J(200, await V.claimList(user, P));

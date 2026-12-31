@@ -467,3 +467,8 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - `render-server/erp/claims.js`: `/erp/v1/procurement/claims` (raise, send by email, settle as credit or refund, close, export). Damaged claims are limited to what was received, short claims to what is missing, both worked out from the order cost. Settling posts dr 2100 (credit) or cash/bank (refund) and cr 5200 (price claims) or 5100 (damaged, short, other); accounts staff only.
 - `render-server/erp/procio.js`: `/procurement/prices/import` (check first, all or nothing, matches product by id, SKU or barcode and supplier by id or name), `/procurement/prices/export`, `/procurement/pos/export`.
 - Screens: Purchases, "Vendor claims" (`js/00-procurement-claims-server.js`) with an "Import & export" tab. Tests: `claims.test.mjs` (4), `tests/procurement_extras_page_test.py`.
+
+## Manufacturing screens and subcontracting
+- Manufacturing: routing editor (new routing, operations as one line per step, submit, approve, reject, new draft), planning lines for master schedules (edit, submit, approve, reject) and a quality plan form. All use the existing manufacturing server checks; no new database changes.
+- Subcontracting (`render-server/erp/subcon.js`, `/erp/v1/procurement/subcontracts`): draft, send components out of stock, receive finished goods (partial allowed) at component cost plus fee, fee booked dr 1200 cr 2100, close returns unused components in proportion, cancel a draft. Screen: Purchases, Claims, subcontracting & import, Subcontracting.
+- Tests: `subcon.test.mjs` (3); extended `tests/warehouse_mfg_page_test.py` and `tests/procurement_extras_page_test.py`.
