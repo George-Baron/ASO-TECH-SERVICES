@@ -1,3 +1,12 @@
+## Projects, helpdesk and logistics extras
+- Projects: timeline (Gantt) view of tasks by start and due date, with late tasks in red.
+- Helpdesk: email the customer from a ticket; the message goes through the queue and is noted on the ticket.
+- Logistics: delivery confirmation can carry the phone location and a photo (stored as a document); stop order can be changed on a planned trip. Maps use the saved coordinates; no automatic route optimisation yet.
+
+## CRM extras: follow-up tasks, import and export
+- Follow-up tasks about a lead or a customer with due dates, overdue flag, done / move / cancel / reopen. Owner or manager only; sales staff see their own.
+- Lead import (check first, saved only when asked, duplicates skipped) and CSV downloads of leads and customers.
+
 ## HR extras: leave balances, payslips, recruitment on the server
 - Leave balances by year (annual and sick limits from settings, proration in the first year, carry-over cap) checked when leave is approved; an administrator can approve over the balance and it is audited.
 - Payslips: print page and email through the message queue for posted or paid payrolls. Staff without an email address are skipped and listed.

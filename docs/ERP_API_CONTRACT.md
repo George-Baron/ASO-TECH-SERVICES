@@ -151,6 +151,11 @@ Per-sale refusal codes: `POS_NO_PRODUCT, POS_BAD_QTY, POS_BAD_PRICE, POS_UNBALAN
 | `/crm/pipeline` | GET | view | | stages, openValue, forecast, overdue, winRate | 403 |
 | `/crm/customers` | GET | view | | `{rows[{id,name,orders,total,last,contacts}]}` | 403 |
 | `/crm/customers/:id/contacts` | GET / POST | view / sales+ | `{kind, text, next?, branch?}` | contact history / `{contact}` | 404, 422 |
+| `/crm/tasks?status=&lead=&partner=&overdue=1&mine=1` | GET | | `{today, overdue, rows[{..., overdue}]}`; sales staff see only their own | 403 |
+| `/crm/tasks` | POST | `{lead or partner, title, due, owner?, note?}` | `{task}` 201; only a manager can give a task to someone else | 403, 404, 422 |
+| `/crm/tasks/:id/done\|cancel\|reopen\|move` | POST | `{result?}` / `{due}` | `{task}`; owner or manager only | 403, 409 `CRM_TASK_STATE`, 422 |
+| `/crm/leads/import` | POST | `{rows[{name,company,phone,email,source,value,next}], branch?, commit?}` | checks first; any error means nothing is saved; duplicates of open leads are skipped; `commit:true` saves | 403, 422 |
+| `/crm/leads/export`, `/crm/customers/export` | GET | | `{filename, csv}` | 403 |
 
 ## HR and payroll (`/erp/v1/hr`) - administrators and managers only
 | Path | Method | Body | Result | Errors |
@@ -189,6 +194,7 @@ Per-sale refusal codes: `POS_NO_PRODUCT, POS_BAD_QTY, POS_BAD_PRICE, POS_UNBALAN
 | `/projects/tasks/:id/status` | POST | owner or manager | `{status: open/doing/done/cancelled, note?}` |
 | `/projects/:id/time` | POST | view roles | `{date, hours, note, rate?}`; 409 `PRJ_DAY_FULL`; response has `overBudget` |
 | `/projects/:id/costs` | POST | admin, manager | `{date, amount, desc}`; response has `overBudget` |
+| `/projects/:id/gantt` | GET | | `{from, to, days, todayOffset, rows[{title, owner, start, due, offset, span, status, late}]}` | 403, 404 |
 
 ## Helpdesk (`/erp/v1/helpdesk`)
 | Path | Method | Roles | Notes |
@@ -198,6 +204,7 @@ Per-sale refusal codes: `POS_NO_PRODUCT, POS_BAD_QTY, POS_BAD_PRICE, POS_UNBALAN
 | `/helpdesk/tickets/:id/status` | POST | edit roles | `{status, note?}`; solving needs a note (422 `TKT_NEED_NOTE`); closing is manager-only; 409 `TKT_BAD_MOVE`, `TKT_CLOSED` |
 | `/helpdesk/tickets/:id/{assign,priority,note}` | POST | edit roles | priority recalculates the deadline |
 | `/helpdesk/report`, `/helpdesk/sla` | GET | view | `/helpdesk/sla` POST (manager) sets hours for low, normal, high, urgent |
+| `/helpdesk/tickets/:id/email` | POST | `{message, to?}` | queues an email to the customer, adds a note to the ticket; `{queued, to, ticket}` | 403, 404, 409 `TKT_CLOSED`, 422 `TKT_TEXT/DOC_NO_EMAIL` |
 
 ## Logistics (`/erp/v1/logistics`)
 | Path | Method | Roles | Notes |
@@ -211,6 +218,8 @@ Per-sale refusal codes: `POS_NO_PRODUCT, POS_BAD_QTY, POS_BAD_PRICE, POS_UNBALAN
 | `/logistics/fuel` | GET / POST | view / plan roles | odometer cannot go backwards |
 | `/logistics/report` | GET | non-driver view roles | trips, success rate, km, fuel, cost per km, litres per 100 km |
 | `/staff?roles=a,b` | GET | admin, manager, sales, accounts, warehouse, purchasing | active staff with real ids for pickers |
+| `/logistics/trips/:id/sequence` | POST | `{order:[doId,...]}` every stop once | planned trips only; `{trip}` with new `seq` | 409 `LOG_TRIP_STATE`, 422 `LOG_BAD_ORDER` |
+| `/logistics/trips/:id/stop` (extra fields) | POST | `lat`, `lng` (phone location), `proofDoc` (id of a photo uploaded through `/documents` with module `logistics`, entity `stop`, record `<tripId>:<seq>`) | saved on the stop as `gps` and `proofDoc` | 422 `LOG_BAD_GPS/LOG_NO_PROOF` |
 
 ## Reports (`/erp/v1/insights`, GET only)
 | Path | Roles | Notes |

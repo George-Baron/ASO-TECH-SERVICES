@@ -16,8 +16,10 @@ import { makePos } from './pos.js';
 import { makeCrm } from './crm.js';
 import { makeHr } from './hr.js';
 import { makeHr2 } from './hr2.js';
+import { makeCrm2 } from './crm2.js';
 import { makeProjects } from './projects.js';
 import { makeHelpdesk } from './helpdesk.js';
+import { makeHelpdesk2 } from './helpdesk2.js';
 import { makeLogistics } from './logistics.js';
 import { makeReports } from './reports.js';
 import { makeAdmin } from './admin.js';
@@ -76,11 +78,12 @@ export function makeErp(pool, env = process.env, fetchImpl = fetch, hooks = {}) 
   const products = makeProducts(pool, audit);
   const sales = makeSales(pool, audit, approvals, ledger);
   const pos = makePos(pool, audit, ledger);
-  const crm = makeCrm(pool, audit);
+  const crm0 = makeCrm(pool, audit);
+  const crm = { ...crm0, ...makeCrm2(pool, audit, crm0) };
   const hr0 = makeHr(pool, audit, ledger);
   const hr = { ...hr0, ...makeHr2(pool, audit, hr0, () => notifyRef) };
   const projects = makeProjects(pool, audit);
-  const helpdesk = makeHelpdesk(pool, audit);
+  const helpdesk = { ...makeHelpdesk(pool, audit), ...makeHelpdesk2(pool, audit, () => notifyRef) };
   const logistics = makeLogistics(pool, audit, sales);
   const reports = makeReports(pool);
   const admin = makeAdmin(pool, audit, env, fetchImpl);
@@ -339,7 +342,7 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
       }
       if (r[0] === 'crm') {
         const V = svc.crm; const P = Object.fromEntries(url.searchParams);
-        if (r[1] === 'leads') {
+        if (r[1] === 'leads' && r[2] !== 'export' && r[2] !== 'import') {
           if (!r[2] && m === 'GET') return J(200, await V.leadList(user, P));
           if (!r[2] && m === 'POST') return J(201, { ...(await V.leadCreate(ctx, await body())), request_id: requestId });
           if (r[2] && !r[3] && m === 'GET') return J(200, await V.leadGet(user, r[2]));
@@ -347,6 +350,14 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
           if (r[2] && r[3] === 'contact' && m === 'POST') return J(200, await V.contact(ctx, r[2], await body()));
           if (r[2] && r[3] === 'stage' && m === 'POST') return J(200, await V.stage(ctx, r[2], await body()));
           if (r[2] && r[3] === 'assign' && m === 'POST') return J(200, await V.leadAssign(ctx, r[2], await body()));
+        }
+        if (r[1] === 'leads' && r[2] === 'export' && m === 'GET') return J(200, await V.leadExport(user, P));
+        if (r[1] === 'leads' && r[2] === 'import' && m === 'POST') return J(200, await V.leadImport(ctx, await body()));
+        if (r[1] === 'customers' && r[2] === 'export' && m === 'GET') return J(200, await V.custExport(user, P));
+        if (r[1] === 'tasks') {
+          if (!r[2] && m === 'GET') return J(200, await V.taskList(user, P));
+          if (!r[2] && m === 'POST') return J(201, await V.taskCreate(ctx, await body()));
+          if (r[2] && r[3] && m === 'POST') return J(200, await V.taskStep(ctx, r[2], r[3], await body()));
         }
         if (r[1] === 'pipeline' && m === 'GET') return J(200, await V.pipeline(user, P));
         if (r[1] === 'customers') {
@@ -398,6 +409,7 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
         if (!r[1] && m === 'POST') return J(201, { ...(await V.create(ctx, await body())), request_id: requestId });
         if (r[1] === 'tasks' && !r[2] && m === 'GET') return J(200, await V.tasks(user, P));
         if (r[1] === 'tasks' && r[2] && r[3] === 'status' && m === 'POST') return J(200, await V.taskSet(ctx, r[2], await body()));
+        if (r[1] && r[1] !== 'tasks' && r[2] === 'gantt' && m === 'GET') return J(200, await V.gantt(user, r[1]));
         if (r[1] && r[1] !== 'tasks' && !r[2] && m === 'GET') return J(200, await V.get(user, r[1]));
         if (r[1] && r[1] !== 'tasks' && !r[2] && (m === 'POST' || m === 'PUT')) return J(200, await V.update(ctx, r[1], await body()));
         if (r[1] && r[2] === 'status' && m === 'POST') return J(200, await V.status(ctx, r[1], await body()));
@@ -415,6 +427,7 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
           if (r[2] && r[3] === 'assign' && m === 'POST') return J(200, await V.assign(ctx, r[2], await body()));
           if (r[2] && r[3] === 'priority' && m === 'POST') return J(200, await V.priority(ctx, r[2], await body()));
           if (r[2] && r[3] === 'note' && m === 'POST') return J(200, await V.note(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'email' && m === 'POST') return J(200, await V.email(ctx, r[2], await body()));
         }
         if (r[1] === 'report' && m === 'GET') return J(200, await V.report(user, P));
         if (r[1] === 'sla' && m === 'GET') return J(200, await V.slaGet(user));
@@ -434,6 +447,7 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
           if (r[2] && !r[3] && m === 'GET') return J(200, await V.tripGet(user, r[2]));
           if (r[2] && r[3] === 'dispatch' && m === 'POST') return J(200, await V.tripDispatch(ctx, r[2], await body()));
           if (r[2] && r[3] === 'stop' && m === 'POST') return J(200, await V.stopResult(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'sequence' && m === 'POST') return J(200, await V.tripSequence(ctx, r[2], await body()));
           if (r[2] && r[3] === 'complete' && m === 'POST') return J(200, await V.tripComplete(ctx, r[2], await body()));
           if (r[2] && r[3] === 'cancel' && m === 'POST') return J(200, await V.tripCancel(ctx, r[2], await body()));
         }
