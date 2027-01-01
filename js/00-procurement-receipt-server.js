@@ -31,7 +31,7 @@ if(!window._inlWrapped){window._inlWrapped=1;const c0=window.closeM;window.close
  window.rctStart=async po=>{try{const r=await API.post('/procurement/receipts',{poId:po});X.id=r.sheet.id;X.sheet=r.sheet;draw()}catch(x){if(/still open/.test(x.message)){const l=await API.get('/procurement/receipts?po='+e(po));const o=l.rows.find(r=>['draft','review'].includes(r.status));if(o)return rctShow(o.id)}toast(x.message)}};
  window.rctSave=()=>run(()=>API.post('/procurement/receipts/'+e(X.id)+'/save',grab()),()=>'Saved.');
  window.rctSubmit=async()=>{try{await API.post('/procurement/receipts/'+e(X.id)+'/save',grab())}catch(x){return toast(x.message)}run(()=>API.post('/procurement/receipts/'+e(X.id)+'/submit',{}),()=>'Sent to the manager for review.')};
- window.rctValidate=()=>{if(!confirm('Post this receipt? Stock goes in and the new prices go live.'))return;run(()=>API.post('/procurement/receipts/'+e(X.id)+'/validate',{}),r=>'Posted. '+(r.priceChanges||[]).length+' price change(s).')};
+ window.rctValidate=()=>SG.form('Post this receipt? Stock goes in and the new prices go live.',[],()=>run(()=>API.post('/procurement/receipts/'+e(X.id)+'/validate',{}),r=>'Posted. '+(r.priceChanges||[]).length+' price change(s).'),'Post receipt');
  window.rctBack=()=>SG.form('Send back',[{label:'Reason'}],v=>run(()=>API.post('/procurement/receipts/'+e(X.id)+'/send-back',{reason:v[0]}),()=>'Sent back.'));
  window.rctCancel=()=>SG.form('Cancel this sheet',[{label:'Reason'}],v=>run(()=>API.post('/procurement/receipts/'+e(X.id)+'/cancel',{reason:v[0]}),()=>'Sheet cancelled.'));
  window.rctScan=(code,box)=>{code=(code||'').trim();if(!code)return;const o=X.sheet;const l=o.lines.find(x=>x.barcode===code||x.sku===code||(x.packs||[]).some(k=>k.barcode===code));
